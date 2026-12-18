@@ -12,3 +12,7 @@ cfg-backups/
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Dev artifacts
+extract_handbook.py
+handbook_text.txt
