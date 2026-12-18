@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 128 128">
+  <defs>
+    <pattern id="chk" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#e6e9ec"/>
+      <rect x="8" width="8" height="8" fill="#3a4653"/>
+      <rect y="8" width="8" height="8" fill="#3a4653"/>
+      <rect x="8" y="8" width="8" height="8" fill="#e6e9ec"/>
+    </pattern>
+  </defs>
+
+  <!-- background -->
+  <rect width="128" height="128" rx="26" fill="#141a21"/>
+  <rect x="1" y="1" width="126" height="126" rx="25" fill="none" stroke="#2c3540" stroke-width="2"/>
+
+  <!-- checkered band -->
+  <rect x="16" y="18" width="96" height="16" fill="url(#chk)"/>
+
+  <!-- title -->
+  <text x="64" y="80" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" fill="#e6e9ec" text-anchor="middle">ACC</text>
+
+  <!-- accent bar -->
+  <rect x="44" y="90" width="40" height="4" rx="2" fill="#e8563f"/>
+
+  <!-- subtitle -->
+  <text x="64" y="110" font-family="Arial, Helvetica, sans-serif" font-size="10" font-weight="600" letter-spacing="4" fill="#9aa7b2" text-anchor="middle">MANAGER</text>
+</svg>
