@@ -45,6 +45,8 @@ class LiveStore:
             "current": current,
             "clients_online": self.clients_online(),
             "log_tail": self.log_tail(12),
+            "events": self.events(),
+            "health": self.health(),
             "results_count": len(self.list_results()),
         }
 
@@ -63,6 +65,55 @@ class LiveStore:
             if m:
                 return int(m.group(1))
         return None
+
+    # ---------- parsed events & health ----------
+    # (pattern, kind) — first match wins; kinds drive the dashboard badges
+    EVENT_PATTERNS: list[tuple[re.Pattern, str]] = [
+        (re.compile(r"RegisterToLobby|lobby registration|updating lobby", re.I), "lobby"),
+        (re.compile(r"(?i)track .*set|event changed|resetting weekend|session"), "session"),
+        (re.compile(r"==ERR"), "error"),
+        (re.compile(r"New connection received"), "join"),
+        (re.compile(r"Removing dead connection|timed out"), "leave"),
+        (re.compile(r"(?i)running late|not enough CPU"), "warning"),
+    ]
+
+    def _parse_line(self, line: str) -> tuple[str, str] | None:
+        """Return (kind, text) for a notable log line, or None for noise."""
+        for pattern, kind in self.EVENT_PATTERNS:
+            if pattern.search(line):
+                # strip the leading '<ts>: ' prefix for display
+                text = re.sub(r"^\d+:\s*", "", line)
+                return kind, text
+        return None
+
+    def events(self, lines: int = 400, max_events: int = 12) -> list[dict[str, Any]]:
+        """Recent notable log lines as structured events (newest last)."""
+        out: list[dict[str, Any]] = []
+        last_ts: int | None = None
+        for line in reversed(self.log_tail(lines)):
+            m = re.match(r"^(\d+):", line)
+            ts = int(m.group(1)) if m else None
+            if ts is not None and last_ts is None:
+                last_ts = ts
+            parsed = self._parse_line(line)
+            if not parsed:
+                continue
+            kind, text = parsed
+            if out and out[-1]["kind"] == kind and out[-1]["text"] == text:
+                continue  # collapse consecutive duplicates
+            age_ms = (last_ts - ts) if (ts is not None and last_ts is not None) else None
+            out.append({"kind": kind, "text": text, "age_ms": age_ms})
+            if len(out) >= max_events:
+                break
+        out.reverse()  # oldest first for display
+        return out
+
+    def health(self, lines: int = 500) -> dict[str, Any]:
+        """Error/warning counts over the recent log window."""
+        tail = self.log_tail(lines)
+        errors = sum(1 for l in tail if "==ERR" in l)
+        warnings = sum(1 for l in tail if re.search(r"(?i)running late|not enough CPU", l))
+        return {"window_lines": len(tail), "errors": errors, "warnings": warnings}
 
     # ---------- results ----------
     def list_results(self) -> list[str]:

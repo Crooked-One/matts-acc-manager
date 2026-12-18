@@ -124,6 +124,24 @@ textarea.editor {
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--err); } .dot.warn { background: #d9a441; }
 
+/* ---------- activity feed ---------- */
+.activity-row {
+  display: flex; gap: 8px; align-items: baseline; padding: 5px 0;
+  border-bottom: 1px solid #232b34; font-size: .85rem;
+}
+.activity-row:last-child { border-bottom: none; }
+.activity-text { flex: 1; word-break: break-word; }
+.badge-lobby, .badge-session, .badge-join, .badge-leave, .badge-error, .badge-warning {
+  font-size: .66rem; text-transform: uppercase; letter-spacing: .5px;
+  border-radius: 4px; padding: 2px 7px; flex-shrink: 0; font-weight: 600;
+}
+.badge-lobby { background: #2c3e50; }
+.badge-session { background: #1f6f43; }
+.badge-join { background: #2e5f8a; }
+.badge-leave { background: #5a4a68; }
+.badge-error { background: #8a2e2e; }
+.badge-warning { background: #8a6d2e; }
+
 @media (max-width: 760px) {
   .layout { flex-direction: column; }
   .sidebar { width: 100%; flex-direction: row; align-items: center; overflow-x: auto; }

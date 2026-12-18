@@ -28,7 +28,7 @@ class DockerCtl:
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            transport=httpx.AsyncHTTPTransport(local_address=self.socket),
+            transport=httpx.AsyncHTTPTransport(uds=self.socket),
             base_url="http://localhost",
             timeout=15.0,
         )

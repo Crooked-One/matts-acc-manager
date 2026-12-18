@@ -27,6 +27,59 @@ CONFIG_FILES: dict[str, str] = {
 REQUIRED = {"configuration", "settings", "event"}
 
 
+def default_for(name: str) -> dict[str, Any]:
+    """Sensible starting config for a section whose file does not exist yet."""
+    defaults: dict[str, dict[str, Any]] = {
+        "configuration": {
+            "udpPort": 9201, "tcpPort": 9201, "maxConnections": 30,
+            "registerToLobby": 1, "lanDiscovery": 1, "configVersion": 1,
+        },
+        "settings": {
+            "serverName": "ACC Server", "adminPassword": "", "password": "",
+            "spectatorPassword": "", "carGroup": "GT3",
+            "trackMedalsRequirement": 0, "safetyRatingRequirement": -1,
+            "racecraftRatingRequirement": -1, "dumpLeaderboards": 1,
+            "dumpEntryList": 0, "isRaceLocked": 0, "isPrePhaseLocked": 0,
+            "shortFormationLap": 1, "formationLapType": 3,
+            "doDriverSwapBroadcast": 1, "latencyStrategy": 0,
+            "centralEntryListPath": "", "configVersion": 1,
+        },
+        "event": {
+            "track": "monza", "preRaceWaitingTimeSeconds": 80,
+            "sessionOverTimeSeconds": 120, "ambientTemp": 22,
+            "cloudLevel": 0.1, "rain": 0.0, "weatherRandomness": 1,
+            "sessions": [
+                {"hourOfDay": 17, "dayOfWeekend": 1, "timeMultiplier": 1,
+                 "sessionType": "P", "sessionDurationMinutes": 20},
+                {"hourOfDay": 14, "dayOfWeekend": 2, "timeMultiplier": 1,
+                 "sessionType": "Q", "sessionDurationMinutes": 15},
+                {"hourOfDay": 16, "dayOfWeekend": 3, "timeMultiplier": 2,
+                 "sessionType": "R", "sessionDurationMinutes": 30},
+            ],
+            "configVersion": 1,
+        },
+        "eventRules": {
+            "qualifyStandingType": 1, "pitWindowLengthSec": -1,
+            "driverStintTimeSec": -1, "mandatoryPitstopCount": 0,
+            "maxTotalDrivingTime": -1, "maxDriversCount": 1,
+            "isRefuellingAllowedInRace": True, "isRefuellingTimeFixed": False,
+            "isMandatoryPitstopRefuellingRequired": False,
+            "isMandatoryPitstopTyreChangeRequired": False,
+            "isMandatoryPitstopSwapDriverRequired": False, "tyreSetCount": 50,
+        },
+        "assistRules": {
+            "stabilityControlLevelMax": 100, "disableAutosteer": 1,
+            "disableAutoLights": 0, "disableAutoWiper": 0,
+            "disableAutoEngineStart": 0, "disableAutoPitLimiter": 0,
+            "disableAutoGear": 0, "disableAutoClutch": 0, "disableIdealLine": 0,
+        },
+        "entrylist": {"entries": [], "forceEntryList": 0},
+        "bop": {"entries": []},
+    }
+    # fresh copy each call so callers can mutate freely
+    return json.loads(json.dumps(defaults.get(name, {})))
+
+
 class ConfigStore:
     def __init__(self, cfg_dir: str | Path):
         self.cfg_dir = Path(cfg_dir)
@@ -68,7 +121,9 @@ class ConfigStore:
     def read(self, name: str) -> dict[str, Any]:
         p = self.path_for(name)
         if not p.is_file():
-            raise FileNotFoundError(f"{p} not found")
+            # Missing files (optional ones especially) fall back to sensible
+            # defaults so the GUI can present a full form from the start.
+            return default_for(name)
         return json.loads(self._decode(p.read_bytes()))
 
     def read_all_present(self) -> dict[str, Any]:
@@ -123,7 +178,7 @@ class ConfigStore:
         elif name == "event":
             sessions = data.get("sessions")
             if isinstance(sessions, list):
-                types = [str(s.get("type", "")).lower() for s in sessions if isinstance(s, dict)]
+                types = [str(s.get("sessionType", s.get("type", ""))).lower() for s in sessions if isinstance(s, dict)]
                 if sessions and not any(t not in ("race", "") for t in types):
                     errs.append("The race weekend needs at least one non-race session (e.g. practice or qualifying) or the server will not start")
         return errs

@@ -293,18 +293,17 @@ function renderFormEditor(wrap, name, data) {
     const table = el("table", { class: "editor", id: "sessions-table" });
     table.innerHTML = `<thead><tr><th>Type</th><th>Day</th><th>Hour</th><th>Duration (min)</th><th>Time multiplier</th><th></th></tr></thead><tbody></tbody>`;
     wrap.appendChild(table);
+    const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
-      el("button", { class: "small", onclick: () => addSessionRow(data) }, "+ Add session")));
+      el("button", { class: "small", onclick: () => addSessionRow(tbody) }, "+ Add session")));
     wrap.appendChild(el("p", { class: "hint muted" }, "At least one non-race session is required, or the server will not start."));
     const sessions = Array.isArray(data.sessions) ? data.sessions : [];
-    sessions.forEach((s) => addSessionRow(data, s));
-    if (!sessions.length) addSessionRow(data, { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 30, timeMultiplier: 1 });
+    sessions.forEach((s) => addSessionRow(tbody, s));
+    if (!sessions.length) addSessionRow(tbody, { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 30, timeMultiplier: 1 });
   }
 }
 
-function addSessionRow(data, s = {}) {
-  const tbody = $("#sessions-table tbody");
-  if (!tbody) return;
+function addSessionRow(tbody, s = {}) {
   const tr = el("tr");
   const mk = (opts, val) => {
     const sel = el("select", { class: "sess-field" });
@@ -339,58 +338,105 @@ function collectSessions() {
 }
 
 function renderEntryListEditor(wrap, data) {
-  const forceRow = el("div", { class: "toggle-row", style: "max-width:420px;margin-bottom:10px" });
+  const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
   cb.checked = data.forceEntryList === 1;
   forceRow.append(cb, el("label", {}, "Force entry list — reject drivers not on the list (private servers only)"));
   wrap.appendChild(forceRow);
 
-  const table = el("table", { class: "editor", id: "entrylist-table" });
-  table.innerHTML = `<thead><tr>
-    <th>Race #</th><th>Steam64 ID</th><th>First</th><th>Last</th><th>Short</th>
-    <th>Category</th><th>Car</th><th>Ballast (kg)</th><th>Restrictor (%)</th><th>Admin</th><th></th>
-  </tr></thead><tbody></tbody>`;
-  wrap.appendChild(table);
-  wrap.appendChild(el("div", { style: "margin-top:8px" },
-    el("button", { class: "small", onclick: () => addEntryRow() }, "+ Add driver entry")));
+  wrap.appendChild(el("div", { id: "entrylist-entries" }));
+  const entriesContainer = wrap.querySelector("#entrylist-entries");
+  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [{}];
+  for (const e of entries) addEntryCard(entriesContainer, e);
+  wrap.appendChild(el("div", { style: "margin-top:10px" },
+    el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add car entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
-    "Steam64 ID = the player's Steam ID with an “S” in front (e.g. S76561198000000000). Entries bypass rating requirements."));
-
-  const entries = Array.isArray(data.entries) ? data.entries : [];
-  entries.forEach((e) => addEntryRow(e));
-  if (!entries.length) addEntryRow();
+    "Each card is one car. Add several drivers to a card for endurance teams — the first to join takes the car, the others wait as spectators until a swap. Steam64 ID = the player's Steam ID with an “S” in front. Entries bypass rating requirements."));
 }
 
-function addEntryRow(e = {}) {
-  const tbody = $("#entrylist-table tbody");
-  if (!tbody) return;
-  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers[0] : {};
-  const tr = el("tr");
-  const num = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null ? e.raceNumber : "", placeholder: "auto" }); num.dataset.role = "raceNumber";
-  const pid = el("input", { type: "text", value: drivers.playerID || "", placeholder: "S765611…" }); pid.dataset.role = "playerID";
-  const first = el("input", { type: "text", value: drivers.firstName || "" }); first.dataset.role = "firstName";
-  const last = el("input", { type: "text", value: drivers.lastName || "" }); last.dataset.role = "lastName";
-  const short = el("input", { type: "text", value: drivers.shortName || "" }); short.dataset.role = "shortName";
-  const cat = el("select"); cat.dataset.role = "category";
-  for (const [v, label] of DRIVER_CATEGORIES) {
-    const o = el("option", { value: v }, label);
-    if (Number(drivers.driverCategory) === v) o.selected = true;
-    cat.appendChild(o);
-  }
+function addEntryCard(container, e = {}) {
+  const card = el("div", { class: "panel", style: "margin-bottom:12px" });
+
+  const row = el("div", { class: "form-grid" });
+  const mkField = (label, input, hint) => {
+    const f = el("div", { class: "field" });
+    f.appendChild(el("label", {}, label));
+    f.appendChild(input);
+    if (hint) f.appendChild(el("span", { class: "hint" }, hint));
+    return f;
+  };
+  const raceNumber = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null && e.raceNumber !== -1 ? e.raceNumber : "", placeholder: "auto" });
+  raceNumber.dataset.role = "raceNumber";
   const car = el("select"); car.dataset.role = "car";
   for (const [v, label] of CARS) {
     const o = el("option", { value: v }, label);
     if (Number(e.forcedCarModel) === v) o.selected = true;
     car.appendChild(o);
   }
-  const ballast = el("input", { type: "number", min: 0, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
-  const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 }); restrictor.dataset.role = "restrictor";
-  const admin = el("input", { type: "checkbox" }); admin.checked = e.isServerAdmin === 1; admin.dataset.role = "admin";
-  const tdAdmin = el("td"); tdAdmin.appendChild(admin);
-  const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
+  const ballast = el("input", { type: "number", min: 0, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 });
+  ballast.dataset.role = "ballast";
+  const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 });
+  restrictor.dataset.role = "restrictor";
+  const gridPos = el("input", { type: "number", min: 1, value: e.defaultGridPosition != null && e.defaultGridPosition >= 1 ? e.defaultGridPosition : "", placeholder: "auto" });
+  gridPos.dataset.role = "gridPos";
+  const customCar = el("input", { type: "text", value: e.customCar || "", placeholder: "e.g. myteam.json" });
+  customCar.dataset.role = "customCar";
+  const adminWrap = el("div", { class: "toggle-row" });
+  const admin = el("input", { type: "checkbox" });
+  admin.checked = e.isServerAdmin === 1;
+  admin.dataset.role = "admin";
+  adminWrap.append(admin, el("label", {}, "Server admin"));
+
+  row.append(
+    mkField("Race number", raceNumber, "1–998, blank = driver picks"),
+    mkField("Car", car),
+    mkField("Ballast (kg)", ballast, "0–100"),
+    mkField("Restrictor (%)", restrictor, "0–20"),
+    mkField("Grid position", gridPos, "blank = auto without qualy"),
+    mkField("Custom car", customCar, "livery file in cfg/cars/"),
+    adminWrap,
+  );
+  card.appendChild(row);
+
+  const driversWrap = el("div", { style: "margin-top:12px" });
+  driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
+  const dtable = el("table", { class: "editor" });
+  dtable.innerHTML = "<thead><tr><th>Steam64 ID</th><th>First name</th><th>Last name</th><th>Short name</th><th>Category</th><th></th></tr></thead><tbody></tbody>";
+  driversWrap.appendChild(dtable);
+  driversWrap.appendChild(el("div", { style: "margin-top:6px" },
+    el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add driver")));
+  card.appendChild(driversWrap);
+
+  card.appendChild(el("div", { style: "margin-top:10px;text-align:right" },
+    el("button", { class: "small danger", onclick: () => card.remove() }, "Remove this car")));
+
+  container.appendChild(card);
+  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [{}];
+  for (const d of drivers) addDriverRow(dtable, d);
+}
+
+function addDriverRow(table, d = {}) {
+  const tbody = table.querySelector("tbody");
+  const tr = el("tr");
+  const pid = el("input", { type: "text", value: d.playerID || "", placeholder: "S765611…" });
+  pid.dataset.role = "playerID";
+  const first = el("input", { type: "text", value: d.firstName || "" });
+  first.dataset.role = "firstName";
+  const last = el("input", { type: "text", value: d.lastName || "" });
+  last.dataset.role = "lastName";
+  const short = el("input", { type: "text", value: d.shortName || "" });
+  short.dataset.role = "shortName";
+  const cat = el("select");
+  cat.dataset.role = "category";
+  for (const [v, label] of DRIVER_CATEGORIES) {
+    const o = el("option", { value: v }, label);
+    if (Number(d.driverCategory) === v) o.selected = true;
+    cat.appendChild(o);
+  }
+  const del = el("td");
+  del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
-    el("td", {}, num), el("td", {}, pid), el("td", {}, first), el("td", {}, last), el("td", {}, short),
-    el("td", {}, cat), el("td", {}, car), el("td", {}, ballast), el("td", {}, restrictor), tdAdmin, tdDel,
+    el("td", {}, pid), el("td", {}, first), el("td", {}, last), el("td", {}, short), el("td", {}, cat), del,
   );
   tbody.appendChild(tr);
 }
@@ -399,18 +445,17 @@ function renderBoPEditor(wrap, data) {
   const table = el("table", { class: "editor", id: "bop-table" });
   table.innerHTML = `<thead><tr><th>Track</th><th>Car</th><th>Ballast (kg)</th><th>Restrictor (%)</th><th></th></tr></thead><tbody></tbody>`;
   wrap.appendChild(table);
+  const tbody = table.querySelector("tbody");
   wrap.appendChild(el("div", { style: "margin-top:8px" },
-    el("button", { class: "small", onclick: () => addBoPRow() }, "+ Add BoP entry")));
+    el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each row applies ballast/restrictor when both the track and car match. Values are additive on top of the entry list."));
   const entries = Array.isArray(data.entries) ? data.entries : [];
-  entries.forEach((e) => addBoPRow(e));
-  if (!entries.length) addBoPRow();
+  entries.forEach((e) => addBoPRow(tbody, e));
+  if (!entries.length) addBoPRow(tbody);
 }
 
-function addBoPRow(e = {}) {
-  const tbody = $("#bop-table tbody");
-  if (!tbody) return;
+function addBoPRow(tbody, e = {}) {
   const tr = el("tr");
   const track = el("select");
   for (const t of TRACKS) {
@@ -438,21 +483,32 @@ function collectForm(name, data) {
   const body = $("#body-" + tabIdForFile(name));
   if (name === "entrylist") {
     out.forceEntryList = $("#forceEntryList")?.checked ? 1 : 0;
-    out.entries = $$("#entrylist-table tbody tr").map((tr) => {
-      const get = (role) => tr.querySelector(`[data-role="${role}"]`);
+    out.entries = Array.from($("#entrylist-entries").children).map((card) => {
+      const q = (role) => card.querySelector(`[data-role="${role}"]`);
       const entry = {
-        drivers: [{ playerID: get("playerID").value.trim() }],
-        raceNumber: get("raceNumber").value ? Number(get("raceNumber").value) : -1,
-        forcedCarModel: Number(get("car").value),
+        drivers: Array.from(card.querySelectorAll("table tbody tr")).map((tr) => {
+          const g = (role) => tr.querySelector(`[data-role="${role}"]`);
+          const drv = { playerID: g("playerID").value.trim() };
+          if (g("firstName").value) {
+            drv.firstName = g("firstName").value;
+            drv.lastName = g("lastName").value;
+            drv.shortName = g("shortName").value;
+            drv.driverCategory = Number(g("category").value);
+          }
+          return drv;
+        }).filter((drv) => drv.playerID),
+        raceNumber: q("raceNumber").value ? Number(q("raceNumber").value) : -1,
+        forcedCarModel: Number(q("car").value),
         overrideDriverInfo: 0,
-        isServerAdmin: get("admin").checked ? 1 : 0,
+        isServerAdmin: q("admin").checked ? 1 : 0,
       };
-      const d = entry.drivers[0];
-      if (get("firstName").value) { d.firstName = get("firstName").value; d.lastName = get("lastName").value; d.shortName = get("shortName").value; d.driverCategory = Number(get("category").value); }
-      const b = Number(get("ballast").value); if (b) entry.ballastKg = b;
-      const r = Number(get("restrictor").value); if (r) entry.restrictor = r;
+      if (!entry.drivers.length) entry.drivers = [{ playerID: "" }];
+      if (q("gridPos").value) entry.defaultGridPosition = Number(q("gridPos").value);
+      const b = Number(q("ballast").value); if (b) entry.ballastKg = b;
+      const r = Number(q("restrictor").value); if (r) entry.restrictor = r;
+      if (q("customCar").value.trim()) entry.customCar = q("customCar").value.trim();
       return entry;
-    }).filter((e) => e.drivers[0].playerID || e.raceNumber !== -1 || e.forcedCarModel !== -1);
+    });
     return out;
   }
   if (name === "bop") {
@@ -502,6 +558,8 @@ async function loadDashboard() {
     log.textContent = (live.log_tail || []).join("\n") || "no log lines yet";
     log.scrollTop = log.scrollHeight;
 
+    renderActivity(live.events || [], live.health || {});
+
     // recent results shortcuts
     try {
       const { results } = await api("/api/live/results");
@@ -528,6 +586,40 @@ function liveCard(label, value, sub) {
     el("div", { class: "label" }, label),
     el("div", { class: "value" }, value),
     el("div", { class: "sub" }, sub || ""));
+}
+
+function fmtAge(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return s + "s ago";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + "m ago";
+  return Math.floor(m / 60) + "h ago";
+}
+
+function renderActivity(events, health) {
+  const list = $("#activity-list");
+  if (!list) return;
+  if (!events.length) {
+    list.textContent = "no notable log lines yet";
+    list.className = "muted";
+  } else {
+    list.innerHTML = "";
+    list.className = "";
+    for (const ev of events) {
+      const row = el("div", { class: "activity-row" });
+      row.appendChild(el("span", { class: "badge-" + ev.kind }, ev.kind));
+      row.appendChild(el("span", { class: "activity-text" }, ev.text));
+      if (ev.age_ms != null) row.appendChild(el("span", { class: "muted", style: "margin-left:auto;font-size:.75rem;flex-shrink:0" }, fmtAge(ev.age_ms)));
+      list.appendChild(row);
+    }
+  }
+  const chips = $("#health-chips");
+  if (chips) {
+    chips.innerHTML = "";
+    if (health.errors) chips.appendChild(el("span", { class: "chip" }, health.errors + " errors"));
+    if (health.warnings) chips.appendChild(el("span", { class: "chip" }, health.warnings + " warnings"));
+    if (!health.errors && !health.warnings) chips.appendChild(el("span", { class: "chip" }, "healthy"));
+  }
 }
 
 async function loadDockerStatus() {
@@ -582,6 +674,7 @@ async function loadPresets() {
       info.appendChild(el("strong", {}, p.label || p.name));
       info.appendChild(el("div", { class: "chips" }, ...(p.configs ? Object.keys(p.configs).map((s) => el("span", { class: "chip" }, s)) : [])));
       const actions = el("div", { class: "row" });
+      actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
       actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p.name) }, "Apply"));
       actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p.name) }, "Delete"));
       card.append(info, actions);
@@ -607,6 +700,36 @@ async function deletePreset(name) {
   if (!confirm(`Delete preset "${name}"?`)) return;
   try { await api(`/api/presets/${encodeURIComponent(name)}`, { method: "DELETE" }); toast("Preset deleted", "ok"); loadPresets(); }
   catch (e) { toast("Delete failed: " + e.message, "err"); }
+}
+
+function fmtVal(v) {
+  if (v == null) return "—";
+  const s = typeof v === "string" ? v : JSON.stringify(v);
+  return s.length > 60 ? s.slice(0, 57) + "…" : s;
+}
+
+async function togglePreview(p, card, btn) {
+  let box = card.querySelector(".preview");
+  if (box) { box.remove(); btn.textContent = "Preview"; return; }
+  btn.textContent = "Hide";
+  box = el("div", { class: "preview output small", style: "margin-top:10px" }, "comparing with current config…");
+  card.appendChild(box);
+  try {
+    const current = await api("/api/config");
+    const lines = [];
+    for (const [section, values] of Object.entries(p.configs || {})) {
+      const cur = current[section] || {};
+      for (const [key, val] of Object.entries(values || {})) {
+        if (!(key in cur)) lines.push(`${section}.${key}:  (new)  →  ${fmtVal(val)}`);
+        else if (JSON.stringify(cur[key]) !== JSON.stringify(val)) lines.push(`${section}.${key}:  ${fmtVal(cur[key])}  →  ${fmtVal(val)}`);
+      }
+    }
+    box.textContent = lines.length
+      ? "Changes this preset would make:\n\n" + lines.join("\n") + "\n\n( everything else stays as it is )"
+      : "No changes — the preset matches the current config.";
+  } catch (e) {
+    box.textContent = "⚠ " + e.message;
+  }
 }
 
 /* ============================================================
@@ -660,6 +783,50 @@ async function viewResult(name) {
       detail.appendChild(table);
     } else {
       detail.appendChild(el("pre", { class: "output" }, JSON.stringify(d, null, 2)));
+    }
+
+    // laps
+    const laps = Array.isArray(d.laps) ? d.laps : [];
+    if (laps.length) {
+      detail.appendChild(el("h2", { style: "margin-top:18px" }, "Laps"));
+      const lt = el("table", { class: "editor" });
+      lt.innerHTML = "<thead><tr><th>#</th><th>Car</th><th>Driver</th><th>Lap time</th><th>Valid</th></tr></thead><tbody></tbody>";
+      const ltb = lt.querySelector("tbody");
+      laps.forEach((lp, i) => {
+        const tr = el("tr");
+        tr.append(
+          el("td", {}, String(i + 1)),
+          el("td", {}, lp.carId != null ? String(lp.carId) : "—"),
+          el("td", {}, lp.driverIndex != null ? String(lp.driverIndex + 1) : "—"),
+          el("td", {}, fmtLap(lp.laptime)),
+          el("td", {}, lp.isValidForBest ? "✓" : "✗"),
+        );
+        ltb.appendChild(tr);
+      });
+      detail.appendChild(lt);
+    }
+
+    // penalties
+    const pens = Array.isArray(d.penalties) ? d.penalties : [];
+    if (pens.length) {
+      detail.appendChild(el("h2", { style: "margin-top:18px" }, "Penalties"));
+      const pt = el("table", { class: "editor" });
+      pt.innerHTML = "<thead><tr><th>Car</th><th>Driver</th><th>Reason</th><th>Penalty</th><th>Value</th><th>Lap</th><th>Cleared</th></tr></thead><tbody></tbody>";
+      const ptb = pt.querySelector("tbody");
+      pens.forEach((pn) => {
+        const tr = el("tr");
+        tr.append(
+          el("td", {}, pn.carId != null ? String(pn.carId) : "—"),
+          el("td", {}, pn.driverIndex != null ? String(pn.driverIndex + 1) : "—"),
+          el("td", {}, pn.reason || "—"),
+          el("td", {}, pn.penalty || "—"),
+          el("td", {}, pn.penaltyValue != null ? String(pn.penaltyValue) : "—"),
+          el("td", {}, pn.violationInLap != null ? String(pn.violationInLap + 1) : "—"),
+          el("td", {}, pn.clearedInLap != null ? String(pn.clearedInLap + 1) : "—"),
+        );
+        ptb.appendChild(tr);
+      });
+      detail.appendChild(pt);
     }
   } catch (e) {
     detail.innerHTML = `<p class="muted">⚠ ${e.message}</p>`;

@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
 from .config_store import CONFIG_FILES, ConfigStore
@@ -36,7 +37,22 @@ presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
 api = AccApi()  # optional HTTP extension point
 
-app = FastAPI(title="Matt's ACC Manager", version="0.2.0")
+app = FastAPI(title="Matt's ACC Manager", version="0.2.2")
+
+
+class NoCacheStatic(BaseHTTPMiddleware):
+    """Force browsers to revalidate static assets so GUI updates show up
+    without a hard refresh (StaticFiles still sends ETag/Last-Modified, so
+    revalidation is a cheap 304 when nothing changed)."""
+
+    async def dispatch(self, request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.add_middleware(NoCacheStatic)
 
 
 class ConfigUpdate(BaseModel):
