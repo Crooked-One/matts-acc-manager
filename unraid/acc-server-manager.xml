@@ -8,7 +8,7 @@
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.svg</Icon>
+  <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.png</Icon>
   <Date>2026-12-18</Date>
   <Changes>
     [b]0.2.2[/b] - Refinements: info tooltips on every field, parsed activity feed + health chips on the dashboard, entry-list cards with multi-driver support, preset preview/diff, results laps &amp; penalties, cache-busted assets, Docker socket fix.
