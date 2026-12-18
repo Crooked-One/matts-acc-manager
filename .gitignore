@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local test data & backups
+data/
+cfg-backups/
+
+# OS / editor
+.DS_Store
+Thumbs.db
