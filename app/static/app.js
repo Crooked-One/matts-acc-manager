@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2.4)
+   Matt's ACC Manager — GUI logic (v0.2.4.1)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
@@ -130,6 +130,18 @@ async function api(path, opts = {}) {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.detail || body.error || `HTTP ${r.status}`);
   return body;
+}
+
+/* Pretty display name for list values: "mount_panorama" -> "Mount Panorama".
+   Values already in human form (e.g. "FreeForAll") pass through unchanged. */
+function prettyName(s) {
+  const str = String(s);
+  if (!str.includes("_") && str !== str.toLowerCase()) return str;
+  return str
+    .toLowerCase()
+    .split("_")
+    .map((w) => w.replace(/(^|[^a-z])([a-z])/g, (_, p, c) => p + c.toUpperCase()))
+    .join(" ");
 }
 
 function fmtLap(ms) {
@@ -279,7 +291,7 @@ function renderFormEditor(wrap, name, data) {
     if (f.type === "select") {
       input = el("select", { "data-key": f.key });
       for (const opt of f.options) {
-        const [v, label] = Array.isArray(opt) ? opt : [opt, opt];
+        const [v, label] = Array.isArray(opt) ? opt : [opt, prettyName(opt)];
         const o = el("option", { value: v }, label);
         if (String(val) === String(v)) o.selected = true;
         input.appendChild(o);
@@ -485,7 +497,7 @@ function addBoPRow(tbody, e = {}) {
   const tr = el("tr");
   const track = el("select");
   for (const t of TRACKS) {
-    const o = el("option", { value: t }, t);
+    const o = el("option", { value: t }, prettyName(t));
     if (e.track === t) o.selected = true;
     track.appendChild(o);
   }
@@ -575,7 +587,7 @@ async function loadDashboard() {
     const st = live.current?.settings || {};
     const sess = (ev.sessions || []).map((s) => `${s.sessionType} ${s.hourOfDay}:00`).join(", ") || "—";
     cards.append(
-      liveCard("Track", ev.track || "—", `${ev.ambientTemp != null ? ev.ambientTemp + "°C" : ""} ${ev.rain > 0 ? "· rain" : ""}`),
+      liveCard("Track", ev.track ? prettyName(ev.track) : "—", `${ev.ambientTemp != null ? ev.ambientTemp + "°C" : ""} ${ev.rain > 0 ? "· rain" : ""}`),
       liveCard("Server", st.serverName || "—", st.carGroup || ""),
       liveCard("Clients online", live.clients_online != null ? String(live.clients_online) : "—", "from server log"),
       liveCard("Results collected", String(live.results_count ?? 0), live.results_count ? "view in Results tab" : "enable dump leaderboards"),
@@ -802,7 +814,7 @@ async function viewResult(name) {
   try {
     const d = await api("/api/live/results/" + encodeURIComponent(name));
     detail.innerHTML = "";
-    detail.appendChild(el("h2", {}, `${d.sessionType || "?"} session — ${d.trackName || "?"}`));
+    detail.appendChild(el("h2", {}, `${d.sessionType || "?"} session — ${d.trackName ? prettyName(d.trackName) : "?"}`));
     const board = d.sessionResult?.leaderboard || d.leaderboard || [];
     if (Array.isArray(board) && board.length) {
       const table = el("table", { class: "editor" });
