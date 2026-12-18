@@ -3,6 +3,7 @@
   <Beta>False</Beta>
   <Category>GameServers:Other:</Category>
   <Name>Matt's ACC Manager</Name>
+  <Repository>ghcr.io/matthewaasi/acc-manager:latest</Repository>
   <Description>Matt's ACC Manager (v0.1): web UI for managing an Assetto Corsa Competizione dedicated server: edit server/cfg JSON files (identity, network, race weekend, rules, assists, entry list, BoP), monitor the live server API, and send race-control actions. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
@@ -42,5 +43,5 @@
   </Environment>
   <Config Name="Web UI Port" Target="8383" Default="8383" Mode="tcp" Description="Port for the management web UI" Type="Port" Display="always" Required="true" Mask="false">8383</Config>
   <Config Name="ACC cfg folder" Target="/data/cfg" Default="/mnt/cache/appdata/assettocorsacompetizione/cfg" Mode="rw" Description="Path to your ACC server's cfg folder (contains configuration.json, settings.json, event.json, ...). For the ich777 ACC docker this is &lt;server appdata&gt;/cfg." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/assettocorsacompetizione/cfg</Config>
-  <Config Name="Live API URL" Target="ACC_LIVE_API_URL" Default="http://10.0.0.101:8080" Mode="" Description="Base URL of the ACC server's HTTP API for the live monitor and race control. Note: the ACC server's HTTP port must be published by the game container for this to work." Type="Variable" Display="always" Required="false" Mask="false">http://10.0.0.101:8080</Config>
+  <Config Name="Live API URL" Target="ACC_LIVE_API_URL" Default="http://10.0.0.101:8080" Mode="" Description="Optional. Base URL of an ACC server HTTP API for the live monitor and race control. Note: current ACC dedicated server builds have no HTTP API (they use TCP/UDP 9201 for the game and UDP 8999 for LAN discovery), so this field can be left as-is unless your setup exposes a REST endpoint." Type="Variable" Display="always" Required="false" Mask="false">http://10.0.0.101:8080</Config>
 </Containers>
