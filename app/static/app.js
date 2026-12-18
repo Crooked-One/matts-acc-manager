@@ -270,7 +270,9 @@ function renderFormEditor(wrap, name, data) {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
       cb.checked = val === 1 || val === true;
-      row.append(cb, el("label", {}, f.label + (f.hint ? el("span", { class: "hint" }, " — " + f.hint) : "")));
+      const label = el("label", {}, f.label);
+      if (f.hint) label.appendChild(el("span", { class: "hint" }, " — " + f.hint));
+      row.append(cb, label);
       grid.appendChild(row);
       continue;
     } else {
