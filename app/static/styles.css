@@ -204,10 +204,36 @@ textarea.editor {
 .login-hint { margin: 0; font-size: .76rem; text-align: center; line-height: 1.5; }
 
 @media (max-width: 760px) {
+  /* Stack layout; sidebar becomes a two-row header: brand + restart on top,
+     swipeable tab bar below — nothing important is hidden off-screen. */
   .layout { flex-direction: column; }
-  .sidebar { width: 100%; flex-direction: row; align-items: center; overflow-x: auto; }
-  #nav { flex-direction: row; }
-  #nav button { white-space: nowrap; }
-  .sidebar-footer { flex-direction: row; align-items: center; border-top: none; border-left: 1px solid var(--border); padding: 0 0 0 14px; }
+  .sidebar {
+    width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center;
+    row-gap: 10px; padding: 12px 12px 8px;
+    border-right: none; border-bottom: 1px solid var(--border);
+  }
+  .brand { flex: 1; min-width: 0; }
+  .sidebar-footer {
+    flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+    border-top: none; padding: 0; gap: 10px;
+  }
+  .sidebar-status { white-space: nowrap; }
   .restart-btn { width: auto; white-space: nowrap; }
+  #nav {
+    order: 3; width: 100%; flex: none; flex-direction: row;
+    overflow-x: auto; padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+  }
+  #nav button { white-space: nowrap; flex-shrink: 0; }
+  /* Tighter spacing and 16px form controls (prevents iOS zoom-on-focus) */
+  main { padding: 16px 14px 48px; overflow-x: auto; }
+  .panel { padding: 14px; }
+  .field input[type="text"], .field input[type="number"], .field select, .field textarea,
+  table.editor input, table.editor select { font-size: 1rem; }
+  /* Wide editor tables get a minimum width and scroll inside main */
+  table.editor { min-width: 520px; }
+  /* Bigger, easier-to-tap checkboxes */
+  .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
+    width: 18px; height: 18px; accent-color: var(--accent);
+  }
 }
