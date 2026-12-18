@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2.4.2)
+   Matt's ACC Manager — GUI logic (v0.2.4.3)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
@@ -29,9 +29,9 @@ const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
 const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Platinum"]];
 const CLOUD_LEVELS = [
-  [0, "Clear"], [0.1, "Mostly clear"], [0.2, "Fair"], [0.3, "Light clouds"],
-  [0.4, "Scattered clouds"], [0.5, "Partly cloudy"], [0.6, "Broken clouds"],
-  [0.7, "Mostly cloudy"], [0.8, "Cloudy"], [0.9, "Mainly overcast"], [1, "Overcast"],
+  [0, "Clear"], [0.1, "Mostly Clear"], [0.2, "Fair"], [0.3, "Light Clouds"],
+  [0.4, "Scattered Clouds"], [0.5, "Partly Cloudy"], [0.6, "Broken Clouds"],
+  [0.7, "Mostly Cloudy"], [0.8, "Cloudy"], [0.9, "Mainly Overcast"], [1, "Overcast"],
 ];
 
 /* ---------- field schemas per config section ---------- */
