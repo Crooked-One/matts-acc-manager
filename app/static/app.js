@@ -32,70 +32,70 @@ const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Plati
 /* ---------- field schemas per config section ---------- */
 const FIELDS = {
   settings: [
-    { key: "serverName", label: "Server name", type: "text" },
-    { key: "carGroup", label: "Car group", type: "select", options: ["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"] },
-    { key: "password", label: "Join password", type: "text", hint: "empty = public server" },
-    { key: "adminPassword", label: "Admin password", type: "text", hint: "drivers type /admin <password> in chat" },
-    { key: "spectatorPassword", label: "Spectator password", type: "text", hint: "empty = no spectator gate" },
+    { key: "serverName", label: "Server name", type: "text", hint: "Shown in the in-game server list — give it a distinctive name so drivers can find it" },
+    { key: "carGroup", label: "Car group", type: "select", options: ["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"], hint: "Which car classes may join; FreeForAll allows everything" },
+    { key: "password", label: "Join password", type: "text", hint: "Empty = public server (visible in the lobby, 30-car cap). A password makes it private and unlocks race rules & assists" },
+    { key: "adminPassword", label: "Admin password", type: "text", hint: "Drivers type /admin <password> in chat to unlock admin commands" },
+    { key: "spectatorPassword", label: "Spectator password", type: "text", hint: "Empty = no spectator gate. Spectators don't occupy a car or pit slot" },
     { key: "safetyRatingRequirement", label: "Min safety rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
     { key: "racecraftRatingRequirement", label: "Min racecraft rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
-    { key: "trackMedalsRequirement", label: "Min track medals", type: "number", min: 0, hint: "0 = no requirement" },
-    { key: "dumpLeaderboards", label: "Dump leaderboards", type: "toggle", hint: "write a results JSON after each finished session" },
-    { key: "dumpEntryList", label: "Dump entry list", type: "toggle" },
-    { key: "isRaceLocked", label: "Lock race settings", type: "toggle", hint: "drivers keep their car once joined" },
-    { key: "isPrePhaseLocked", label: "Lock pre-race phase", type: "toggle" },
-    { key: "doDriverSwapBroadcast", label: "Broadcast driver swaps", type: "toggle" },
-    { key: "shortFormationLap", label: "Short formation lap", type: "toggle" },
+    { key: "trackMedalsRequirement", label: "Min track medals", type: "number", min: 0, hint: "Medals earned on this track; 0 = no requirement" },
+    { key: "dumpLeaderboards", label: "Dump leaderboards", type: "toggle", hint: "Write a results JSON after each finished session — powers the Results tab" },
+    { key: "dumpEntryList", label: "Dump entry list", type: "toggle", hint: "Write the entry list to a JSON file after each session" },
+    { key: "isRaceLocked", label: "Lock race settings", type: "toggle", hint: "Drivers keep their car once joined" },
+    { key: "isPrePhaseLocked", label: "Lock pre-race phase", type: "toggle", hint: "Lock car and setup choices during the pre-race phase" },
+    { key: "doDriverSwapBroadcast", label: "Broadcast driver swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
+    { key: "shortFormationLap", label: "Short formation lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
     { key: "formationLapType", label: "Formation lap type", type: "number", min: 0, max: 3, hint: "0-3, see handbook" },
     { key: "latencyStrategy", label: "Latency strategy", type: "number", min: 0, hint: "0 = default" },
-    { key: "centralEntryListPath", label: "Central entry list path", type: "text", hint: "optional override for cfg/entrylist.json" },
+    { key: "centralEntryListPath", label: "Central entry list path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
   ],
   configuration: [
-    { key: "udpPort", label: "UDP port", type: "number", min: 1, max: 65535, hint: "car position streaming & ping" },
-    { key: "tcpPort", label: "TCP port", type: "number", min: 1, max: 65535, hint: "connection handshake" },
-    { key: "maxConnections", label: "Max connections", type: "number", min: 1, max: 200, hint: "drivers + spectators" },
+    { key: "udpPort", label: "UDP port", type: "number", min: 1, max: 65535, hint: "Car position streaming & ping" },
+    { key: "tcpPort", label: "TCP port", type: "number", min: 1, max: 65535, hint: "Connection handshake; must match the port published by the game container" },
+    { key: "maxConnections", label: "Max connections", type: "number", min: 1, max: 200, hint: "Drivers + spectators that may connect" },
     { key: "registerToLobby", label: "Register to lobby", type: "toggle", hint: "1 = visible in the in-game server list" },
-    { key: "lanDiscovery", label: "LAN discovery", type: "toggle" },
+    { key: "lanDiscovery", label: "LAN discovery", type: "toggle", hint: "Allow LAN discovery broadcasts (UDP 8999)" },
   ],
   event: [
-    { key: "track", label: "Track", type: "select", options: TRACKS },
-    { key: "ambientTemp", label: "Ambient temperature (°C)", type: "number", min: -10, max: 60 },
-    { key: "cloudLevel", label: "Cloud level", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 clear … 1.0 overcast" },
-    { key: "rain", label: "Rain", type: "number", min: 0, max: 1, step: 0.1 },
+    { key: "track", label: "Track", type: "select", options: TRACKS, hint: "Circuit the weekend runs on" },
+    { key: "ambientTemp", label: "Ambient temperature (°C)", type: "number", min: -10, max: 60, hint: "Baseline air temperature; track temperature is simulated from this" },
+    { key: "cloudLevel", label: "Cloud level", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 clear … 1.0 overcast; large impact on rain chances" },
+    { key: "rain", label: "Rain", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 dry … 1.0 heavy; the static level when weather randomness is 0" },
     { key: "weatherRandomness", label: "Weather randomness", type: "select", options: [
       [0, "0 — static weather"], [1, "1 — realistic"], [2, "2 — realistic"], [3, "3 — realistic"],
       [4, "4 — realistic"], [5, "5 — dramatic"], [6, "6 — dramatic"], [7, "7 — dramatic"],
     ], hint: "0 = static, 1-4 realistic, 5-7 sensational" },
-    { key: "preRaceWaitingTimeSeconds", label: "Pre-race waiting (s)", type: "number", min: 30 },
-    { key: "sessionOverTimeSeconds", label: "Session over-time (s)", type: "number", min: 0, hint: "grace period after timer hits 0:00" },
-    { key: "postQualySeconds", label: "Post-qualify (s)", type: "number", min: 0 },
-    { key: "postRaceSeconds", label: "Post-race (s)", type: "number", min: 0 },
-    { key: "metaData", label: "Meta data", type: "text", hint: "free text, passed to result outputs" },
+    { key: "preRaceWaitingTimeSeconds", label: "Pre-race waiting (s)", type: "number", min: 30, hint: "Preparation time before the race starts (minimum 30s)" },
+    { key: "sessionOverTimeSeconds", label: "Session over-time (s)", type: "number", min: 0, hint: "Grace period after the timer hits 0:00" },
+    { key: "postQualySeconds", label: "Post-qualify (s)", type: "number", min: 0, hint: "Time between the last qualifier finishing and race start" },
+    { key: "postRaceSeconds", label: "Post-race (s)", type: "number", min: 0, hint: "Time after the race before the next weekend starts" },
+    { key: "metaData", label: "Meta data", type: "text", hint: "Free text, passed to result outputs" },
   ],
   eventRules: [
-    { key: "qualifyStandingType", label: "Qualifying standing", type: "select", options: [[1, "Fastest lap"], [2, "Average lap"]] },
+    { key: "qualifyStandingType", label: "Qualifying standing", type: "select", options: [[1, "Fastest lap"], [2, "Average lap"]], hint: "How the grid is ordered from qualifying results" },
     { key: "pitWindowLengthSec", label: "Pit window (s)", type: "number", min: -1, hint: "-1 = open pit lane" },
-    { key: "driverStintTimeSec", label: "Driver stint (s)", type: "number", min: -1, hint: "-1 = unlimited" },
-    { key: "mandatoryPitstopCount", label: "Mandatory pit stops", type: "number", min: 0 },
-    { key: "maxTotalDrivingTime", label: "Max total driving time (s)", type: "number", min: -1, hint: "-1 = unlimited" },
-    { key: "maxDriversCount", label: "Max drivers per car", type: "number", min: 1 },
-    { key: "isRefuellingAllowedInRace", label: "Refuelling allowed", type: "toggle" },
-    { key: "isRefuellingTimeFixed", label: "Refuelling time fixed", type: "toggle" },
-    { key: "isMandatoryPitstopRefuellingRequired", label: "Pit stop must refuel", type: "toggle" },
-    { key: "isMandatoryPitstopTyreChangeRequired", label: "Pit stop must change tyres", type: "toggle" },
-    { key: "isMandatoryPitstopSwapDriverRequired", label: "Pit stop must swap driver", type: "toggle" },
-    { key: "tyreSetCount", label: "Tyre set count", type: "number", min: 1 },
+    { key: "driverStintTimeSec", label: "Driver stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
+    { key: "mandatoryPitstopCount", label: "Mandatory pit stops", type: "number", min: 0, hint: "Pit stops required during the race" },
+    { key: "maxTotalDrivingTime", label: "Max total driving time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
+    { key: "maxDriversCount", label: "Max drivers per car", type: "number", min: 1, hint: "Drivers sharing one car (endurance)" },
+    { key: "isRefuellingAllowedInRace", label: "Refuelling allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
+    { key: "isRefuellingTimeFixed", label: "Refuelling time fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
+    { key: "isMandatoryPitstopRefuellingRequired", label: "Pit stop must refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
+    { key: "isMandatoryPitstopTyreChangeRequired", label: "Pit stop must change tyres", type: "toggle", hint: "Every mandatory pit stop must include a tyre change" },
+    { key: "isMandatoryPitstopSwapDriverRequired", label: "Pit stop must swap driver", type: "toggle", hint: "Every mandatory pit stop must include a driver swap" },
+    { key: "tyreSetCount", label: "Tyre set count", type: "number", min: 1, hint: "Tyre sets available per car for the weekend" },
   ],
   assistRules: [
-    { key: "stabilityControlLevelMax", label: "Max stability control", type: "number", min: 0, max: 100 },
-    { key: "disableAutosteer", label: "Disable autosteer", type: "toggle" },
-    { key: "disableAutoLights", label: "Disable automatic lights", type: "toggle" },
-    { key: "disableAutoWiper", label: "Disable automatic wipers", type: "toggle" },
-    { key: "disableAutoEngineStart", label: "Disable automatic engine start", type: "toggle" },
-    { key: "disableAutoPitLimiter", label: "Disable pit limiter", type: "toggle" },
-    { key: "disableAutoGear", label: "Disable automatic gears", type: "toggle" },
-    { key: "disableAutoClutch", label: "Disable automatic clutch", type: "toggle" },
-    { key: "disableIdealLine", label: "Disable ideal line", type: "toggle" },
+    { key: "stabilityControlLevelMax", label: "Max stability control", type: "number", min: 0, max: 100, hint: "Highest stability control level drivers may use (0-100)" },
+    { key: "disableAutosteer", label: "Disable autosteer", type: "toggle", hint: "Drivers must steer manually" },
+    { key: "disableAutoLights", label: "Disable automatic lights", type: "toggle", hint: "Drivers must manage lights manually" },
+    { key: "disableAutoWiper", label: "Disable automatic wipers", type: "toggle", hint: "Drivers must manage wipers manually" },
+    { key: "disableAutoEngineStart", label: "Disable automatic engine start", type: "toggle", hint: "Drivers must start the engine manually" },
+    { key: "disableAutoPitLimiter", label: "Disable pit limiter", type: "toggle", hint: "Drivers must manage the pit limiter manually" },
+    { key: "disableAutoGear", label: "Disable automatic gears", type: "toggle", hint: "Drivers must shift gears manually" },
+    { key: "disableAutoClutch", label: "Disable automatic clutch", type: "toggle", hint: "Drivers must operate the clutch manually" },
+    { key: "disableIdealLine", label: "Disable ideal line", type: "toggle", hint: "Turn off the ideal racing line assist" },
   ],
 };
 
@@ -150,6 +150,18 @@ function el(tag, attrs = {}, ...children) {
     e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
   }
   return e;
+}
+
+/* Small "i" icon with a hover/focus tooltip. */
+function tipIcon(text) {
+  return el("span", { class: "tip-wrap", tabindex: "0" },
+    el("span", { class: "tip-icon" }, "i"),
+    el("span", { class: "tip-text", role: "tooltip" }, text));
+}
+
+/* Same tooltip as inline HTML (for innerHTML-built table headers). */
+function tipHtml(text) {
+  return `<span class="tip-wrap" tabindex="0"><span class="tip-icon">i</span><span class="tip-text" role="tooltip">${text}</span></span>`;
 }
 
 /* ============================================================
@@ -256,7 +268,10 @@ function renderFormEditor(wrap, name, data) {
   for (const f of FIELDS[name] || []) {
     const val = data[f.key];
     const field = el("div", { class: "field" + (f.type === "text" && f.key.endsWith("Path") ? " wide" : "") });
-    field.appendChild(el("label", {}, f.label));
+    const flabel = el("label", {});
+    flabel.appendChild(document.createTextNode(f.label));
+    if (f.hint) flabel.appendChild(tipIcon(f.hint));
+    field.appendChild(flabel);
     let input;
     if (f.type === "select") {
       input = el("select", { "data-key": f.key });
@@ -270,9 +285,10 @@ function renderFormEditor(wrap, name, data) {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
       cb.checked = val === 1 || val === true;
-      const label = el("label", {}, f.label);
-      if (f.hint) label.appendChild(el("span", { class: "hint" }, " — " + f.hint));
-      row.append(cb, label);
+      const tlabel = el("label", {});
+      tlabel.appendChild(document.createTextNode(f.label));
+      if (f.hint) tlabel.appendChild(tipIcon(f.hint));
+      row.append(cb, tlabel);
       grid.appendChild(row);
       continue;
     } else {
@@ -283,7 +299,6 @@ function renderFormEditor(wrap, name, data) {
       if (val != null) input.value = val;
     }
     field.appendChild(input);
-    if (f.hint && f.type !== "toggle") field.appendChild(el("span", { class: "hint" }, f.hint));
     grid.appendChild(field);
   }
   wrap.appendChild(grid);
@@ -291,7 +306,7 @@ function renderFormEditor(wrap, name, data) {
   if (name === "event") {
     wrap.appendChild(el("h2", { style: "margin-top:22px" }, "Sessions"));
     const table = el("table", { class: "editor", id: "sessions-table" });
-    table.innerHTML = `<thead><tr><th>Type</th><th>Day</th><th>Hour</th><th>Duration (min)</th><th>Time multiplier</th><th></th></tr></thead><tbody></tbody>`;
+    table.innerHTML = `<thead><tr><th>Type ${tipHtml("P = Practice, Q = Qualifying, R = Race")}</th><th>Day ${tipHtml("Which weekend day the session runs on — affects grip and weather simulation")}</th><th>Hour ${tipHtml("Session start hour (0-23)")}</th><th>Duration (min) ${tipHtml("Session length in minutes")}</th><th>Time multiplier ${tipHtml("How fast session time advances relative to real time (0-24)")}</th><th></th></tr></thead><tbody></tbody>`;
     wrap.appendChild(table);
     const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
@@ -341,7 +356,10 @@ function renderEntryListEditor(wrap, data) {
   const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
   cb.checked = data.forceEntryList === 1;
-  forceRow.append(cb, el("label", {}, "Force entry list — reject drivers not on the list (private servers only)"));
+  const forceLabel = el("label", {});
+  forceLabel.appendChild(document.createTextNode("Force entry list"));
+  forceLabel.appendChild(tipIcon("Reject drivers not on the list — private servers only"));
+  forceRow.append(cb, forceLabel);
   wrap.appendChild(forceRow);
 
   wrap.appendChild(el("div", { id: "entrylist-entries" }));
@@ -360,9 +378,11 @@ function addEntryCard(container, e = {}) {
   const row = el("div", { class: "form-grid" });
   const mkField = (label, input, hint) => {
     const f = el("div", { class: "field" });
-    f.appendChild(el("label", {}, label));
+    const lab = el("label", {});
+    lab.appendChild(document.createTextNode(label));
+    if (hint) lab.appendChild(tipIcon(hint));
+    f.appendChild(lab);
     f.appendChild(input);
-    if (hint) f.appendChild(el("span", { class: "hint" }, hint));
     return f;
   };
   const raceNumber = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null && e.raceNumber !== -1 ? e.raceNumber : "", placeholder: "auto" });
@@ -385,7 +405,10 @@ function addEntryCard(container, e = {}) {
   const admin = el("input", { type: "checkbox" });
   admin.checked = e.isServerAdmin === 1;
   admin.dataset.role = "admin";
-  adminWrap.append(admin, el("label", {}, "Server admin"));
+  const adminLabel = el("label", {});
+  adminLabel.appendChild(document.createTextNode("Server admin"));
+  adminLabel.appendChild(tipIcon("Automatically elevated to server admin when this driver joins"));
+  adminWrap.append(admin, adminLabel);
 
   row.append(
     mkField("Race number", raceNumber, "1–998, blank = driver picks"),
@@ -401,7 +424,7 @@ function addEntryCard(container, e = {}) {
   const driversWrap = el("div", { style: "margin-top:12px" });
   driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
   const dtable = el("table", { class: "editor" });
-  dtable.innerHTML = "<thead><tr><th>Steam64 ID</th><th>First name</th><th>Last name</th><th>Short name</th><th>Category</th><th></th></tr></thead><tbody></tbody>";
+  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First name ${tipHtml("Used when overriding driver info")}</th><th>Last name ${tipHtml("Used when overriding driver info")}</th><th>Short name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
     el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add driver")));
@@ -443,7 +466,7 @@ function addDriverRow(table, d = {}) {
 
 function renderBoPEditor(wrap, data) {
   const table = el("table", { class: "editor", id: "bop-table" });
-  table.innerHTML = `<thead><tr><th>Track</th><th>Car</th><th>Ballast (kg)</th><th>Restrictor (%)</th><th></th></tr></thead><tbody></tbody>`;
+  table.innerHTML = `<thead><tr><th>Track ${tipHtml("Circuit this BoP entry applies to")}</th><th>Car ${tipHtml("Car model this BoP entry applies to")}</th><th>Ballast (kg) ${tipHtml("Kilograms added for this track/car combination")}</th><th>Restrictor (%) ${tipHtml("Engine power reduction in %")}</th><th></th></tr></thead><tbody></tbody>`;
   wrap.appendChild(table);
   const tbody = table.querySelector("tbody");
   wrap.appendChild(el("div", { style: "margin-top:8px" },
@@ -643,8 +666,18 @@ async function loadPresets() {
   const body = $("#body-presets");
   body.innerHTML = "";
   const savePanel = el("div", { class: "panel" });
+  const nameField = el("div", { class: "field" });
+  const nameLabel = el("label", {});
+  nameLabel.appendChild(document.createTextNode("Preset name"));
+  nameLabel.appendChild(tipIcon("Short identifier used in the preset file name, e.g. league-night"));
   const nameInput = el("input", { type: "text", placeholder: "preset name, e.g. league-night" });
+  nameField.append(nameLabel, nameInput);
+  const labelField = el("div", { class: "field" });
+  const displayLabel = el("label", {});
+  displayLabel.appendChild(document.createTextNode("Display label"));
+  displayLabel.appendChild(tipIcon("Friendly name shown in the preset list, e.g. League Night"));
   const labelInput = el("input", { type: "text", placeholder: "display label, e.g. League Night" });
+  labelField.append(displayLabel, labelInput);
   const saveBtn = el("button", { class: "primary" }, "Save current server config as preset");
   saveBtn.onclick = async () => {
     const name = nameInput.value.trim();
@@ -659,7 +692,7 @@ async function loadPresets() {
   savePanel.append(
     el("h2", {}, "Save a preset"),
     el("p", { class: "hint muted" }, "Snapshots the server's current config files. Applying a preset merges its sections into the live config."),
-    el("div", { class: "row" }, nameInput, labelInput, saveBtn),
+    el("div", { class: "row" }, nameField, labelField, saveBtn),
   );
   body.appendChild(savePanel);
 

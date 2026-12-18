@@ -142,6 +142,29 @@ textarea.editor {
 .badge-error { background: #8a2e2e; }
 .badge-warning { background: #8a6d2e; }
 
+/* ---------- info tooltips ---------- */
+.tip-wrap { position: relative; display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; }
+.tip-icon {
+  width: 15px; height: 15px; border-radius: 50%;
+  background: var(--panel2); border: 1px solid #38424e; color: var(--muted);
+  font-size: .65rem; font-style: italic; font-weight: 700; font-family: Georgia, "Times New Roman", serif;
+  display: inline-flex; align-items: center; justify-content: center; cursor: help;
+}
+.tip-wrap:hover .tip-icon, .tip-wrap:focus-within .tip-icon { border-color: var(--accent); color: var(--text); }
+.tip-text {
+  display: none; position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  background: #0b0e11; border: 1px solid #38424e; color: var(--text);
+  padding: 7px 10px; border-radius: 6px; font-size: .75rem; font-style: normal; font-weight: 400;
+  font-family: "Segoe UI", system-ui, sans-serif; letter-spacing: 0; text-transform: none;
+  width: max-content; max-width: 240px; line-height: 1.4; z-index: 30; text-align: left;
+  pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
+}
+.tip-text::after {
+  content: ""; position: absolute; top: 100%; left: 50%; transform: translateX(-50%);
+  border: 5px solid transparent; border-top-color: #38424e;
+}
+.tip-wrap:hover .tip-text, .tip-wrap:focus-within .tip-text { display: block; }
+
 @media (max-width: 760px) {
   .layout { flex-direction: column; }
   .sidebar { width: 100%; flex-direction: row; align-items: center; overflow-x: auto; }
