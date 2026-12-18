@@ -26,7 +26,7 @@ body {
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
 .brand strong { display: block; font-size: .95rem; line-height: 1.2; }
 .brand span { color: var(--muted); font-size: .75rem; }
-#nav { display: flex; flex-direction: column; gap: 2px; }
+#nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 #nav button {
   text-align: left; background: transparent; border: none; color: var(--muted);
   padding: 9px 12px; cursor: pointer; font-size: .9rem; border-radius: 6px;
@@ -34,6 +34,20 @@ body {
 }
 #nav button:hover { color: var(--text); background: var(--panel2); }
 #nav button.active { background: var(--bg); color: var(--text); border-left: 3px solid var(--accent); }
+
+/* ---------- sidebar footer (quick restart) ---------- */
+.sidebar-footer {
+  display: flex; flex-direction: column; gap: 9px;
+  padding: 14px 8px 4px; border-top: 1px solid var(--border);
+}
+.sidebar-status { font-size: .78rem; display: flex; align-items: center; gap: 7px; }
+.restart-btn {
+  width: 100%; padding: 11px 12px; font-size: .9rem; font-weight: 600;
+  background: #c4432e; border: 1px solid #c4432e; color: #fff;
+  border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.restart-btn:hover { filter: brightness(1.1); }
 
 /* ---------- main ---------- */
 main { flex: 1; padding: 22px 28px 60px; max-width: 1200px; overflow-x: hidden; }
@@ -194,4 +208,6 @@ textarea.editor {
   .sidebar { width: 100%; flex-direction: row; align-items: center; overflow-x: auto; }
   #nav { flex-direction: row; }
   #nav button { white-space: nowrap; }
+  .sidebar-footer { flex-direction: row; align-items: center; border-top: none; border-left: 1px solid var(--border); padding: 0 0 0 14px; }
+  .restart-btn { width: auto; white-space: nowrap; }
 }

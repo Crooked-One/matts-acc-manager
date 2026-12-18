@@ -650,15 +650,19 @@ function renderActivity(events, health) {
 
 async function loadDockerStatus() {
   const box = $("#docker-status");
+  const side = $("#sidebar-docker-status");
   try {
     const s = await api("/api/docker/status");
     if (s.ok) {
       box.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>${s.container}: <strong>${s.status}</strong>`;
+      if (side) side.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>server ${s.running ? "running" : "stopped"}`;
     } else {
       box.innerHTML = `<span class="dot warn"></span>${s.error}${s.hint ? " — " + s.hint : ""}`;
+      if (side) side.innerHTML = `<span class="dot warn"></span>status unknown`;
     }
   } catch (e) {
     box.textContent = "⚠ " + e.message;
+    if (side) side.textContent = "⚠ status unavailable";
   }
 }
 
