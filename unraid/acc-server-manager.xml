@@ -8,7 +8,7 @@
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
-  <Icon>https://raw.githubusercontent.com/logixhq/icon-previews/master/icons/acc.png</Icon>
+  <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.svg</Icon>
   <Date>2026-12-18</Date>
   <Changes>
     [b]0.1.0[/b] - Initial release: config editing, live monitoring, race control.
