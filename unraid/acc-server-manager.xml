@@ -4,13 +4,14 @@
   <Category>GameServers:Other:</Category>
   <Name>Matt's ACC Manager</Name>
   <Repository>ghcr.io/matthewaasi/acc-manager:latest</Repository>
-  <Description>Matt's ACC Manager (v0.2.2): full web GUI for managing an Assetto Corsa Competizione dedicated server — form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
+  <Description>Matt's ACC Manager (v0.2.3): full web GUI for managing an Assetto Corsa Competizione dedicated server — built-in sign-in (default admin/admin, changeable in the Account tab), form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.png</Icon>
   <Date>2026-12-18</Date>
   <Changes>
+    [b]0.2.3[/b] - Built-in GUI login (session-based, no browser popup): sign-in page, Account tab to change your password, sign-out button. Credentials via ACC_AUTH_USER / ACC_AUTH_PASS env vars (default admin/admin) or changed in-app.
     [b]0.2.2[/b] - Refinements: info tooltips on every field, parsed activity feed + health chips on the dashboard, entry-list cards with multi-driver support, preset preview/diff, results laps &amp; penalties, cache-busted assets, Docker socket fix.
     [b]0.2.1[/b] - Fix toggle hint rendering.
     [b]0.2.0[/b] - Full GUI: form-driven editors, session builder, entry list &amp; BoP tables, presets, results history, file-based live dashboard, Docker container control.
@@ -58,4 +59,6 @@
   <Config Name="ACC appdata folder" Target="/data" Default="/mnt/cache/appdata/assettocorsacompetizione" Mode="rw" Description="Path to your ACC server's appdata folder (contains cfg/, log/, results/). For the ich777 ACC docker this is the ServerFiles path." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/assettocorsacompetizione</Config>
   <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Required for the start/stop/restart buttons on the dashboard." Type="Path" Display="always" Required="false" Mask="false">/var/run/docker.sock</Config>
   <Config Name="Game container name" Target="ACC_DOCKER_CONTAINER" Default="AssettoCorsaCompetizione" Mode="" Description="Name of the ACC game container to control." Type="Variable" Display="always" Required="false" Mask="false">AssettoCorsaCompetizione</Config>
+  <Config Name="Login username" Target="ACC_AUTH_USER" Default="admin" Mode="" Description="Username for the web GUI sign-in page" Type="Variable" Display="always" Required="false" Mask="false">admin</Config>
+  <Config Name="Login password" Target="ACC_AUTH_PASS" Default="admin" Mode="" Description="Password for the web GUI sign-in page. Change it later in the app's Account tab." Type="Variable" Display="always" Required="false" Mask="true">admin</Config>
 </Containers>

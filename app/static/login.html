@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in — Matt's ACC Manager</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body class="login-body">
+<main class="login-wrap">
+  <form class="login-card" method="post" action="/login">
+    <div class="login-brand">
+      <svg viewBox="0 0 128 128" width="48" height="48" aria-hidden="true">
+        <defs><pattern id="chklogin" width="16" height="16" patternUnits="userSpaceOnUse">
+          <rect width="8" height="8" fill="#e6e9ec"/><rect x="8" width="8" height="8" fill="#3a4653"/>
+          <rect y="8" width="8" height="8" fill="#3a4653"/><rect x="8" y="8" width="8" height="8" fill="#e6e9ec"/>
+        </pattern></defs>
+        <rect width="128" height="128" rx="26" fill="#141a21"/>
+        <rect x="16" y="18" width="96" height="16" fill="url(#chklogin)"/>
+        <text x="64" y="80" font-family="Arial" font-size="34" font-weight="800" fill="#e6e9ec" text-anchor="middle">ACC</text>
+        <rect x="44" y="90" width="40" height="4" rx="2" fill="#e8563f"/>
+      </svg>
+      <div><strong>Matt's ACC Manager</strong><span>Assetto Corsa Competizione</span></div>
+    </div>
+
+    <div>
+      <h1>Sign in</h1>
+      <p class="muted login-sub">Sign in to manage your ACC server.</p>
+    </div>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input type="text" id="username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" autofocus required>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+    </div>
+
+    <div class="login-error hidden" id="login-error">Incorrect username or password.</div>
+
+    <button type="submit" class="primary login-btn">Sign in</button>
+
+    <p class="login-hint muted">First time here? Use <strong>admin</strong> / <strong>admin</strong> — you can change it later in the Account tab.</p>
+  </form>
+</main>
+<script>
+  /* Show the error banner when the server bounces back with ?error=1 */
+  if (new URLSearchParams(location.search).has("error")) {
+    document.getElementById("login-error").classList.remove("hidden");
+  }
+</script>
+</body>
+</html>

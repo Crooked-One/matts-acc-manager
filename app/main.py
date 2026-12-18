@@ -16,28 +16,33 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
+from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_store import CONFIG_FILES, ConfigStore
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore
 
+APP_VERSION = "0.2.3"
+
 DATA_DIR = os.environ.get("ACC_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))
 CFG_DIR = os.environ.get("ACC_CONFIG_DIR", str(Path(DATA_DIR) / "cfg"))
+STATIC = Path(__file__).resolve().parent / "static"
 
 store = ConfigStore(CFG_DIR)
 live = LiveStore(DATA_DIR)
 presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
 api = AccApi()  # optional HTTP extension point
+auth = AuthManager(DATA_DIR)
 
-app = FastAPI(title="Matt's ACC Manager", version="0.2.2")
+app = FastAPI(title="Matt's ACC Manager", version=APP_VERSION)
 
 
 class NoCacheStatic(BaseHTTPMiddleware):
@@ -55,6 +60,29 @@ class NoCacheStatic(BaseHTTPMiddleware):
 app.add_middleware(NoCacheStatic)
 
 
+# Paths that don't require a login session (everything else is gated)
+_PUBLIC_PATHS = {"/login"}
+_PUBLIC_PREFIXES = ("/static/",)
+
+
+class AuthMiddleware(BaseHTTPMiddleware):
+    """Gate the GUI behind a login session. Unauthenticated browser
+    requests are redirected to the sign-in page; API requests get a 401."""
+
+    async def dispatch(self, request: Request, call_next):
+        path = request.url.path
+        if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
+            return await call_next(request)
+        if auth.session_user(request.cookies.get(COOKIE_NAME)):
+            return await call_next(request)
+        if path.startswith("/api/"):
+            return JSONResponse({"detail": "Not authenticated"}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+
+
+app.add_middleware(AuthMiddleware)
+
+
 class ConfigUpdate(BaseModel):
     data: dict
 
@@ -67,6 +95,63 @@ class PresetBody(BaseModel):
 
 class DockerAction(BaseModel):
     action: str
+
+
+class PasswordChange(BaseModel):
+    current_password: str
+    new_password: str
+    confirm_password: str
+
+
+# ---------- auth (built-in GUI login) ----------
+@app.get("/login")
+def login_page():
+    return FileResponse(STATIC / "login.html")
+
+
+@app.post("/login")
+async def login_submit(request: Request):
+    form = await request.form()
+    username = (form.get("username") or "").strip()
+    password = form.get("password") or ""
+    if auth.verify(username, password):
+        token = auth.create_session(username)
+        resp = RedirectResponse("/", status_code=303)
+        resp.set_cookie(
+            COOKIE_NAME, token,
+            max_age=SESSION_TTL_SECONDS, httponly=True, samesite="lax", path="/",
+        )
+        return resp
+    return RedirectResponse("/login?error=1", status_code=303)
+
+
+@app.get("/logout")
+def logout(request: Request):
+    auth.destroy_session(request.cookies.get(COOKIE_NAME))
+    resp = RedirectResponse("/login", status_code=303)
+    resp.delete_cookie(COOKIE_NAME)
+    return resp
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    user = auth.session_user(request.cookies.get(COOKIE_NAME))
+    return {"user": user or auth.current_username(), "version": APP_VERSION}
+
+
+@app.post("/api/auth/password")
+def change_password(body: PasswordChange, request: Request):
+    user = auth.session_user(request.cookies.get(COOKIE_NAME))
+    if not user:
+        raise HTTPException(401, "Not authenticated")
+    if not auth.verify(user, body.current_password):
+        raise HTTPException(401, "Current password is incorrect")
+    if body.new_password != body.confirm_password:
+        raise HTTPException(422, "New password and confirmation do not match")
+    if len(body.new_password) < 4:
+        raise HTTPException(422, "New password must be at least 4 characters")
+    auth.set_password(user, body.new_password)
+    return {"ok": True, "user": user}
 
 
 # ---------- config editing ----------
@@ -202,7 +287,6 @@ async def docker_action(body: DockerAction):
 
 
 # ---------- UI ----------
-STATIC = Path(__file__).resolve().parent / "static"
 app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
 
 

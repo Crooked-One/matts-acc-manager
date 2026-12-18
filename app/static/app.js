@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2)
+   Matt's ACC Manager — GUI logic (v0.2.3)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
@@ -109,6 +109,7 @@ const CONFIG_TABS = [
   { id: "bop", label: "Balance of Performance", icon: "⚖️", file: "bop" },
   { id: "presets", label: "Presets", icon: "📦", file: null },
   { id: "results", label: "Results", icon: "🏆", file: null },
+  { id: "account", label: "Account", icon: "🔐", file: null },
 ];
 
 const loadedData = {}; // file name -> last loaded JSON
@@ -125,6 +126,7 @@ function toast(msg, kind = "ok") {
 
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.detail || body.error || `HTTP ${r.status}`);
   return body;
@@ -190,6 +192,7 @@ function showTab(id) {
   if (tab.file && !(tab.file in loadedData)) loadConfig(tab.file, tab.id);
   if (id === "presets") loadPresets();
   if (id === "results") loadResults();
+  if (id === "account") loadAccount();
 }
 
 /* ============================================================
@@ -867,11 +870,85 @@ async function viewResult(name) {
 }
 
 /* ============================================================
+   Account
+   ============================================================ */
+async function loadAccount() {
+  const body = $("#body-account");
+  body.innerHTML = '<p class="muted">loading…</p>';
+  let me = { user: "", version: "" };
+  try { me = await api("/api/auth/me"); } catch (e) { /* fall back to defaults */ }
+  body.innerHTML = "";
+
+  const panel = el("div", { class: "panel" });
+  panel.appendChild(el("h2", {}, "Account"));
+  panel.appendChild(el("p", {}, "Signed in as ", el("strong", {}, me.user || "admin"), "."));
+
+  const form = el("div", { class: "form-grid", style: "max-width:540px" });
+  const mkField = (label, input, hint) => {
+    const f = el("div", { class: "field" });
+    const lab = el("label", {});
+    lab.appendChild(document.createTextNode(label));
+    if (hint) lab.appendChild(tipIcon(hint));
+    f.appendChild(lab);
+    f.appendChild(input);
+    return f;
+  };
+  const cur = el("input", { type: "password", autocomplete: "current-password" });
+  const np = el("input", { type: "password", autocomplete: "new-password" });
+  const cp = el("input", { type: "password", autocomplete: "new-password" });
+  form.append(
+    mkField("Current password", cur),
+    mkField("New password", np, "At least 4 characters"),
+    mkField("Confirm new password", cp),
+  );
+  panel.appendChild(form);
+
+  const saveBar = el("div", { class: "save-bar" });
+  const saveBtn = el("button", { class: "primary" }, "Change password");
+  const state = el("span", { class: "muted" });
+  saveBtn.onclick = async () => {
+    state.textContent = "saving…";
+    try {
+      await api("/api/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ current_password: cur.value, new_password: np.value, confirm_password: cp.value }),
+      });
+      state.textContent = "password updated ✓";
+      toast("Password changed", "ok");
+      cur.value = np.value = cp.value = "";
+    } catch (e) {
+      state.textContent = "⚠ " + e.message;
+      toast("Password change failed: " + e.message, "err");
+    }
+  };
+  saveBar.append(saveBtn, state);
+  panel.appendChild(saveBar);
+  body.appendChild(panel);
+
+  const sessionPanel = el("div", { class: "panel" });
+  sessionPanel.appendChild(el("h2", {}, "Session"));
+  sessionPanel.appendChild(el("p", { class: "muted" },
+    `App version ${me.version ? "v" + me.version : "?"}. A session lasts 30 days — signing out, or restarting the container, asks you to sign in again.`));
+  sessionPanel.appendChild(el("div", { class: "row" },
+    el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign out")));
+  body.appendChild(sessionPanel);
+}
+
+async function syncAccount() {
+  try {
+    const me = await api("/api/auth/me");
+    const vt = $("#version-tag");
+    if (vt && me.version) vt.textContent = "v" + me.version;
+  } catch (e) { /* the page works fine without this */ }
+}
+
+/* ============================================================
    Wire up
    ============================================================ */
 buildNav();
 showTab("dashboard");
 loadDashboard();
+syncAccount();
 
 document.addEventListener("click", async (ev) => {
   const t = ev.target;
