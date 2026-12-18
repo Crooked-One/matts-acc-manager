@@ -36,12 +36,14 @@ def default_for(name: str) -> dict[str, Any]:
         },
         "settings": {
             "serverName": "ACC Server", "adminPassword": "", "password": "",
-            "spectatorPassword": "", "carGroup": "GT3",
+            "spectatorPassword": "", "carGroup": "GT3", "maxCarSlots": 30,
             "trackMedalsRequirement": 0, "safetyRatingRequirement": -1,
             "racecraftRatingRequirement": -1, "dumpLeaderboards": 1,
             "dumpEntryList": 0, "isRaceLocked": 0, "isPrePhaseLocked": 0,
             "shortFormationLap": 1, "formationLapType": 3,
-            "doDriverSwapBroadcast": 1, "latencyStrategy": 0,
+            "doDriverSwapBroadcast": 1, "allowAutoDQ": 1,
+            "randomizeTrackWhenEmpty": 0, "ignorePrematureDisconnects": 1,
+            "latencyStrategy": 0,
             "centralEntryListPath": "", "configVersion": 1,
         },
         "event": {

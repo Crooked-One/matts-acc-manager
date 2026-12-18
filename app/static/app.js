@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2.5)
+   Matt's ACC Manager — GUI logic (v0.2.7)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
@@ -39,6 +39,7 @@ const FIELDS = {
   settings: [
     { key: "serverName", label: "Server name", type: "text", hint: "Shown in the in-game server list — give it a distinctive name so drivers can find it" },
     { key: "carGroup", label: "Car group", type: "select", options: ["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"], hint: "Which car classes may join; FreeForAll allows everything" },
+    { key: "maxCarSlots", label: "Max car slots", type: "number", min: 1, hint: "Cars the server can hold — capped at 30 on public servers; the track's pit slots may override this" },
     { key: "password", label: "Join password", type: "text", hint: "Empty = public server (visible in the lobby, 30-car cap). A password makes it private and unlocks race rules & assists" },
     { key: "adminPassword", label: "Admin password", type: "text", hint: "Drivers type /admin <password> in chat to unlock admin commands" },
     { key: "spectatorPassword", label: "Spectator password", type: "text", hint: "Empty = no spectator gate. Spectators don't occupy a car or pit slot" },
@@ -52,6 +53,9 @@ const FIELDS = {
     { key: "doDriverSwapBroadcast", label: "Broadcast driver swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
     { key: "shortFormationLap", label: "Short formation lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
     { key: "formationLapType", label: "Formation lap type", type: "number", min: 0, max: 3, hint: "0-3, see handbook" },
+    { key: "allowAutoDQ", label: "Auto disqualify", type: "toggle", dflt: 1, hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
+    { key: "randomizeTrackWhenEmpty", label: "Randomize track when empty", type: "toggle", dflt: 0, hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
+    { key: "ignorePrematureDisconnects", label: "Ignore premature disconnects", type: "toggle", dflt: 1, hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
     { key: "latencyStrategy", label: "Latency strategy", type: "number", min: 0, hint: "0 = default" },
     { key: "centralEntryListPath", label: "Central entry list path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
   ],
@@ -149,6 +153,11 @@ function prettyName(s) {
     .join(" ");
 }
 
+/* "league-night" / "league night" -> "League Night" (default display labels) */
+function titleCase(s) {
+  return s.replace(/[-_]+/g, " ").trim().replace(/\s+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 function fmtLap(ms) {
   if (ms == null) return "—";
   const m = Math.floor(ms / 60000);
@@ -204,6 +213,10 @@ function buildNav() {
 function showTab(id) {
   $$(".tab").forEach((t) => t.classList.toggle("active", t.id === "tab-" + id));
   $$("#nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === id));
+  // Remember where the user is: the URL hash (shareable/refreshable) plus
+  // localStorage (covers the post-login redirect, which drops the hash).
+  try { localStorage.setItem("acc-tab", id); } catch (e) { /* storage unavailable */ }
+  if (location.hash.replace("#", "") !== id) location.hash = id;
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
   if (tab.file && !(tab.file in loadedData)) loadConfig(tab.file, tab.id);
@@ -286,7 +299,9 @@ function renderEditor(name, tabId, data) {
 function renderFormEditor(wrap, name, data) {
   const grid = el("div", { class: "form-grid" });
   for (const f of FIELDS[name] || []) {
-    const val = data[f.key];
+    // dflt = value used when the key is missing from the stored config,
+    // so toggles render at their ACC handbook default instead of 0/off.
+    const val = data[f.key] !== undefined ? data[f.key] : f.dflt;
     const field = el("div", { class: "field" + (f.type === "text" && f.key.endsWith("Path") ? " wide" : "") });
     const flabel = el("label", {});
     flabel.appendChild(document.createTextNode(f.label));
@@ -611,6 +626,7 @@ async function loadDashboard() {
     log.scrollTop = log.scrollHeight;
 
     renderActivity(live.events || [], live.health || {});
+    renderClients(live);
 
     // recent results shortcuts
     try {
@@ -631,6 +647,36 @@ async function loadDashboard() {
     $("#live-cards").innerHTML = `<div class="card">⚠ ${e.message}</div>`;
   }
   loadDockerStatus();
+  loadManagerLog();
+}
+
+/* Manager activity log (persisted in appdata — survives container restarts). */
+async function loadManagerLog() {
+  const box = $("#manager-log");
+  if (!box) return;
+  try {
+    const { lines } = await api("/api/activity?lines=15");
+    if (!lines.length) {
+      box.textContent = "no manager activity yet — config saves, preset changes and restarts show up here";
+      box.className = "muted";
+      return;
+    }
+    box.innerHTML = "";
+    box.className = "";
+    for (const line of [...lines].reverse()) { // newest first
+      const [ts, user, ...rest] = line.split(" | ");
+      const row = el("div", { class: "activity-row" });
+      row.appendChild(el("span", {
+        class: "muted",
+        style: "font-size:.75rem;flex-shrink:0;font-family:Consolas,monospace",
+      }, (ts || "").slice(5))); // drop the year — roomy enough on one line
+      row.appendChild(el("span", { class: "activity-text" }, `${user || "?"} — ${rest.join(" | ")}`));
+      box.appendChild(row);
+    }
+  } catch (e) {
+    box.textContent = "⚠ " + e.message;
+    box.className = "muted";
+  }
 }
 
 function liveCard(label, value, sub) {
@@ -638,6 +684,59 @@ function liveCard(label, value, sub) {
     el("div", { class: "label" }, label),
     el("div", { class: "value" }, value),
     el("div", { class: "sub" }, sub || ""));
+}
+
+/* Connected drivers — the server writes who is connected into its live
+   entry list snapshot (cfg/current/entrylist.txt); the online count comes
+   from the server log. One row per driver, grouped by car slot. */
+function renderClients(live) {
+  const box = $("#clients-list");
+  const note = $("#clients-note");
+  if (!box) return;
+  const entries = live.current?.entrylist?.entries || [];
+  const online = live.clients_online;
+  if (note) note.textContent = online != null ? `${online} client(s) online per server log` : "";
+
+  const rows = [];
+  for (const e of entries) {
+    const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [null];
+    for (const d of drivers) rows.push({ entry: e, driver: d });
+  }
+
+  box.innerHTML = "";
+  if (!rows.length) {
+    box.className = "muted";
+    box.textContent = online
+      ? `${online} client(s) online, but the server hasn't written driver details to its live entry list yet.`
+      : "No drivers connected yet — they appear here as clients join (live entry list).";
+    return;
+  }
+  box.className = "";
+  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => Number(v) === Number(n)) || [])[1];
+  const carName = (n) => (CARS.find(([v]) => Number(v) === Number(n)) || [])[1];
+  for (const { entry, driver } of rows) {
+    const row = el("div", { class: "client-row" });
+    if (driver) {
+      const name = [driver.firstName, driver.lastName].filter(Boolean).join(" ")
+        || driver.shortName
+        || (driver.playerID ? `Driver ${driver.playerID}` : "Unnamed driver");
+      row.appendChild(el("span", { class: "client-name" }, name));
+      const cat = driver.driverCategory ? catName(driver.driverCategory) : null;
+      if (cat) row.appendChild(el("span", { class: "chip cat-" + cat.toLowerCase() }, cat));
+    } else {
+      row.appendChild(el("span", { class: "client-name muted" }, "Open car slot"));
+    }
+    if (entry.raceNumber != null && Number(entry.raceNumber) > 0) {
+      row.appendChild(el("span", { class: "chip" }, `#${entry.raceNumber}`));
+    }
+    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0 && carName(entry.forcedCarModel)) {
+      row.appendChild(el("span", { class: "chip" }, carName(entry.forcedCarModel)));
+    }
+    if (entry.isServerAdmin === 1) {
+      row.appendChild(el("span", { class: "chip cat-platinum" }, "admin"));
+    }
+    box.appendChild(row);
+  }
 }
 
 function fmtAge(ms) {
@@ -695,106 +794,202 @@ async function loadDockerStatus() {
 /* ============================================================
    Presets
    ============================================================ */
+/* Mirrors PresetStore.slugify on the server so the hints show the real file name. */
+function presetSlug(name) {
+  return name.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "preset";
+}
+
+/* "Dec 18, 1:38 PM" from an ISO timestamp; "" when absent or unparseable. */
+function fmtStamp(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
+/* Friendly section name (from the tab list) for a config file key. */
+function sectionLabel(file) {
+  const tab = CONFIG_TABS.find((t) => t.file === file);
+  return tab ? tab.label : file;
+}
+
 async function loadPresets() {
   const body = $("#body-presets");
+  body.innerHTML = '<p class="muted">loading…</p>';
+
+  let existing = [];
+  try { existing = (await api("/api/presets")).presets || []; } catch (e) { /* hints still work without the list */ }
+  const existingSlugs = new Set(existing.map((p) => presetSlug(p.name || p.label || "")));
+
   body.innerHTML = "";
+
+  /* ---- save panel ---- */
   const savePanel = el("div", { class: "panel" });
-  const nameField = el("div", { class: "field" });
-  const nameLabel = el("label", {});
-  nameLabel.appendChild(document.createTextNode("Preset name"));
-  nameLabel.appendChild(tipIcon("Short identifier used in the preset file name, e.g. league-night"));
+  savePanel.appendChild(el("h2", {}, "Save a preset"));
+  savePanel.appendChild(el("p", { class: "hint muted", style: "margin:0 0 14px" },
+    "Snapshots the server's current config files. Applying a preset merges its sections into the live config."));
+
+  const mkField = (label, tip, input) => {
+    const f = el("div", { class: "field" });
+    const lab = el("label", {});
+    lab.appendChild(document.createTextNode(label));
+    lab.appendChild(tipIcon(tip));
+    f.append(lab, input);
+    return f;
+  };
+
   const nameInput = el("input", { type: "text", placeholder: "preset name, e.g. league-night" });
-  nameField.append(nameLabel, nameInput);
-  const labelField = el("div", { class: "field" });
-  const displayLabel = el("label", {});
-  displayLabel.appendChild(document.createTextNode("Display label"));
-  displayLabel.appendChild(tipIcon("Friendly name shown in the preset list, e.g. League Night"));
   const labelInput = el("input", { type: "text", placeholder: "display label, e.g. League Night" });
-  labelField.append(displayLabel, labelInput);
-  const saveBtn = el("button", { class: "primary" }, "Save current server config as preset");
+  const nameHint = el("p", { class: "preset-hint" });
+  const overwriteHint = el("p", { class: "preset-hint warn hidden" });
+
+  const nameField = mkField("Preset name", "Short identifier used in the preset file name, e.g. league-night", nameInput);
+  const hintBox = el("div", { class: "preset-hints" });
+  hintBox.append(nameHint, overwriteHint);
+  nameField.append(hintBox);
+  const labelField = mkField("Display label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
+  const saveBtn = el("button", { class: "primary" }, "💾 Save current server config as preset");
+
+  const refreshHints = () => {
+    const raw = nameInput.value.trim();
+    const slug = presetSlug(raw);
+    nameHint.textContent = raw ? `Saved as presets/${slug}.json` : "";
+    const clash = Boolean(raw) && existingSlugs.has(slug);
+    overwriteHint.textContent = clash ? `⚠ A preset named “${slug}” already exists — saving will replace it` : "";
+    overwriteHint.classList.toggle("hidden", !clash);
+  };
+  nameInput.addEventListener("input", refreshHints);
+
   saveBtn.onclick = async () => {
     const name = nameInput.value.trim();
-    if (!name) { toast("Give the preset a name", "err"); return; }
+    if (!name) { toast("Give the preset a name", "err"); nameInput.focus(); return; }
+    const replacing = existingSlugs.has(presetSlug(name));
+    saveBtn.disabled = true;
     try {
       const all = await api("/api/config");
-      await api("/api/presets", { method: "POST", body: JSON.stringify({ name, label: labelInput.value.trim() || name, configs: all }) });
-      toast("Preset saved", "ok");
+      await api("/api/presets", { method: "POST", body: JSON.stringify({ name, label: labelInput.value.trim() || titleCase(name), configs: all }) });
+      toast(replacing ? `Preset “${name}” replaced` : `Preset “${name}” saved`, "ok");
+      nameInput.value = "";
+      labelInput.value = "";
+      refreshHints();
       loadPresets();
-    } catch (e) { toast("Save failed: " + e.message, "err"); }
+    } catch (e) {
+      toast("Save failed: " + e.message, "err");
+    } finally {
+      saveBtn.disabled = false;
+    }
   };
-  savePanel.append(
-    el("h2", {}, "Save a preset"),
-    el("p", { class: "hint muted" }, "Snapshots the server's current config files. Applying a preset merges its sections into the live config."),
-    el("div", { class: "row" }, nameField, labelField, saveBtn),
-  );
+  for (const input of [nameInput, labelInput]) {
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveBtn.click(); } });
+  }
+
+  savePanel.appendChild(el("div", { class: "preset-save-row" }, nameField, labelField, saveBtn));
   body.appendChild(savePanel);
 
+  /* ---- saved presets ---- */
   const listPanel = el("div", { class: "panel" });
   listPanel.appendChild(el("h2", {}, "Saved presets"));
-  try {
-    const { presets } = await api("/api/presets");
-    if (!presets.length) listPanel.appendChild(el("p", { class: "muted" }, "No presets yet."));
-    for (const p of presets) {
-      const card = el("div", { class: "preset-card" });
-      const info = el("div");
-      info.appendChild(el("strong", {}, p.label || p.name));
-      info.appendChild(el("div", { class: "chips" }, ...(p.configs ? Object.keys(p.configs).map((s) => el("span", { class: "chip" }, s)) : [])));
-      const actions = el("div", { class: "row" });
-      actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
-      actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p.name) }, "Apply"));
-      actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p.name) }, "Delete"));
-      card.append(info, actions);
-      listPanel.appendChild(card);
+  if (!existing.length) {
+    listPanel.appendChild(el("p", { class: "muted" }, "No presets yet — save your first one above."));
+  }
+  for (const p of existing) {
+    const card = el("div", { class: "preset-card" });
+    const info = el("div");
+    info.appendChild(el("strong", {}, p.label || p.name));
+    const sections = p.configs ? Object.keys(p.configs) : [];
+    const bits = [];
+    if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
+    const stamp = fmtStamp(p.updated_at || p.created_at);
+    if (stamp) bits.push(`updated ${stamp}`);
+    if (bits.length) info.appendChild(el("div", { class: "preset-meta" }, bits.join(" · ")));
+    if (sections.length) {
+      info.appendChild(el("div", { class: "chips" }, ...sections.map((s) => el("span", { class: "chip" }, sectionLabel(s)))));
     }
-  } catch (e) {
-    listPanel.appendChild(el("p", { class: "muted" }, "⚠ " + e.message));
+    const actions = el("div", { class: "preset-actions" });
+    actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
+    actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p) }, "Apply"));
+    actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
+    card.append(info, actions);
+    listPanel.appendChild(card);
   }
   body.appendChild(listPanel);
 }
 
-async function applyPreset(name) {
+async function applyPreset(p) {
   try {
-    const res = await api(`/api/presets/${encodeURIComponent(name)}/apply`, { method: "POST" });
-    toast(`Applied preset — updated: ${(res.applied || []).join(", ")}`, "ok");
+    const res = await api(`/api/presets/${encodeURIComponent(p.name)}/apply`, { method: "POST" });
+    toast(`Applied “${p.label || p.name}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     for (const k of Object.keys(loadedData)) delete loadedData[k];
     const active = $(".tab.active");
     if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
   } catch (e) { toast("Apply failed: " + e.message, "err"); }
 }
 
-async function deletePreset(name) {
-  if (!confirm(`Delete preset "${name}"?`)) return;
-  try { await api(`/api/presets/${encodeURIComponent(name)}`, { method: "DELETE" }); toast("Preset deleted", "ok"); loadPresets(); }
-  catch (e) { toast("Delete failed: " + e.message, "err"); }
+async function deletePreset(p) {
+  if (!confirm(`Delete preset “${p.label || p.name}”? This cannot be undone.`)) return;
+  try {
+    await api(`/api/presets/${encodeURIComponent(p.name)}`, { method: "DELETE" });
+    toast("Preset deleted", "ok");
+    loadPresets();
+  } catch (e) { toast("Delete failed: " + e.message, "err"); }
 }
 
+/* Human-readable preview of a config value for the diff rows. */
 function fmtVal(v) {
   if (v == null) return "—";
-  const s = typeof v === "string" ? v : JSON.stringify(v);
+  const s = typeof v === "string" ? prettyName(v) : JSON.stringify(v);
   return s.length > 60 ? s.slice(0, 57) + "…" : s;
+}
+
+/* One change row: key, then old → new (or just new + a "new" tag). */
+function diffRow(key, oldV, newV) {
+  const row = el("div", { class: "diff-row" });
+  row.appendChild(el("span", { class: "diff-key" }, key));
+  const vals = el("span", { class: "diff-vals" });
+  if (oldV == null) {
+    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV)));
+    vals.appendChild(el("span", { class: "diff-tag" }, "new"));
+  } else {
+    vals.appendChild(el("span", { class: "diff-old" }, fmtVal(oldV)));
+    vals.appendChild(el("span", { class: "diff-arrow" }, "→"));
+    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV)));
+  }
+  row.appendChild(vals);
+  return row;
 }
 
 async function togglePreview(p, card, btn) {
   let box = card.querySelector(".preview");
   if (box) { box.remove(); btn.textContent = "Preview"; return; }
   btn.textContent = "Hide";
-  box = el("div", { class: "preview output small", style: "margin-top:10px" }, "comparing with current config…");
+  box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
   card.appendChild(box);
   try {
     const current = await api("/api/config");
-    const lines = [];
+    box.innerHTML = "";
+    let changes = 0;
     for (const [section, values] of Object.entries(p.configs || {})) {
       const cur = current[section] || {};
+      const rows = [];
       for (const [key, val] of Object.entries(values || {})) {
-        if (!(key in cur)) lines.push(`${section}.${key}:  (new)  →  ${fmtVal(val)}`);
-        else if (JSON.stringify(cur[key]) !== JSON.stringify(val)) lines.push(`${section}.${key}:  ${fmtVal(cur[key])}  →  ${fmtVal(val)}`);
+        if (!(key in cur)) rows.push(diffRow(key, null, val));
+        else if (JSON.stringify(cur[key]) !== JSON.stringify(val)) rows.push(diffRow(key, cur[key], val));
       }
+      if (!rows.length) continue;
+      changes += rows.length;
+      box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
+      for (const r of rows) box.appendChild(r);
     }
-    box.textContent = lines.length
-      ? "Changes this preset would make:\n\n" + lines.join("\n") + "\n\n( everything else stays as it is )"
-      : "No changes — the preset matches the current config.";
+    if (!changes) {
+      box.appendChild(el("div", { class: "muted" }, "No changes — the preset matches the current config."));
+    } else {
+      box.appendChild(el("div", { class: "diff-note muted" },
+        `${changes} change${changes === 1 ? "" : "s"} — everything else stays as it is.`));
+    }
   } catch (e) {
-    box.textContent = "⚠ " + e.message;
+    box.innerHTML = "";
+    box.appendChild(el("div", {}, "⚠ " + e.message));
   }
 }
 
@@ -958,7 +1153,7 @@ async function loadAccount() {
   const sessionPanel = el("div", { class: "panel" });
   sessionPanel.appendChild(el("h2", {}, "Session"));
   sessionPanel.appendChild(el("p", { class: "muted" },
-    `App version ${me.version ? "v" + me.version : "?"}. A session lasts 30 days — signing out, or restarting the container, asks you to sign in again.`));
+    `App version ${me.version ? "v" + me.version : "?"}. A session lasts 30 days and survives container restarts — signing out asks you to sign in again.`));
   sessionPanel.appendChild(el("div", { class: "row" },
     el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign out")));
   body.appendChild(sessionPanel);
@@ -975,10 +1170,28 @@ async function syncAccount() {
 /* ============================================================
    Wire up
    ============================================================ */
+const TAB_IDS = ["dashboard", ...CONFIG_TABS.map((t) => t.id)];
+
+/* Restore the last tab: URL hash wins, then localStorage, else dashboard. */
+function initialTab() {
+  const fromHash = location.hash.replace("#", "");
+  if (TAB_IDS.includes(fromHash)) return fromHash;
+  try {
+    const saved = localStorage.getItem("acc-tab");
+    if (TAB_IDS.includes(saved)) return saved;
+  } catch (e) { /* storage unavailable */ }
+  return "dashboard";
+}
+
 buildNav();
-showTab("dashboard");
+showTab(initialTab());
 loadDashboard();
 syncAccount();
+
+window.addEventListener("hashchange", () => {
+  const h = location.hash.replace("#", "");
+  if (TAB_IDS.includes(h)) showTab(h);
+});
 
 document.addEventListener("click", async (ev) => {
   const t = ev.target;

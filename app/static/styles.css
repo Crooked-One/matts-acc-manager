@@ -5,7 +5,8 @@
   --border: #2c3540;
   --text: #e6e9ec;
   --muted: #9aa7b2;
-  --accent: #e8563f;
+  /* Darkened from #e8563f so white button text passes WCAG AA contrast */
+  --accent: #ce4732;
   --ok: #4caf7d;
   --err: #e05c5c;
 }
@@ -131,10 +132,57 @@ textarea.editor {
 }
 .toast.ok { border-color: var(--ok); } .toast.err { border-color: var(--err); }
 .hidden { display: none; }
-.preset-card { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #232b34; }
+/* ---------- presets ---------- */
+/* Save row: both fields keep room for hints underneath (absolutely positioned),
+   so the inputs and the save button all sit on one line. */
+.preset-save-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
+.preset-save-row .field { flex: 1 1 220px; position: relative; padding-bottom: 40px; }
+.preset-save-row > .primary { margin-bottom: 40px; }
+.preset-hints { position: absolute; left: 0; right: 0; bottom: 0; }
+.preset-hint { margin: 3px 0 0; font-size: .75rem; color: var(--muted); }
+.preset-hint.warn { color: #d9a441; }
+.preset-card {
+  display: grid; grid-template-columns: 1fr auto; gap: 10px 16px;
+  padding: 12px 0; border-bottom: 1px solid #232b34; align-items: center;
+}
 .preset-card:last-child { border-bottom: none; }
-.chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; }
+.preset-meta { font-size: .78rem; color: var(--muted); margin-top: 3px; }
+.preset-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.preset-card .preview { grid-column: 1 / -1; }
+.preset-diff {
+  background: #0b0e11; border: 1px solid var(--border); border-radius: 8px;
+  padding: 10px 14px; font-size: .84rem;
+}
+.diff-section {
+  text-transform: uppercase; font-size: .68rem; letter-spacing: .8px;
+  color: var(--muted); margin: 10px 0 4px; font-weight: 600;
+}
+.diff-section:first-child { margin-top: 0; }
+.diff-row { display: flex; gap: 10px; padding: 3px 0; align-items: baseline; flex-wrap: wrap; }
+.diff-key { font-family: Consolas, monospace; font-size: .8rem; color: var(--text); flex: 0 0 230px; }
+.diff-vals { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
+.diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; }
+.diff-arrow { color: var(--muted); }
+.diff-new { color: var(--ok); font-weight: 600; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
+.diff-tag {
+  font-size: .64rem; text-transform: uppercase; letter-spacing: .5px; font-weight: 700;
+  background: #1f6f43; border-radius: 4px; padding: 1px 6px; color: #d7f0e2;
+}
+.diff-note { margin-top: 10px; font-size: .76rem; }
+.chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .chip { background: var(--panel2); border-radius: 20px; padding: 2px 9px; font-size: .72rem; color: var(--muted); }
+
+/* ---------- connected drivers (dashboard) ---------- */
+.client-row {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  padding: 6px 0; border-bottom: 1px solid #232b34;
+}
+.client-row:last-child { border-bottom: none; }
+.client-name { font-weight: 600; }
+.chip.cat-bronze { color: #d09a6a; }
+.chip.cat-silver { color: #c3ccd4; }
+.chip.cat-gold { color: #e3b45c; }
+.chip.cat-platinum { color: #eef1f4; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--err); } .dot.warn { background: #d9a441; }
 
@@ -195,7 +243,7 @@ textarea.editor {
 .login-brand span { color: var(--muted); font-size: .78rem; }
 .login-card h1 { font-size: 1.25rem; margin: 0 0 4px; }
 .login-sub { margin: 0; font-size: .85rem; }
-.login-card .field input { width: 100%; }
+.login-card .field input { width: 100%; padding: 12px 14px; font-size: 1rem; }
 .login-error {
   background: rgba(224, 92, 92, .12); border: 1px solid var(--err); color: var(--err);
   border-radius: 6px; padding: 9px 12px; font-size: .85rem;
@@ -236,4 +284,7 @@ textarea.editor {
   .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
     width: 18px; height: 18px; accent-color: var(--accent);
   }
+  /* Preset save button spans the row when the fields wrap on phones */
+  .preset-save-row .primary { flex: 1 1 100%; }
+  .diff-key { flex-basis: 100%; }
 }

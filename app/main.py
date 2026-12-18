@@ -23,13 +23,14 @@ from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
+from .activity_log import ActivityLog
 from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_store import CONFIG_FILES, ConfigStore
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore
 
-APP_VERSION = "0.2.5"
+APP_VERSION = "0.2.7"
 
 DATA_DIR = os.environ.get("ACC_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))
 CFG_DIR = os.environ.get("ACC_CONFIG_DIR", str(Path(DATA_DIR) / "cfg"))
@@ -41,6 +42,7 @@ presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
 api = AccApi()  # optional HTTP extension point
 auth = AuthManager(DATA_DIR)
+activity = ActivityLog(DATA_DIR)
 
 app = FastAPI(title="Matt's ACC Manager", version=APP_VERSION)
 
@@ -103,6 +105,11 @@ class PasswordChange(BaseModel):
     confirm_password: str
 
 
+def _user(request: Request) -> str:
+    """Session username for activity-log attribution; falls back to 'system'."""
+    return auth.session_user(request.cookies.get(COOKIE_NAME)) or "system"
+
+
 # ---------- auth (built-in GUI login) ----------
 @app.get("/login")
 def login_page():
@@ -116,6 +123,7 @@ async def login_submit(request: Request):
     password = form.get("password") or ""
     if auth.verify(username, password):
         token = auth.create_session(username)
+        activity.record("signed in", user=username)
         resp = RedirectResponse("/", status_code=303)
         resp.set_cookie(
             COOKIE_NAME, token,
@@ -151,6 +159,7 @@ def change_password(body: PasswordChange, request: Request):
     if len(body.new_password) < 4:
         raise HTTPException(422, "New password must be at least 4 characters")
     auth.set_password(user, body.new_password)
+    activity.record("changed account password", user=user)
     return {"ok": True, "user": user}
 
 
@@ -176,15 +185,17 @@ def get_all_configs():
 
 
 @app.put("/api/config/{name}")
-def put_config(name: str, body: ConfigUpdate):
+def put_config(name: str, body: ConfigUpdate, request: Request):
     try:
-        return store.write(name, body.data)
+        result = store.write(name, body.data)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
         raise HTTPException(400, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    activity.record("saved config", detail=name, user=_user(request))
+    return result
 
 
 # ---------- live monitoring (file-based) ----------
@@ -231,31 +242,37 @@ def presets_list():
 
 
 @app.post("/api/presets")
-def presets_create(body: PresetBody):
+def presets_create(body: PresetBody, request: Request):
     try:
-        return presets.save(body.model_dump())
+        result = presets.save(body.model_dump())
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    activity.record("saved preset", detail=body.name, user=_user(request))
+    return result
 
 
 @app.put("/api/presets/{name}")
-def presets_update(name: str, body: PresetBody):
+def presets_update(name: str, body: PresetBody, request: Request):
     try:
-        return presets.save(body.model_dump())
+        result = presets.save(body.model_dump())
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    activity.record("updated preset", detail=body.name, user=_user(request))
+    return result
 
 
 @app.delete("/api/presets/{name}")
-def presets_delete(name: str):
+def presets_delete(name: str, request: Request):
     try:
-        return presets.delete(name)
+        result = presets.delete(name)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
+    activity.record("deleted preset", detail=name, user=_user(request))
+    return result
 
 
 @app.post("/api/presets/{name}/apply")
-def presets_apply(name: str):
+def presets_apply(name: str, request: Request):
     """Merge a preset's config sections into the server's current config."""
     try:
         preset = presets.get(name)
@@ -272,7 +289,18 @@ def presets_apply(name: str):
         merged = {**current, **values}
         store.write(section, merged)
         applied.append(section)
+    activity.record(
+        "applied preset",
+        detail=f"{preset.get('name') or name} ({', '.join(applied) or 'no changes'})",
+        user=_user(request),
+    )
     return {"applied": applied, "preset": preset.get("name") or name}
+
+
+# ---------- manager activity log (persisted in the data volume) ----------
+@app.get("/api/activity")
+def activity_list(lines: int = 30):
+    return {"lines": activity.tail(lines)}
 
 
 # ---------- docker control ----------
@@ -282,8 +310,16 @@ async def docker_status():
 
 
 @app.post("/api/docker")
-async def docker_action(body: DockerAction):
-    return await docker.action(body.action)
+async def docker_action(body: DockerAction, request: Request):
+    result = await docker.action(body.action)
+    if result.get("ok"):
+        verbs = {"start": "started", "stop": "stopped", "restart": "restarted"}
+        activity.record(
+            f"{verbs.get(body.action, body.action)} game container",
+            detail=docker.container,
+            user=_user(request),
+        )
+    return result
 
 
 # ---------- UI ----------

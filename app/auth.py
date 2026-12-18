@@ -6,9 +6,10 @@ Credentials resolve in this order:
      the change survives container updates.
   2. Environment variables ACC_AUTH_USER / ACC_AUTH_PASS (default admin/admin).
 
-Sessions live in memory (the app runs a single uvicorn worker); the browser
-gets an HttpOnly cookie. Restarting the container simply means signing in
-again — nothing else is lost.
+Sessions live in <data>/sessions.json (inside the mounted volume), so a
+container restart or update keeps everyone signed in — the browser cookie
+still carries the token, it just has to survive on disk too. Expired
+sessions are pruned on load and on every new sign-in.
 """
 from __future__ import annotations
 
@@ -32,7 +33,30 @@ COOKIE_NAME = "acc_session"
 class AuthManager:
     def __init__(self, data_dir: str | Path):
         self.auth_file = Path(data_dir) / "auth.json"
-        self._sessions: dict[str, dict] = {}
+        self.sessions_file = Path(data_dir) / "sessions.json"
+        self._sessions: dict[str, dict] = self._load_sessions()
+
+    # ---------- session persistence ----------
+    def _load_sessions(self) -> dict[str, dict]:
+        """Load stored sessions, dropping any that have already expired."""
+        try:
+            data = json.loads(self.sessions_file.read_text())
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        now = time.time()
+        return {
+            tok: s for tok, s in data.items()
+            if isinstance(s, dict) and s.get("user") and s.get("expires", 0) > now
+        }
+
+    def _save_sessions(self) -> None:
+        try:
+            self.sessions_file.parent.mkdir(parents=True, exist_ok=True)
+            self.sessions_file.write_text(json.dumps(self._sessions))
+        except OSError:
+            pass  # sessions degrade to in-memory only; never block a login
 
     # ---------- credentials ----------
     def _persisted(self) -> dict | None:
@@ -87,6 +111,7 @@ class AuthManager:
         token = secrets.token_urlsafe(32)
         self._sessions[token] = {"user": username, "expires": time.time() + SESSION_TTL_SECONDS}
         self._prune()
+        self._save_sessions()
         return token
 
     def session_user(self, token: str | None) -> str | None:
@@ -102,10 +127,13 @@ class AuthManager:
         return s["user"]
 
     def destroy_session(self, token: str | None) -> None:
-        if token:
-            self._sessions.pop(token, None)
+        if token and self._sessions.pop(token, None) is not None:
+            self._save_sessions()
 
     def _prune(self) -> None:
         now = time.time()
-        for tok in [t for t, s in self._sessions.items() if s["expires"] < now]:
+        expired = [t for t, s in self._sessions.items() if s["expires"] < now]
+        for tok in expired:
             self._sessions.pop(tok, None)
+        if expired:
+            self._save_sessions()

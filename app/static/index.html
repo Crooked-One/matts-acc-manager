@@ -19,9 +19,9 @@
         <rect width="128" height="128" rx="26" fill="#141a21"/>
         <rect x="16" y="18" width="96" height="16" fill="url(#chknav)"/>
         <text x="64" y="80" font-family="Arial" font-size="34" font-weight="800" fill="#e6e9ec" text-anchor="middle">ACC</text>
-        <rect x="44" y="90" width="40" height="4" rx="2" fill="#e8563f"/>
+        <rect x="44" y="90" width="40" height="4" rx="2" fill="#ce4732"/>
       </svg>
-      <div><strong>Matt's ACC Manager</strong><span id="version-tag">v0.2.5</span></div>
+      <div><strong>Matt's ACC Manager</strong><span id="version-tag">v0.2.7</span></div>
     </div>
     <nav id="nav"></nav>
     <div class="sidebar-footer">
@@ -46,6 +46,10 @@
         <div id="docker-status" class="muted">checking…</div>
       </div>
       <div class="panel">
+        <div class="panel-head"><h2>Connected drivers</h2><span id="clients-note" class="muted" style="font-size:.75rem"></span></div>
+        <div id="clients-list" class="muted">waiting for log…</div>
+      </div>
+      <div class="panel">
         <div class="panel-head"><h2>Recent activity</h2><span id="health-chips" class="row"></span></div>
         <div id="activity-list" class="muted">waiting for log…</div>
       </div>
@@ -54,6 +58,10 @@
           <label class="auto"><input type="checkbox" id="log-auto"> auto-refresh</label>
         </div>
         <pre id="log-output" class="output small">loading…</pre>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Manager log</h2><span class="muted" style="font-size:.75rem">changes made in the GUI — kept in appdata, survives restarts</span></div>
+        <div id="manager-log" class="muted">loading…</div>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Recent results</h2><button id="btn-results-go">View all</button></div>

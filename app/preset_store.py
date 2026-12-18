@@ -4,6 +4,8 @@ A preset looks like:
 {
   "name": "league-night",
   "label": "League Night",
+  "created_at": "2026-12-18T13:16:05",
+  "updated_at": "2026-12-18T13:16:05",
   "configs": {
     "settings": {"serverName": "...", ...},
     "event": {"track": "spa", ...},
@@ -11,10 +13,12 @@ A preset looks like:
   }
 }
 Only the sections/keys present are applied; the rest of the server's current
-config is left untouched (shallow merge per section).
+config is left untouched (shallow merge per section). created_at/updated_at
+are maintained by save() and survive overwrites.
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from pathlib import Path
@@ -63,6 +67,17 @@ class PresetStore:
                 raise ValueError(f"unknown config section '{section}'")
         self.dir.mkdir(parents=True, exist_ok=True)
         p = self._path(name)
+        # Timestamps: keep the original creation time when overwriting.
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        if p.is_file():
+            try:
+                old = json.loads(ConfigStore._decode(p.read_bytes()))
+                if old.get("created_at"):
+                    preset["created_at"] = old["created_at"]
+            except Exception:  # noqa: BLE001 — unparseable old file is fine to replace
+                pass
+        preset.setdefault("created_at", now)
+        preset["updated_at"] = now
         payload = "\ufeff" + json.dumps(preset, indent=2, ensure_ascii=False)
         p.write_bytes(payload.encode("utf-16-le"))
         return {"saved": str(p)}
