@@ -4,7 +4,7 @@
   <Category>GameServers:Other:</Category>
   <Name>Matt's ACC Manager</Name>
   <Repository>ghcr.io/matthewaasi/acc-manager:latest</Repository>
-  <Description>Matt's ACC Manager (v0.2): full web GUI for managing an Assetto Corsa Competizione dedicated server — form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
+  <Description>Matt's ACC Manager (v0.2.2): full web GUI for managing an Assetto Corsa Competizione dedicated server — form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
