@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2.4.1)
+   Matt's ACC Manager — GUI logic (v0.2.4.2)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
@@ -28,6 +28,11 @@ const CARS = [
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
 const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Platinum"]];
+const CLOUD_LEVELS = [
+  [0, "Clear"], [0.1, "Mostly clear"], [0.2, "Fair"], [0.3, "Light clouds"],
+  [0.4, "Scattered clouds"], [0.5, "Partly cloudy"], [0.6, "Broken clouds"],
+  [0.7, "Mostly cloudy"], [0.8, "Cloudy"], [0.9, "Mainly overcast"], [1, "Overcast"],
+];
 
 /* ---------- field schemas per config section ---------- */
 const FIELDS = {
@@ -60,7 +65,7 @@ const FIELDS = {
   event: [
     { key: "track", label: "Track", type: "select", options: TRACKS, hint: "Circuit the weekend runs on" },
     { key: "ambientTemp", label: "Ambient temperature (°C)", type: "number", min: -10, max: 60, hint: "Baseline air temperature; track temperature is simulated from this" },
-    { key: "cloudLevel", label: "Cloud level", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 clear … 1.0 overcast; large impact on rain chances" },
+    { key: "cloudLevel", label: "Cloud level", type: "select", options: CLOUD_LEVELS, hint: "From Clear to Overcast; large impact on rain chances (works together with weather randomness)" },
     { key: "rain", label: "Rain", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 dry … 1.0 heavy; the static level when weather randomness is 0" },
     { key: "weatherRandomness", label: "Weather randomness", type: "select", options: [
       [0, "0 — static weather"], [1, "1 — realistic"], [2, "2 — realistic"], [3, "3 — realistic"],
@@ -290,12 +295,20 @@ function renderFormEditor(wrap, name, data) {
     let input;
     if (f.type === "select") {
       input = el("select", { "data-key": f.key });
-      for (const opt of f.options) {
-        const [v, label] = Array.isArray(opt) ? opt : [opt, prettyName(opt)];
+      const opts = f.options.map((opt) => (Array.isArray(opt) ? opt : [opt, prettyName(opt)]));
+      const num = val == null || val === "" ? NaN : Number(val);
+      let exact = false;
+      let best = null;
+      for (const [v, label] of opts) {
         const o = el("option", { value: v }, label);
-        if (String(val) === String(v)) o.selected = true;
+        if (String(val) === String(v)) { o.selected = true; exact = true; }
+        else if (!Number.isNaN(num) && typeof v === "number") {
+          if (best == null || Math.abs(v - num) < Math.abs(best[0] - num)) best = [v, o];
+        }
         input.appendChild(o);
       }
+      // Stored value that matches no option (e.g. 0.37): fall back to the nearest numeric level
+      if (!exact && best) best[1].selected = true;
     } else if (f.type === "toggle") {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
@@ -561,6 +574,7 @@ function collectForm(name, data) {
     if (!node) continue;
     if (f.type === "toggle") out[f.key] = node.checked ? 1 : 0;
     else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
+    else if (node.tagName === "SELECT" && node.value !== "" && !Number.isNaN(Number(node.value))) out[f.key] = Number(node.value);
     else out[f.key] = node.value;
     if (out[f.key] === null) delete out[f.key];
   }
