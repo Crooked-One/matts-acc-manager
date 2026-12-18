@@ -28,19 +28,19 @@
   </Networking>
   <Data>
     <Volume>
-      <HostDir>/mnt/user/appdata/acc-server/server/cfg</HostDir>
+      <HostDir>/mnt/cache/appdata/assettocorsacompetizione/cfg</HostDir>
       <ContainerDir>/data/cfg</ContainerDir>
       <Mode>rw</Mode>
     </Volume>
   </Data>
   <Environment>
     <Variable>
-      <Value>http://192.168.1.50:8080</Value>
+      <Value>http://10.0.0.101:8080</Value>
       <Name>ACC_LIVE_API_URL</Name>
       <Mode/>
     </Variable>
   </Environment>
   <Config Name="Web UI Port" Target="8383" Default="8383" Mode="tcp" Description="Port for the management web UI" Type="Port" Display="always" Required="true" Mask="false">8383</Config>
-  <Config Name="ACC cfg folder" Target="/data/cfg" Default="/mnt/user/appdata/acc-server/server/cfg" Mode="rw" Description="Path to your ACC server's cfg folder (contains configuration.json, settings.json, event.json, ...)" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/acc-server/server/cfg</Config>
-  <Config Name="Live API URL" Target="ACC_LIVE_API_URL" Default="http://localhost:8080" Mode="" Description="Base URL of the ACC server's HTTP API for the live monitor and race control (e.g. http://192.168.1.50:8080)" Type="Variable" Display="always" Required="false" Mask="false">http://localhost:8080</Config>
+  <Config Name="ACC cfg folder" Target="/data/cfg" Default="/mnt/cache/appdata/assettocorsacompetizione/cfg" Mode="rw" Description="Path to your ACC server's cfg folder (contains configuration.json, settings.json, event.json, ...). For the ich777 ACC docker this is &lt;server appdata&gt;/cfg." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/assettocorsacompetizione/cfg</Config>
+  <Config Name="Live API URL" Target="ACC_LIVE_API_URL" Default="http://10.0.0.101:8080" Mode="" Description="Base URL of the ACC server's HTTP API for the live monitor and race control. Note: the ACC server's HTTP port must be published by the game container for this to work." Type="Variable" Display="always" Required="false" Mask="false">http://10.0.0.101:8080</Config>
 </Containers>
