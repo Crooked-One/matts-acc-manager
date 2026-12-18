@@ -1,7 +1,7 @@
 "use strict";
 
 /* ============================================================
-   Matt's ACC Manager — GUI logic (v0.2.3)
+   Matt's ACC Manager — GUI logic (v0.2.4)
    ============================================================ */
 
 const $ = (sel) => document.querySelector(sel);
