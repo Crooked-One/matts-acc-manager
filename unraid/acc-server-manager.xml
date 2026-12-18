@@ -4,13 +4,14 @@
   <Category>GameServers:Other:</Category>
   <Name>Matt's ACC Manager</Name>
   <Repository>ghcr.io/matthewaasi/acc-manager:latest</Repository>
-  <Description>Matt's ACC Manager (v0.2.5): full web GUI for managing an Assetto Corsa Competizione dedicated server — built-in sign-in (default admin/admin, changeable in the Account tab), form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
+  <Description>Matt's ACC Manager (v0.2.7): full web GUI for managing an Assetto Corsa Competizione dedicated server — built-in sign-in (default admin/admin, changeable in the Account tab), form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.png</Icon>
   <Date>2026-12-18</Date>
   <Changes>
+    [b]0.2.7[/b] - Taller sign-in fields; a persistent manager log of GUI changes (kept in appdata, survives container restarts) shown on the dashboard; refined Presets tab: aligned save form with live file-name and overwrite hints, preset cards with section counts and update timestamps, and a structured change preview instead of raw text; tab memory (refreshing keeps you on the current tab) and a Connected drivers panel on the dashboard (names, rating categories and cars from the live entry list); Server tab gains Max car slots, Auto disqualify, Randomize track when empty and Ignore premature disconnects.
     [b]0.2.5[/b] - Mobile-friendly redesign: on phones the sidebar becomes a two-row header (brand + restart on top, swipeable tab bar below), editor tables scroll horizontally instead of squeezing, form controls grow to 16px to stop iOS zoom-on-focus, and checkboxes get larger tap targets.
     [b]0.2.4.3[/b] - Cloud level descriptors are now title case (e.g. "Mostly Clear", "Scattered Clouds").
     [b]0.2.4.2[/b] - Cloud Level is now a descriptive dropdown: 11 named levels from Clear to Overcast; unmatched stored values snap to the nearest level, and numeric select values now save as numbers.
