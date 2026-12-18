@@ -4,13 +4,14 @@
   <Category>GameServers:Other:</Category>
   <Name>Matt's ACC Manager</Name>
   <Repository>ghcr.io/matthewaasi/acc-manager:latest</Repository>
-  <Description>Matt's ACC Manager (v0.1): web UI for managing an Assetto Corsa Competizione dedicated server: edit server/cfg JSON files (identity, network, race weekend, rules, assists, entry list, BoP), monitor the live server API, and send race-control actions. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
+  <Description>Matt's ACC Manager (v0.2): full web GUI for managing an Assetto Corsa Competizione dedicated server — form-driven editors for server identity, network, race weekend (with session builder), race rules, assists, entry list and BoP, plus presets, results history and file-based live monitoring (track, sessions, clients online, server log). Can start/stop/restart the game container via the Docker socket. Config files are written as UTF-16LE with BOM as Kunos requires, with automatic backups before each save.</Description>
   <Overview>Manage your ACC dedicated server from a browser instead of editing config files.</Overview>
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.svg</Icon>
   <Date>2026-12-18</Date>
   <Changes>
+    [b]0.2.0[/b] - Full GUI: form-driven editors, session builder, entry list &amp; BoP tables, presets, results history, file-based live dashboard, Docker container control.
     [b]0.1.0[/b] - Initial release: config editing, live monitoring, race control.
   </Changes>
   <WebUI>http://[IP]:[PORT:8383]/</WebUI>
@@ -29,19 +30,30 @@
   </Networking>
   <Data>
     <Volume>
-      <HostDir>/mnt/cache/appdata/assettocorsacompetizione/cfg</HostDir>
-      <ContainerDir>/data/cfg</ContainerDir>
+      <HostDir>/mnt/cache/appdata/assettocorsacompetizione</HostDir>
+      <ContainerDir>/data</ContainerDir>
+      <Mode>rw</Mode>
+    </Volume>
+    <Volume>
+      <HostDir>/var/run/docker.sock</HostDir>
+      <ContainerDir>/var/run/docker.sock</ContainerDir>
       <Mode>rw</Mode>
     </Volume>
   </Data>
   <Environment>
     <Variable>
-      <Value>http://10.0.0.101:8080</Value>
-      <Name>ACC_LIVE_API_URL</Name>
+      <Value>/data</Value>
+      <Name>ACC_DATA_DIR</Name>
+      <Mode/>
+    </Variable>
+    <Variable>
+      <Value>AssettoCorsaCompetizione</Value>
+      <Name>ACC_DOCKER_CONTAINER</Name>
       <Mode/>
     </Variable>
   </Environment>
   <Config Name="Web UI Port" Target="8383" Default="8383" Mode="tcp" Description="Port for the management web UI" Type="Port" Display="always" Required="true" Mask="false">8383</Config>
-  <Config Name="ACC cfg folder" Target="/data/cfg" Default="/mnt/cache/appdata/assettocorsacompetizione/cfg" Mode="rw" Description="Path to your ACC server's cfg folder (contains configuration.json, settings.json, event.json, ...). For the ich777 ACC docker this is &lt;server appdata&gt;/cfg." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/assettocorsacompetizione/cfg</Config>
-  <Config Name="Live API URL" Target="ACC_LIVE_API_URL" Default="http://10.0.0.101:8080" Mode="" Description="Optional. Base URL of an ACC server HTTP API for the live monitor and race control. Note: current ACC dedicated server builds have no HTTP API (they use TCP/UDP 9201 for the game and UDP 8999 for LAN discovery), so this field can be left as-is unless your setup exposes a REST endpoint." Type="Variable" Display="always" Required="false" Mask="false">http://10.0.0.101:8080</Config>
+  <Config Name="ACC appdata folder" Target="/data" Default="/mnt/cache/appdata/assettocorsacompetizione" Mode="rw" Description="Path to your ACC server's appdata folder (contains cfg/, log/, results/). For the ich777 ACC docker this is the ServerFiles path." Type="Path" Display="always" Required="true" Mask="false">/mnt/cache/appdata/assettocorsacompetizione</Config>
+  <Config Name="Docker socket" Target="/var/run/docker.sock" Default="/var/run/docker.sock" Mode="rw" Description="Required for the start/stop/restart buttons on the dashboard." Type="Path" Display="always" Required="false" Mask="false">/var/run/docker.sock</Config>
+  <Config Name="Game container name" Target="ACC_DOCKER_CONTAINER" Default="AssettoCorsaCompetizione" Mode="" Description="Name of the ACC game container to control." Type="Variable" Display="always" Required="false" Mask="false">AssettoCorsaCompetizione</Config>
 </Containers>
