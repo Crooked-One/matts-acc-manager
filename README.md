@@ -1,6 +1,6 @@
 # Matt's ACC Manager
 
-**Version 0.2.5** — a web dashboard for managing an **Assetto Corsa
+**Version 0.2.7** — a web dashboard for managing an **Assetto Corsa
 Competizione** dedicated server running in Docker on Unraid, so you can stop
 hand-editing JSON config files.
 
@@ -26,6 +26,109 @@ hand-editing JSON config files.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
 
+## Requirements
+
+- An Unraid server (6.12 or newer works fine) with Docker enabled.
+- A running **ACC dedicated server container** (e.g. the popular `ich777`
+  ACC server image) whose files live in a folder containing `cfg/`, `log/`
+  and `results/` subfolders.
+- (Optional) the Docker socket mounted, so the dashboard can start/stop/
+  restart the game container for you.
+
+## Deploy on Unraid
+
+### Option 1 — install the template (recommended)
+
+1. **Copy the template onto the server.** Save this repo's
+   `unraid/acc-server-manager.xml` to:
+
+   ```
+   /boot/config/plugins/dockerMan/templates-user/acc-server-manager.xml
+   ```
+
+   You can do this with the WebFile Manager plugin, or over SSH with:
+
+   ```bash
+   curl -L https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml \
+     -o /boot/config/plugins/dockerMan/templates-user/acc-server-manager.xml
+   ```
+
+2. **Refresh the Docker tab** in the Unraid web UI (F5).
+
+3. Click **Add Container** and pick **Matt's ACC Manager** from the template
+   dropdown (type `ACC` in the filter box if the list is long).
+
+4. **Fill in the template form:**
+
+   | Field | What to enter |
+   | --- | --- |
+   | Web UI Port | `8383` (change if something else already uses it) |
+   | ACC appdata folder | Your ACC server's appdata folder, e.g. `/mnt/cache/appdata/assettocorsacompetizione`. For the ich777 container this is its **ServerFiles** path — it must contain `cfg/`, `log/` and `results/`. |
+   | Docker socket | `/var/run/docker.sock` — keep the default to enable the start/stop/restart buttons |
+   | Game container name | The exact name of your ACC game container as shown in the Docker tab (default `AssettoCorsaCompetizione`) |
+   | Login username / password | Credentials for the GUI sign-in page (defaults `admin` / `admin`) |
+
+5. Click **Apply**. Unraid pulls `ghcr.io/matthewaasi/acc-manager:latest` and
+   starts the container.
+
+### Option 2 — add the container manually
+
+If you'd rather not install the template file, use **Docker tab → Add
+Container → Add Container** and configure:
+
+- **Repository:** `ghcr.io/matthewaasi/acc-manager:latest`
+- **Port:** `8383` → `8383`
+- **Keychain/volumes:**
+  - `/mnt/cache/appdata/assettocorsacompetizione` → `/data` (rw)
+  - `/var/run/docker.sock` → `/var/run/docker.sock` (rw, optional)
+- **Environment variables:**
+  - `ACC_DATA_DIR` = `/data`
+  - `ACC_DOCKER_CONTAINER` = `AssettoCorsaCompetizione` (your game container's name)
+  - `ACC_AUTH_USER` / `ACC_AUTH_PASS` (optional; defaults `admin` / `admin`)
+
+### Other Docker hosts
+
+The image is plain Docker, so a `docker run` works anywhere:
+
+```bash
+docker run -d \
+  --name acc-manager \
+  --restart unless-stopped \
+  -p 8383:8383 \
+  -v /path/to/acc/appdata:/data \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -e ACC_DATA_DIR=/data \
+  -e ACC_DOCKER_CONTAINER=AssettoCorsaCompetizione \
+  ghcr.io/matthewaasi/acc-manager:latest
+```
+
+## First steps after installing
+
+1. Open `http://<unraid-ip>:8383` and sign in with `admin` / `admin`.
+2. Go to the **Account** tab and change the password straight away.
+3. Check the **Server** tab — if it shows your server name, track and
+   sessions, the appdata mapping is correct. Empty fields mean the mapped
+   folder isn't the one containing `cfg/`.
+4. Try the **Restart** button on the dashboard to confirm the Docker socket
+   control works.
+5. Once things are configured the way you like, save a **Preset** so you can
+   roll back later.
+
+## Optional: HTTPS via a SWAG reverse proxy
+
+A ready-made sample config lives at `unraid/swag/accmanagement.subdomain.conf`.
+To expose the dashboard at a domain like `https://acc.example.com`:
+
+1. Copy it into your SWAG container's proxy-confs folder:
+   `/mnt/user/appdata/swag/config/nginx/proxy-confs/`.
+2. Edit the copy: set `server_name` to your domain and point `proxy_pass` at
+   your Unraid server's IP and the published port (e.g.
+   `http://10.0.0.101:8383`).
+3. Make sure DNS (A record or CNAME) for the domain points at your public IP,
+   and add the domain to your SWAG container's **Domain Names** / `SUBDOMAINS`
+   setting so Let's Encrypt covers it.
+4. Restart the SWAG container.
+
 ## Authentication
 
 The GUI is protected by a built-in login — a styled sign-in page, not the
@@ -45,6 +148,9 @@ env-var credentials, or the `admin` / `admin` defaults).
 
 ## Run locally (development)
 
+Requires Python 3.12 (the image is built on `python:3.12-slim`). The repo
+ships with a sample `data/` folder you can point at for quick testing:
+
 ```powershell
 pip install -r requirements.txt
 $env:ACC_CONFIG_DIR = "data\cfg"   # point at your ACC server's cfg folder
@@ -52,21 +158,6 @@ uvicorn app.main:app --reload --port 8383
 ```
 
 Then open http://localhost:8383 and sign in with `admin` / `admin`.
-
-## Deploy on Unraid
-
-1. The image is published at `ghcr.io/matthewaasi/acc-manager` (tags:
-   `latest`, plus each version).
-2. On Unraid, add a container from the template in
-   `unraid/acc-server-manager.xml`, mapping:
-   - `/mnt/cache/appdata/assettocorsacompetizione` → `/data` (rw) — your ACC
-     server's appdata folder (contains `cfg/`, `log/`, `results/`).
-   - `/var/run/docker.sock` → `/var/run/docker.sock` (rw) — enables the
-     start/stop/restart buttons.
-   - port `8383` → `8383`.
-   - set `ACC_DOCKER_CONTAINER` to your game container's name (default
-     `AssettoCorsaCompetizione`), and optionally `ACC_AUTH_USER` /
-     `ACC_AUTH_PASS`.
 
 ## Environment variables
 
@@ -78,6 +169,20 @@ Then open http://localhost:8383 and sign in with `admin` / `admin`.
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket path. |
 | `ACC_AUTH_USER` | `admin` | GUI login username. |
 | `ACC_AUTH_PASS` | `admin` | GUI login password. |
+
+## Troubleshooting
+
+- **Can't reach the web UI** — confirm the container is running in the Docker
+  tab and port `8383` is published. Try `http://<unraid-ip>:8383` from a
+  machine on the LAN before debugging anything else.
+- **Tabs show empty fields / no config files** — the appdata mapping must
+  point at the folder that contains `cfg/`, `log/` and `results/`. For the
+  ich777 container that's its *ServerFiles* path, not the whole appdata share.
+- **Start/stop/restart buttons fail** — the Docker socket must be mounted, and
+  *Game container name* must match your game container's name exactly (as
+  shown in the Docker tab, not its image name).
+- **Forgot the password** — delete `<appdata>/auth.json` and sign in with the
+  env-var credentials (defaults `admin` / `admin`).
 
 ## Notes / assumptions
 
