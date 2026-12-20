@@ -30,7 +30,7 @@ from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore
 
-APP_VERSION = "0.2.7"
+APP_VERSION = "0.2.8"
 
 DATA_DIR = os.environ.get("ACC_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))
 CFG_DIR = os.environ.get("ACC_CONFIG_DIR", str(Path(DATA_DIR) / "cfg"))
