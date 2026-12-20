@@ -16,14 +16,14 @@ const TRACKS = [
   "watkins_glen", "zandvoort", "zolder",
 ];
 const CARS = [
-  [-1, "Any (driver chooses)"], [0, "Porsche 991 GT3 R"], [1, "Mercedes-AMG GT3"],
-  [2, "Ferrari 488 GT3"], [3, "Audi R8 LMS"], [4, "Lamborghini Huracan GT3"],
-  [5, "McLaren 650S GT3"], [6, "Nissan GT-R Nismo GT3 2018"], [7, "BMW M6 GT3"],
-  [8, "Bentley Continental GT3 2018"], [9, "Porsche 991II GT3 Cup"],
-  [10, "Nissan GT-R Nismo GT3 2017"], [11, "Bentley Continental GT3 2016"],
-  [12, "Aston Martin V12 Vantage GT3"], [13, "Lamborghini Gallardo R-EX"],
-  [14, "Jaguar G3"], [15, "Lexus RC F GT3"], [16, "Lamborghini Huracan Evo (2019)"],
-  [17, "Honda NSX GT3"],
+  [-1, "Any (driver chooses)"], [12, "Aston Martin V12 Vantage GT3"],
+  [3, "Audi R8 LMS"], [11, "Bentley Continental GT3 2016"],
+  [8, "Bentley Continental GT3 2018"], [7, "BMW M6 GT3"], [2, "Ferrari 488 GT3"],
+  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [13, "Lamborghini Gallardo R-EX"],
+  [16, "Lamborghini Huracan Evo (2019)"], [4, "Lamborghini Huracan GT3"],
+  [15, "Lexus RC F GT3"], [5, "McLaren 650S GT3"], [1, "Mercedes-AMG GT3"],
+  [10, "Nissan GT-R Nismo GT3 2017"], [6, "Nissan GT-R Nismo GT3 2018"],
+  [0, "Porsche 991 GT3 R"], [9, "Porsche 991II GT3 Cup"],
 ];
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
