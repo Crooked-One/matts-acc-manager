@@ -16,3 +16,5 @@ Thumbs.db
 # Dev artifacts
 extract_handbook.py
 handbook_text.txt
+# Claude Code local config (launch.json etc.)
+.claude/
