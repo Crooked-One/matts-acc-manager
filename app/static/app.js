@@ -9,11 +9,11 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 /* ---------- reference data (from Kunos Server Admin Handbook) ---------- */
 const TRACKS = [
-  "monza", "zolder", "brands_hatch", "silverstone", "paul_ricard", "misano",
-  "spa", "nurburgring", "barcelona", "hungaroring", "zandvoort", "kyalami",
-  "mount_panorama", "suzuka", "laguna_seca", "imola", "oulton_park",
-  "donington", "snetterton", "cota", "indianapolis", "watkins_glen",
-  "valencia", "nurburgring_24h",
+  "barcelona", "brands_hatch", "cota", "donington", "hungaroring", "imola",
+  "indianapolis", "kyalami", "laguna_seca", "misano", "monza",
+  "mount_panorama", "nurburgring", "nurburgring_24h", "oulton_park",
+  "paul_ricard", "silverstone", "snetterton", "spa", "suzuka", "valencia",
+  "watkins_glen", "zandvoort", "zolder",
 ];
 const CARS = [
   [-1, "Any (driver chooses)"], [0, "Porsche 991 GT3 R"], [1, "Mercedes-AMG GT3"],
