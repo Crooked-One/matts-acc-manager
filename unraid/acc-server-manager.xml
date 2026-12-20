@@ -9,8 +9,9 @@
   <Support>https://github.com/matthewaasi/matts-acc-manager</Support>
   <TemplateURL>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/unraid/acc-server-manager.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/matthewaasi/matts-acc-manager/main/assets/icon.png</Icon>
-  <Date>2026-12-18</Date>
+  <Date>2026-12-19</Date>
   <Changes>
+    [b]Template fix[/b] - Removed the duplicate legacy port mapping so the template defines only the Web UI Port (fixes bridge mode).
     [b]0.2.7[/b] - Taller sign-in fields; a persistent manager log of GUI changes (kept in appdata, survives container restarts) shown on the dashboard; refined Presets tab: aligned save form with live file-name and overwrite hints, preset cards with section counts and update timestamps, and a structured change preview instead of raw text; tab memory (refreshing keeps you on the current tab) and a Connected drivers panel on the dashboard (names, rating categories and cars from the live entry list); Server tab gains Max car slots, Auto disqualify, Randomize track when empty and Ignore premature disconnects.
     [b]0.2.5[/b] - Mobile-friendly redesign: on phones the sidebar becomes a two-row header (brand + restart on top, swipeable tab bar below), editor tables scroll horizontally instead of squeezing, form controls grow to 16px to stop iOS zoom-on-focus, and checkboxes get larger tap targets.
     [b]0.2.4.3[/b] - Cloud level descriptors are now title case (e.g. "Mostly Clear", "Scattered Clouds").
@@ -29,13 +30,7 @@
   <CPUset/>
   <Networking>
     <Mode>bridge</Mode>
-    <Publish>
-      <Port>
-        <HostPort>8383</HostPort>
-        <ContainerPort>8383</ContainerPort>
-        <Protocol>tcp</Protocol>
-      </Port>
-    </Publish>
+    <Publish/>
   </Networking>
   <Data>
     <Volume>
