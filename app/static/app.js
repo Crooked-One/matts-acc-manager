@@ -9,21 +9,21 @@ const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
 /* ---------- reference data (from Kunos Server Admin Handbook) ---------- */
 const TRACKS = [
-  "monza", "zolder", "brands_hatch", "silverstone", "paul_ricard", "misano",
-  "spa", "nurburgring", "barcelona", "hungaroring", "zandvoort", "kyalami",
-  "mount_panorama", "suzuka", "laguna_seca", "imola", "oulton_park",
-  "donington", "snetterton", "cota", "indianapolis", "watkins_glen",
-  "valencia", "nurburgring_24h",
+  "barcelona", "brands_hatch", "cota", "donington", "hungaroring", "imola",
+  "indianapolis", "kyalami", "laguna_seca", "misano", "monza",
+  "mount_panorama", "nurburgring", "nurburgring_24h", "oulton_park",
+  "paul_ricard", "silverstone", "snetterton", "spa", "suzuka", "valencia",
+  "watkins_glen", "zandvoort", "zolder",
 ];
 const CARS = [
-  [-1, "Any (driver chooses)"], [0, "Porsche 991 GT3 R"], [1, "Mercedes-AMG GT3"],
-  [2, "Ferrari 488 GT3"], [3, "Audi R8 LMS"], [4, "Lamborghini Huracan GT3"],
-  [5, "McLaren 650S GT3"], [6, "Nissan GT-R Nismo GT3 2018"], [7, "BMW M6 GT3"],
-  [8, "Bentley Continental GT3 2018"], [9, "Porsche 991II GT3 Cup"],
-  [10, "Nissan GT-R Nismo GT3 2017"], [11, "Bentley Continental GT3 2016"],
-  [12, "Aston Martin V12 Vantage GT3"], [13, "Lamborghini Gallardo R-EX"],
-  [14, "Jaguar G3"], [15, "Lexus RC F GT3"], [16, "Lamborghini Huracan Evo (2019)"],
-  [17, "Honda NSX GT3"],
+  [-1, "Any (driver chooses)"], [12, "Aston Martin V12 Vantage GT3"],
+  [3, "Audi R8 LMS"], [11, "Bentley Continental GT3 2016"],
+  [8, "Bentley Continental GT3 2018"], [7, "BMW M6 GT3"], [2, "Ferrari 488 GT3"],
+  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [13, "Lamborghini Gallardo R-EX"],
+  [16, "Lamborghini Huracan Evo (2019)"], [4, "Lamborghini Huracan GT3"],
+  [15, "Lexus RC F GT3"], [5, "McLaren 650S GT3"], [1, "Mercedes-AMG GT3"],
+  [10, "Nissan GT-R Nismo GT3 2017"], [6, "Nissan GT-R Nismo GT3 2018"],
+  [0, "Porsche 991 GT3 R"], [9, "Porsche 991II GT3 Cup"],
 ];
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
@@ -37,74 +37,74 @@ const CLOUD_LEVELS = [
 /* ---------- field schemas per config section ---------- */
 const FIELDS = {
   settings: [
-    { key: "serverName", label: "Server name", type: "text", hint: "Shown in the in-game server list — give it a distinctive name so drivers can find it" },
-    { key: "carGroup", label: "Car group", type: "select", options: ["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"], hint: "Which car classes may join; FreeForAll allows everything" },
-    { key: "maxCarSlots", label: "Max car slots", type: "number", min: 1, hint: "Cars the server can hold — capped at 30 on public servers; the track's pit slots may override this" },
-    { key: "password", label: "Join password", type: "text", hint: "Empty = public server (visible in the lobby, 30-car cap). A password makes it private and unlocks race rules & assists" },
-    { key: "adminPassword", label: "Admin password", type: "text", hint: "Drivers type /admin <password> in chat to unlock admin commands" },
-    { key: "spectatorPassword", label: "Spectator password", type: "text", hint: "Empty = no spectator gate. Spectators don't occupy a car or pit slot" },
-    { key: "safetyRatingRequirement", label: "Min safety rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
-    { key: "racecraftRatingRequirement", label: "Min racecraft rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
-    { key: "trackMedalsRequirement", label: "Min track medals", type: "number", min: 0, hint: "Medals earned on this track; 0 = no requirement" },
-    { key: "dumpLeaderboards", label: "Dump leaderboards", type: "toggle", hint: "Write a results JSON after each finished session — powers the Results tab" },
-    { key: "dumpEntryList", label: "Dump entry list", type: "toggle", hint: "Write the entry list to a JSON file after each session" },
-    { key: "isRaceLocked", label: "Lock race settings", type: "toggle", hint: "Drivers keep their car once joined" },
-    { key: "isPrePhaseLocked", label: "Lock pre-race phase", type: "toggle", hint: "Lock car and setup choices during the pre-race phase" },
-    { key: "doDriverSwapBroadcast", label: "Broadcast driver swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
-    { key: "shortFormationLap", label: "Short formation lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
-    { key: "formationLapType", label: "Formation lap type", type: "number", min: 0, max: 3, hint: "0-3, see handbook" },
-    { key: "allowAutoDQ", label: "Auto disqualify", type: "toggle", dflt: 1, hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
-    { key: "randomizeTrackWhenEmpty", label: "Randomize track when empty", type: "toggle", dflt: 0, hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
-    { key: "ignorePrematureDisconnects", label: "Ignore premature disconnects", type: "toggle", dflt: 1, hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
-    { key: "latencyStrategy", label: "Latency strategy", type: "number", min: 0, hint: "0 = default" },
-    { key: "centralEntryListPath", label: "Central entry list path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
+    { key: "serverName", label: "Server Name", type: "text", hint: "Shown in the in-game server list — give it a distinctive name so drivers can find it" },
+    { key: "carGroup", label: "Car Group", type: "select", options: ["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"], hint: "Which car classes may join; FreeForAll allows everything" },
+    { key: "maxCarSlots", label: "Max Car Slots", type: "number", min: 1, hint: "Cars the server can hold — capped at 30 on public servers; the track's pit slots may override this" },
+    { key: "password", label: "Join Password", type: "text", hint: "Empty = public server (visible in the lobby, 30-car cap). A password makes it private and unlocks race rules & assists" },
+    { key: "adminPassword", label: "Admin Password", type: "text", hint: "Drivers type /admin <password> in chat to unlock admin commands" },
+    { key: "spectatorPassword", label: "Spectator Password", type: "text", hint: "Empty = no spectator gate. Spectators don't occupy a car or pit slot" },
+    { key: "safetyRatingRequirement", label: "Min Safety Rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
+    { key: "racecraftRatingRequirement", label: "Min Racecraft Rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
+    { key: "trackMedalsRequirement", label: "Min Track Medals", type: "number", min: 0, hint: "Medals earned on this track; 0 = no requirement" },
+    { key: "dumpLeaderboards", label: "Dump Leaderboards", type: "toggle", hint: "Write a results JSON after each finished session — powers the Results tab" },
+    { key: "dumpEntryList", label: "Dump Entry List", type: "toggle", hint: "Write the entry list to a JSON file after each session" },
+    { key: "isRaceLocked", label: "Lock Race Settings", type: "toggle", hint: "Drivers keep their car once joined" },
+    { key: "isPrePhaseLocked", label: "Lock Pre-Race Phase", type: "toggle", hint: "Lock car and setup choices during the pre-race phase" },
+    { key: "doDriverSwapBroadcast", label: "Broadcast Driver Swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
+    { key: "shortFormationLap", label: "Short Formation Lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
+    { key: "formationLapType", label: "Formation Lap Type", type: "number", min: 0, max: 3, hint: "0-3, see handbook" },
+    { key: "allowAutoDQ", label: "Auto Disqualify", type: "toggle", dflt: 1, hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
+    { key: "randomizeTrackWhenEmpty", label: "Randomize Track When Empty", type: "toggle", dflt: 0, hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
+    { key: "ignorePrematureDisconnects", label: "Ignore Premature Disconnects", type: "toggle", dflt: 1, hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
+    { key: "latencyStrategy", label: "Latency Strategy", type: "number", min: 0, hint: "0 = default" },
+    { key: "centralEntryListPath", label: "Central Entry List Path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
   ],
   configuration: [
-    { key: "udpPort", label: "UDP port", type: "number", min: 1, max: 65535, hint: "Car position streaming & ping" },
-    { key: "tcpPort", label: "TCP port", type: "number", min: 1, max: 65535, hint: "Connection handshake; must match the port published by the game container" },
-    { key: "maxConnections", label: "Max connections", type: "number", min: 1, max: 200, hint: "Drivers + spectators that may connect" },
-    { key: "registerToLobby", label: "Register to lobby", type: "toggle", hint: "1 = visible in the in-game server list" },
-    { key: "lanDiscovery", label: "LAN discovery", type: "toggle", hint: "Allow LAN discovery broadcasts (UDP 8999)" },
+    { key: "udpPort", label: "UDP Port", type: "number", min: 1, max: 65535, hint: "Car position streaming & ping" },
+    { key: "tcpPort", label: "TCP Port", type: "number", min: 1, max: 65535, hint: "Connection handshake; must match the port published by the game container" },
+    { key: "maxConnections", label: "Max Connections", type: "number", min: 1, max: 200, hint: "Drivers + spectators that may connect" },
+    { key: "registerToLobby", label: "Register to Lobby", type: "toggle", hint: "1 = visible in the in-game server list" },
+    { key: "lanDiscovery", label: "LAN Discovery", type: "toggle", hint: "Allow LAN discovery broadcasts (UDP 8999)" },
   ],
   event: [
     { key: "track", label: "Track", type: "select", options: TRACKS, hint: "Circuit the weekend runs on" },
-    { key: "ambientTemp", label: "Ambient temperature (°C)", type: "number", min: -10, max: 60, hint: "Baseline air temperature; track temperature is simulated from this" },
-    { key: "cloudLevel", label: "Cloud level", type: "select", options: CLOUD_LEVELS, hint: "From Clear to Overcast; large impact on rain chances (works together with weather randomness)" },
+    { key: "ambientTemp", label: "Ambient Temperature (°C)", type: "number", min: -10, max: 60, hint: "Baseline air temperature; track temperature is simulated from this" },
+    { key: "cloudLevel", label: "Cloud Level", type: "select", options: CLOUD_LEVELS, hint: "From Clear to Overcast; large impact on rain chances (works together with weather randomness)" },
     { key: "rain", label: "Rain", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 dry … 1.0 heavy; the static level when weather randomness is 0" },
-    { key: "weatherRandomness", label: "Weather randomness", type: "select", options: [
+    { key: "weatherRandomness", label: "Weather Randomness", type: "select", options: [
       [0, "0 — static weather"], [1, "1 — realistic"], [2, "2 — realistic"], [3, "3 — realistic"],
       [4, "4 — realistic"], [5, "5 — dramatic"], [6, "6 — dramatic"], [7, "7 — dramatic"],
     ], hint: "0 = static, 1-4 realistic, 5-7 sensational" },
-    { key: "preRaceWaitingTimeSeconds", label: "Pre-race waiting (s)", type: "number", min: 30, hint: "Preparation time before the race starts (minimum 30s)" },
-    { key: "sessionOverTimeSeconds", label: "Session over-time (s)", type: "number", min: 0, hint: "Grace period after the timer hits 0:00" },
-    { key: "postQualySeconds", label: "Post-qualify (s)", type: "number", min: 0, hint: "Time between the last qualifier finishing and race start" },
-    { key: "postRaceSeconds", label: "Post-race (s)", type: "number", min: 0, hint: "Time after the race before the next weekend starts" },
-    { key: "metaData", label: "Meta data", type: "text", hint: "Free text, passed to result outputs" },
+    { key: "preRaceWaitingTimeSeconds", label: "Pre-Race Waiting (s)", type: "number", min: 30, hint: "Preparation time before the race starts (minimum 30s)" },
+    { key: "sessionOverTimeSeconds", label: "Session Over-Time (s)", type: "number", min: 0, hint: "Grace period after the timer hits 0:00" },
+    { key: "postQualySeconds", label: "Post-Qualify (s)", type: "number", min: 0, hint: "Time between the last qualifier finishing and race start" },
+    { key: "postRaceSeconds", label: "Post-Race (s)", type: "number", min: 0, hint: "Time after the race before the next weekend starts" },
+    { key: "metaData", label: "Meta Data", type: "text", hint: "Free text, passed to result outputs" },
   ],
   eventRules: [
-    { key: "qualifyStandingType", label: "Qualifying standing", type: "select", options: [[1, "Fastest lap"], [2, "Average lap"]], hint: "How the grid is ordered from qualifying results" },
-    { key: "pitWindowLengthSec", label: "Pit window (s)", type: "number", min: -1, hint: "-1 = open pit lane" },
-    { key: "driverStintTimeSec", label: "Driver stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
-    { key: "mandatoryPitstopCount", label: "Mandatory pit stops", type: "number", min: 0, hint: "Pit stops required during the race" },
-    { key: "maxTotalDrivingTime", label: "Max total driving time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
-    { key: "maxDriversCount", label: "Max drivers per car", type: "number", min: 1, hint: "Drivers sharing one car (endurance)" },
-    { key: "isRefuellingAllowedInRace", label: "Refuelling allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
-    { key: "isRefuellingTimeFixed", label: "Refuelling time fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
-    { key: "isMandatoryPitstopRefuellingRequired", label: "Pit stop must refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
-    { key: "isMandatoryPitstopTyreChangeRequired", label: "Pit stop must change tyres", type: "toggle", hint: "Every mandatory pit stop must include a tyre change" },
-    { key: "isMandatoryPitstopSwapDriverRequired", label: "Pit stop must swap driver", type: "toggle", hint: "Every mandatory pit stop must include a driver swap" },
-    { key: "tyreSetCount", label: "Tyre set count", type: "number", min: 1, hint: "Tyre sets available per car for the weekend" },
+    { key: "qualifyStandingType", label: "Qualifying Standing", type: "select", options: [[1, "Fastest lap"], [2, "Average lap"]], hint: "How the grid is ordered from qualifying results" },
+    { key: "pitWindowLengthSec", label: "Pit Window (s)", type: "number", min: -1, hint: "-1 = open pit lane" },
+    { key: "driverStintTimeSec", label: "Driver Stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
+    { key: "mandatoryPitstopCount", label: "Mandatory Pit Stops", type: "number", min: 0, hint: "Pit stops required during the race" },
+    { key: "maxTotalDrivingTime", label: "Max Total Driving Time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
+    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: 1, hint: "Drivers sharing one car (endurance)" },
+    { key: "isRefuellingAllowedInRace", label: "Refuelling Allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
+    { key: "isRefuellingTimeFixed", label: "Refuelling Time Fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
+    { key: "isMandatoryPitstopRefuellingRequired", label: "Pit Stop Must Refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
+    { key: "isMandatoryPitstopTyreChangeRequired", label: "Pit Stop Must Change Tyres", type: "toggle", hint: "Every mandatory pit stop must include a tyre change" },
+    { key: "isMandatoryPitstopSwapDriverRequired", label: "Pit Stop Must Swap Driver", type: "toggle", hint: "Every mandatory pit stop must include a driver swap" },
+    { key: "tyreSetCount", label: "Tyre Set Count", type: "number", min: 1, hint: "Tyre sets available per car for the weekend" },
   ],
   assistRules: [
-    { key: "stabilityControlLevelMax", label: "Max stability control", type: "number", min: 0, max: 100, hint: "Highest stability control level drivers may use (0-100)" },
-    { key: "disableAutosteer", label: "Disable autosteer", type: "toggle", hint: "Drivers must steer manually" },
-    { key: "disableAutoLights", label: "Disable automatic lights", type: "toggle", hint: "Drivers must manage lights manually" },
-    { key: "disableAutoWiper", label: "Disable automatic wipers", type: "toggle", hint: "Drivers must manage wipers manually" },
-    { key: "disableAutoEngineStart", label: "Disable automatic engine start", type: "toggle", hint: "Drivers must start the engine manually" },
-    { key: "disableAutoPitLimiter", label: "Disable pit limiter", type: "toggle", hint: "Drivers must manage the pit limiter manually" },
-    { key: "disableAutoGear", label: "Disable automatic gears", type: "toggle", hint: "Drivers must shift gears manually" },
-    { key: "disableAutoClutch", label: "Disable automatic clutch", type: "toggle", hint: "Drivers must operate the clutch manually" },
-    { key: "disableIdealLine", label: "Disable ideal line", type: "toggle", hint: "Turn off the ideal racing line assist" },
+    { key: "stabilityControlLevelMax", label: "Max Stability Control", type: "number", min: 0, max: 100, hint: "Highest stability control level drivers may use (0-100)" },
+    { key: "disableAutosteer", label: "Disable Autosteer", type: "toggle", hint: "Drivers must steer manually" },
+    { key: "disableAutoLights", label: "Disable Automatic Lights", type: "toggle", hint: "Drivers must manage lights manually" },
+    { key: "disableAutoWiper", label: "Disable Automatic Wipers", type: "toggle", hint: "Drivers must manage wipers manually" },
+    { key: "disableAutoEngineStart", label: "Disable Automatic Engine Start", type: "toggle", hint: "Drivers must start the engine manually" },
+    { key: "disableAutoPitLimiter", label: "Disable Pit Limiter", type: "toggle", hint: "Drivers must manage the pit limiter manually" },
+    { key: "disableAutoGear", label: "Disable Automatic Gears", type: "toggle", hint: "Drivers must shift gears manually" },
+    { key: "disableAutoClutch", label: "Disable Automatic Clutch", type: "toggle", hint: "Drivers must operate the clutch manually" },
+    { key: "disableIdealLine", label: "Disable Ideal Line", type: "toggle", hint: "Turn off the ideal racing line assist" },
   ],
 };
 
@@ -349,7 +349,7 @@ function renderFormEditor(wrap, name, data) {
   if (name === "event") {
     wrap.appendChild(el("h2", { style: "margin-top:22px" }, "Sessions"));
     const table = el("table", { class: "editor", id: "sessions-table" });
-    table.innerHTML = `<thead><tr><th>Type ${tipHtml("P = Practice, Q = Qualifying, R = Race")}</th><th>Day ${tipHtml("Which weekend day the session runs on — affects grip and weather simulation")}</th><th>Hour ${tipHtml("Session start hour (0-23)")}</th><th>Duration (min) ${tipHtml("Session length in minutes")}</th><th>Time multiplier ${tipHtml("How fast session time advances relative to real time (0-24)")}</th><th></th></tr></thead><tbody></tbody>`;
+    table.innerHTML = `<thead><tr><th>Type ${tipHtml("P = Practice, Q = Qualifying, R = Race")}</th><th>Day ${tipHtml("Which weekend day the session runs on — affects grip and weather simulation")}</th><th>Hour ${tipHtml("Session start hour (0-23)")}</th><th>Duration (min) ${tipHtml("Session length in minutes")}</th><th>Time Multiplier ${tipHtml("How fast session time advances relative to real time (0-24)")}</th><th></th></tr></thead><tbody></tbody>`;
     wrap.appendChild(table);
     const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
@@ -400,7 +400,7 @@ function renderEntryListEditor(wrap, data) {
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
   cb.checked = data.forceEntryList === 1;
   const forceLabel = el("label", {});
-  forceLabel.appendChild(document.createTextNode("Force entry list"));
+  forceLabel.appendChild(document.createTextNode("Force Entry List"));
   forceLabel.appendChild(tipIcon("Reject drivers not on the list — private servers only"));
   forceRow.append(cb, forceLabel);
   wrap.appendChild(forceRow);
@@ -449,17 +449,17 @@ function addEntryCard(container, e = {}) {
   admin.checked = e.isServerAdmin === 1;
   admin.dataset.role = "admin";
   const adminLabel = el("label", {});
-  adminLabel.appendChild(document.createTextNode("Server admin"));
+  adminLabel.appendChild(document.createTextNode("Server Admin"));
   adminLabel.appendChild(tipIcon("Automatically elevated to server admin when this driver joins"));
   adminWrap.append(admin, adminLabel);
 
   row.append(
-    mkField("Race number", raceNumber, "1–998, blank = driver picks"),
+    mkField("Race Number", raceNumber, "1–998, blank = driver picks"),
     mkField("Car", car),
     mkField("Ballast (kg)", ballast, "0–100"),
     mkField("Restrictor (%)", restrictor, "0–20"),
-    mkField("Grid position", gridPos, "blank = auto without qualy"),
-    mkField("Custom car", customCar, "livery file in cfg/cars/"),
+    mkField("Grid Position", gridPos, "blank = auto without qualy"),
+    mkField("Custom Car", customCar, "livery file in cfg/cars/"),
     adminWrap,
   );
   card.appendChild(row);
@@ -467,7 +467,7 @@ function addEntryCard(container, e = {}) {
   const driversWrap = el("div", { style: "margin-top:12px" });
   driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
   const dtable = el("table", { class: "editor" });
-  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First name ${tipHtml("Used when overriding driver info")}</th><th>Last name ${tipHtml("Used when overriding driver info")}</th><th>Short name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
+  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
     el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add driver")));
@@ -618,8 +618,8 @@ async function loadDashboard() {
     cards.append(
       liveCard("Track", ev.track ? prettyName(ev.track) : "—", `${ev.ambientTemp != null ? ev.ambientTemp + "°C" : ""} ${ev.rain > 0 ? "· rain" : ""}`),
       liveCard("Server", st.serverName || "—", st.carGroup || ""),
-      liveCard("Clients online", live.clients_online != null ? String(live.clients_online) : "—", "from server log"),
-      liveCard("Results collected", String(live.results_count ?? 0), live.results_count ? "view in Results tab" : "enable dump leaderboards"),
+      liveCard("Clients Online", live.clients_online != null ? String(live.clients_online) : "—", "from server log"),
+      liveCard("Results Collected", String(live.results_count ?? 0), live.results_count ? "view in Results tab" : "enable Dump Leaderboards"),
     );
     const log = $("#log-output");
     log.textContent = (live.log_tail || []).join("\n") || "no log lines yet";
@@ -844,11 +844,11 @@ async function loadPresets() {
   const nameHint = el("p", { class: "preset-hint" });
   const overwriteHint = el("p", { class: "preset-hint warn hidden" });
 
-  const nameField = mkField("Preset name", "Short identifier used in the preset file name, e.g. league-night", nameInput);
+  const nameField = mkField("Preset Name", "Short identifier used in the preset file name, e.g. league-night", nameInput);
   const hintBox = el("div", { class: "preset-hints" });
   hintBox.append(nameHint, overwriteHint);
   nameField.append(hintBox);
-  const labelField = mkField("Display label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
+  const labelField = mkField("Display Label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
   const saveBtn = el("button", { class: "primary" }, "💾 Save current server config as preset");
 
   const refreshHints = () => {
@@ -1027,7 +1027,7 @@ async function viewResult(name) {
     const board = d.sessionResult?.leaderboard || d.leaderboard || [];
     if (Array.isArray(board) && board.length) {
       const table = el("table", { class: "editor" });
-      table.innerHTML = "<thead><tr><th>Pos</th><th>Best lap</th><th>Last lap</th><th>Total time</th><th>Laps</th></tr></thead><tbody></tbody>";
+      table.innerHTML = "<thead><tr><th>Pos</th><th>Best Lap</th><th>Last Lap</th><th>Total Time</th><th>Laps</th></tr></thead><tbody></tbody>";
       const tbody = table.querySelector("tbody");
       board.forEach((row, i) => {
         const t = row.timing || {};
@@ -1051,7 +1051,7 @@ async function viewResult(name) {
     if (laps.length) {
       detail.appendChild(el("h2", { style: "margin-top:18px" }, "Laps"));
       const lt = el("table", { class: "editor" });
-      lt.innerHTML = "<thead><tr><th>#</th><th>Car</th><th>Driver</th><th>Lap time</th><th>Valid</th></tr></thead><tbody></tbody>";
+      lt.innerHTML = "<thead><tr><th>#</th><th>Car</th><th>Driver</th><th>Lap Time</th><th>Valid</th></tr></thead><tbody></tbody>";
       const ltb = lt.querySelector("tbody");
       laps.forEach((lp, i) => {
         const tr = el("tr");
@@ -1122,9 +1122,9 @@ async function loadAccount() {
   const np = el("input", { type: "password", autocomplete: "new-password" });
   const cp = el("input", { type: "password", autocomplete: "new-password" });
   form.append(
-    mkField("Current password", cur),
-    mkField("New password", np, "At least 4 characters"),
-    mkField("Confirm new password", cp),
+    mkField("Current Password", cur),
+    mkField("New Password", np, "At least 4 characters"),
+    mkField("Confirm New Password", cp),
   );
   panel.appendChild(form);
 
