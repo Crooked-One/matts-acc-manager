@@ -1,8 +1,8 @@
 # Track and car lists: technical design
 
-Status: ready to implement. Written against commit `8362c4b` on 2026-12-21. Solves [issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4).
+Status: implemented on 2026-12-21, not yet merged. Written against commit `8362c4b`. Solves [issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4).
 
-Test plan: `docs/track-car-lists-test-plan.md`, to be written next.
+Test plan: [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 
 ## 1. Summary
 
@@ -53,7 +53,7 @@ All 24 tracks in the app are correct. One is missing: `red_bull_ring`.
 
 | ID | Shown as | | ID | Shown as |
 | --- | --- | --- | --- | --- |
-| `barcelona` | Barcelona | | `nurburgring_24h` | Nurburgring 24h |
+| `barcelona` | Barcelona | | `nurburgring_24h` | Nurburgring 24H |
 | `brands_hatch` | Brands Hatch | | `oulton_park` | Oulton Park |
 | `cota` | Cota | | `paul_ricard` | Paul Ricard |
 | `donington` | Donington | | `red_bull_ring` | Red Bull Ring |
@@ -483,7 +483,7 @@ Unsaved edits in the view that is not on screen are lost at that point. The save
 
 | Place | Change |
 | --- | --- |
-| Dashboard, Connected drivers: car | A car that is not in the list is shown (code below) |
+| Dashboard, Connected drivers: car | A car that is not in the list is shown (code below). One stored as text keeps its quotes: `"99"` shows `Car "99" (not in list)`, while the forms read it as a number and show `99 (not in list)`. The game writes numbers |
 | Dashboard, Track and Server cards | None. They show any track ID and the car group as it is |
 | Results: track | None. Shows any track ID. Cars appear only as `carId`, which is not a model number |
 | Preset preview | None. Shows values without the lists |
@@ -508,7 +508,12 @@ File text only reaches the page through `el()`, which makes text nodes, and thro
 
 No automated test can reach the forms: the repo has only Python tests and no JavaScript test setup. The checks belong in the test plan, in the browser. The central one: put values outside the lists in the live files, open each of the five forms with lists, press Save without a change, and compare the files with the originals.
 
-Three additions by the form are not list values and are expected on both the old and the new app: absent on/off settings are written as 0 (or their default), an absent Meta Data as `""`, and the row differences in section 7.
+Some differences after a save do not come from the lists. They are expected on both the old and the new app:
+
+- Absent on/off settings are written as 0 (or their default), and an absent Meta Data as `""`.
+- Absent numbers in a session or a Balance of Performance row are filled in: hour 17, 20 minutes, multiplier 1, ballast and restrictor 0.
+- Top-level settings that are `null` are left out, also ones the app does not know.
+- The row differences in section 7.
 
 **Verified so far (2026-12-21):** all code in this document was applied to a throwaway copy with `qa_run.py proto` and used in the built-in browser (Chromium) on the disposable QA server.
 

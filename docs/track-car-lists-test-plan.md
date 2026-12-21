@@ -29,12 +29,9 @@ python3 docs/qa_server.py stop
 - **Form and Advanced JSON (F).** Saving in one view must not be undone by saving in the other.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
 
-Two details where the design's text and its code differ. The code is taken as right; report it if the implementation chose otherwise:
+One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (not in list)` in the forms but as `Car "99" (not in list)` on the dashboard. The game writes numbers, so no check covers it.
 
-- §3.2 lists "Nurburgring 24h". `prettyName()`, which §2 says makes the names, gives "Nurburgring 24H", as the app always has. The checks expect 24H.
-- A car stored as text, such as `"99"`, is shown as `99 (not in list)` in the forms but as `Car "99" (not in list)` on the dashboard. The game writes numbers, so no check covers it.
-
-Known and not part of this feature (§7 and code reading). Do not report them as failures:
+Known and not part of this feature (§6 and §7). Do not report them as failures:
 
 - The driver category numbers are wrong ([issue #7](https://github.com/Crooked-One/matts-acc-manager/issues/7)). The checks here pass whether or not that is fixed.
 - The Entry List form removes settings it does not show, and drops the category of a driver without a first name. An empty Balance of Performance or Entry List is saved with one row.
@@ -91,7 +88,7 @@ python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
 const design = readFile("docs/track-car-lists-design.md");
 const part = (from, to) => design.slice(design.indexOf(from), design.indexOf(to));
-const tracks = [...part("### 3.2", "### 3.3").matchAll(/\| `(\w+)` \| ([^|]+?) (?=\|)/g)].map((m) => [m[1], m[2].replace("24h", "24H")]); // see section 2
+const tracks = [...part("### 3.2", "### 3.3").matchAll(/\| `(\w+)` \| ([^|]+?) (?=\|)/g)].map((m) => [m[1], m[2]]);
 const cars = [...part("### 3.3", "## 4.").matchAll(/^\| (\d+) \| ([^|]+?) \| (?:GT|TCX)/gm)].map((m) => [Number(m[1]), m[2]]);
 const ANY = "Any (driver chooses)";
 const fold = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -191,7 +188,7 @@ One line per list and row of the table. A failure names the value.
 python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
 const design = readFile("docs/track-car-lists-design.md");
-const tracks = [...design.slice(design.indexOf("### 3.2"), design.indexOf("### 3.3")).matchAll(/\| `(\w+)` \| ([^|]+?) (?=\|)/g)].map((m) => [m[1], m[2].replace("24h", "24H")]);
+const tracks = [...design.slice(design.indexOf("### 3.2"), design.indexOf("### 3.3")).matchAll(/\| `(\w+)` \| ([^|]+?) (?=\|)/g)].map((m) => [m[1], m[2]]);
 const cars = [...design.slice(design.indexOf("### 3.3"), design.indexOf("## 4.")).matchAll(/^\| (\d+) \| ([^|]+?) \| (?:GT|TCX)/gm)].map((m) => [Number(m[1]), m[2]]);
 const same = (list) => list.map((x) => [x, x]);
 const session = { sessionType: "Q", dayOfWeekend: 2, hourOfDay: 1, sessionDurationMinutes: 9, timeMultiplier: 1 };
