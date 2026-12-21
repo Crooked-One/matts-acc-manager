@@ -94,9 +94,12 @@ Add group letters, such as `B C`, to run only those. Groups B to E start from fr
 
 ```sh
 . .qa/env.sh
-before=$(find data -type f -exec shasum {} + | shasum)
-.venv/bin/python test_preset_transfer.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
-t "A2 tests leave ./data alone" "$before" "$(find data -type f -exec shasum {} + | shasum)"
+PY=.venv/bin/python   # in a git worktree, borrow the main checkout's copy
+[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"
+sums() { [ -d data ] && find data -type f -exec shasum {} + | shasum || echo "no ./data"; }
+before=$(sums)
+"$PY" test_preset_transfer.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
+t "A2 tests leave ./data alone" "$before" "$(sums)"
 BASE=1e25f60   # the commit the design was written against
 t "A3 no new dependencies" "" "$(git diff $BASE -- requirements.txt)"
 git diff --stat $BASE; git status --short

@@ -82,7 +82,7 @@ for s in configuration settings event eventRules assistRules entrylist bop; do
 done
 t "B2 content unchanged" "$before" "$(live)"
 t "B3 unknown key with anything" 200 "$(put bop '{"entries":[],"futureKey":{"a":[null,true,"x"]}}')"
-t "B3 track not in the app list" 200 "$(put event '{"track":"red_bull_ring","sessions":[{"sessionType":"P"}]}')"
+t "B3 track not in the app list" 200 "$(put event '{"track":"some_new_track","sessions":[{"sessionType":"P"}]}')"
 t "B4 flags accept true/false" 200 "$(put eventRules '{"isRefuellingAllowedInRace":true,"isRefuellingTimeFixed":false,"tyreSetCount":50}')"
 t "B4 flag 2 refused" 422 "$(put assistRules '{"disableAutosteer":2}')"
 t "B4 number true refused" 422 "$(put assistRules '{"stabilityControlLevelMax":true}')"

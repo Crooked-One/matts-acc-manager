@@ -20,6 +20,7 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 ## Run and test
 
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin. Use this for testing.
+- `node docs/qa_page.js` runs the real `app.js` against that copy from the command line, for checks of forms and lists. No packages needed.
 - Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages; it is fine for the `docs/qa_*.py` scripts.
 - Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
 

@@ -28,6 +28,11 @@ from app.auth import COOKIE_NAME  # noqa: E402
 from app.config_rules import check  # noqa: E402
 from app.config_store import CONFIG_FILES, default_for  # noqa: E402
 
+# In one process with the other test file, app.main already uses that file's folder.
+DATA = Path(main.DATA_DIR)
+if not DATA.name.startswith(("acc-rules-test-", "acc-preset-test-")):
+    raise SystemExit(f"app.main uses {DATA}, which is not a test folder")
+
 SESSIONS = [{"sessionType": "Q", "hourOfDay": 10, "dayOfWeekend": 2, "timeMultiplier": 1,
              "sessionDurationMinutes": 15},
             {"sessionType": "R", "hourOfDay": 14, "dayOfWeekend": 3, "timeMultiplier": 1,
@@ -43,7 +48,7 @@ FORMS = {
                  "shortFormationLap": 1, "formationLapType": 3, "allowAutoDQ": 1,
                  "randomizeTrackWhenEmpty": 0, "ignorePrematureDisconnects": 1, "latencyStrategy": 0,
                  "centralEntryListPath": "", "futureKey": {"a": 1}},
-    "event": {"track": "red_bull_ring", "ambientTemp": 22, "cloudLevel": 0.3, "rain": 0.1,
+    "event": {"track": "some_new_track", "ambientTemp": 22, "cloudLevel": 0.3, "rain": 0.1,
               "weatherRandomness": 2, "preRaceWaitingTimeSeconds": 80, "sessionOverTimeSeconds": 120,
               "postQualySeconds": 10, "postRaceSeconds": 15, "metaData": "", "sessions": SESSIONS,
               "futureKey": None},
@@ -120,6 +125,41 @@ class ConfigRulesTest(unittest.TestCase):
             for data in (FORMS[section], default_for(section)):
                 with self.subTest(section=section, data=data):
                     self.assertEqual(self.put(section, data).status_code, 200, self.put(section, data).text)
+
+    # Every setting that has a list in app.js: section, value -> section data, name in a problem.
+    LIST_SETTINGS = [
+        ("settings", lambda v: {"serverName": "x", "carGroup": v}, "carGroup"),
+        ("event", lambda v: {"track": v, "sessions": SESSIONS}, "track"),
+        ("event", lambda v: {"track": "spa", "sessions": SESSIONS, "cloudLevel": v}, "cloudLevel"),
+        ("event", lambda v: {"track": "spa", "sessions": SESSIONS, "weatherRandomness": v}, "weatherRandomness"),
+        ("event", lambda v: {"track": "spa", "sessions": [{"sessionType": "P", "dayOfWeekend": v}]},
+         "Session 1 › dayOfWeekend"),
+        ("eventRules", lambda v: {"qualifyStandingType": v}, "qualifyStandingType"),
+        ("entrylist", lambda v: {"entries": [{"forcedCarModel": v}]}, "Entry 1 › forcedCarModel"),
+        ("entrylist", lambda v: {"entries": [{"drivers": [{"driverCategory": v}]}]},
+         "Entry 1 › Driver 1 › driverCategory"),
+        ("bop", lambda v: {"entries": [{"track": v}]}, "Entry 1 › track"),
+        ("bop", lambda v: {"entries": [{"carModel": v}]}, "Entry 1 › carModel"),
+    ]
+
+    def test_values_outside_the_lists_are_stored_as_they_are(self):
+        for section, build, setting in self.LIST_SETTINGS:
+            is_text = setting.endswith(("carGroup", "track"))
+            for value in ("some_new_value", "123", "", " spa") if is_text else (99, 0, -1, 0.37):
+                with self.subTest(setting=setting, value=value):
+                    self.assertEqual(self.put(section, build(value)).status_code, 200)
+                    stored = self.client.get(f"/api/config/{section}").text  # text, so types count too
+                    self.assertEqual(json.loads(stored), build(value))
+                    self.assertEqual(json.dumps(json.loads(stored)), json.dumps(build(value)))
+
+    def test_wrong_types_in_list_settings_are_refused_by_name(self):
+        before = self.live()
+        for section, build, setting in self.LIST_SETTINGS:
+            is_text = setting.endswith(("carGroup", "track"))
+            for value in (None, True, [3], {"a": 1}, 3 if is_text else "3"):
+                with self.subTest(setting=setting, value=value):
+                    self.assert_refused(self.put(section, build(value)), setting)
+        self.assertEqual(self.live(), before)
 
     def test_ports(self):
         net = FORMS["configuration"]

@@ -33,6 +33,11 @@ from app.auth import COOKIE_NAME  # noqa: E402
 from app.config_store import default_for  # noqa: E402
 from app.docker_ctl import DockerCtl  # noqa: E402
 
+# In one process with the other test file, app.main already uses that file's folder.
+DATA = Path(main.DATA_DIR)
+if not DATA.name.startswith(("acc-rules-test-", "acc-preset-test-")):
+    raise SystemExit(f"app.main uses {DATA}, which is not a test folder")
+
 LIVE = {
     "configuration": {"udpPort": 9500, "tcpPort": 9501, "maxConnections": 40},
     "settings": {
@@ -288,6 +293,29 @@ class PresetTransferTest(unittest.TestCase):
         configs["event"]["someNewKey"] = {"a": [1]}
         r = self.upload(text(doc(configs)))  # eventRules defaults include true and false
         self.assertEqual(r.status_code, 200, r.text)
+
+    def test_values_outside_the_app_lists_survive(self):
+        """Unlisted tracks, cars and so on pass through save, export, import and apply unchanged."""
+        configs = {
+            "settings": {"carGroup": "LMP"},
+            "event": {"track": "some_new_track", "cloudLevel": 0.37, "weatherRandomness": 9,
+                      "sessions": [{"sessionType": "P", "dayOfWeekend": 0}]},
+            "eventRules": {"qualifyStandingType": 7},
+            "entrylist": {"entries": [{"forcedCarModel": 99, "isServerAdmin": 0,
+                                       "drivers": [{"playerID": "S1", "driverCategory": 0}]}]},
+            "bop": {"entries": [{"track": "monza_2020", "carModel": -1}]},
+        }
+        body = {"name": "unlisted", "configs": configs}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        r = self.upload(self.export("unlisted").content)
+        self.assertEqual(r.status_code, 200, r.text)
+        for name in ("unlisted", "imported"):
+            with self.subTest(name):
+                self.assertEqual(self.saved(name)["configs"], configs)
+                self.assertEqual(self.client.post(f"/api/presets/{name}/apply").status_code, 200)
+                for section, values in configs.items():
+                    live = main.store.read(section)
+                    self.assertEqual({k: live[k] for k in values}, values)
 
     # ---------- presets hold race settings only ----------
     def test_save_leaves_server_values_out(self):
