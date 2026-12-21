@@ -467,7 +467,7 @@ const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 <<<<<<<
       if (unreadable || problems) loadConfig(name, tabId); // drop the warning, show the normal form
 =======
-      if (unreadable || problems) loadConfig(name, tabId); // drop the warning, show the normal form
+      if (outdated || problems) loadConfig(name, tabId); // drop the warning, show the normal form
       else {
         // Bring the other view up to date, so that saving it does not undo this save.
         data = out;
@@ -478,6 +478,43 @@ const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 ```
 
 Unsaved edits in the view that is not on screen are lost at that point. The save already ignored them.
+
+**While a save is running, the tab is locked.** That update must not meet anything the user did after pressing Save. Without a lock, text typed in the other view during a slow save is replaced, with "saved ✓" beside it, and a second save from the other view leaves the form showing something else than the file. The path that reloads the tab, after a file problem was fixed, would also replace the view on screen.
+
+```js file=app/static/app.js
+<<<<<<<
+  if (tab.file && !(tab.file in loadedData)) loadConfig(tab.file, tab.id);
+=======
+  // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
+  if (tab.file && !(tab.file in loadedData) && !$("#body-" + id).inert) loadConfig(tab.file, tab.id);
+>>>>>>>
+<<<<<<<
+    state.textContent = "saving…";
+    try {
+      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) });
+      loadedData[name] = out;
+=======
+    state.textContent = "saving…";
+    // Lock the whole tab until the answer is in. The code below replaces the other view, or
+    // the whole tab, and must not overwrite anything typed or saved in the meantime.
+    body.inert = true;
+    const unlock = () => {
+      body.inert = false;
+      if (document.activeElement === document.body) saveBtn.focus({ preventScroll: true }); // the lock took it away
+    };
+    try {
+      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) }).finally(unlock);
+      const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
+      loadedData[name] = out;
+>>>>>>>
+```
+
+- `inert` on the tab's body blocks clicks, typing and focus for the view buttons, both views and Save together. Disabling only the buttons would leave the view on screen open to typing, and "Form" is already disabled for an unreadable file, so its state would have to be kept and restored.
+- The lock covers only the request. The "Save anyway?" question and the check for invalid JSON come before it. `finally` ends it after a success, a refusal and a network error alike, before the views are updated or the "Not saved" dialog opens.
+- The browser takes the focus away from Save when the tab is locked, so it is given back. Keyboard users can go on from there, also after closing the dialog.
+- An unreadable file is not in `loadedData`, so opening its tab again would build an unlocked copy during the save. `showTab()` leaves a locked tab as it is. Other tabs can be used normally.
+- A preset can be applied in another tab during the save. That clears `loadedData`, so the saved tab is then read from the file again instead of showing what this save sent.
+- Nothing is dimmed: most saves take a moment only, and "saving…" is shown beside the button.
 
 ### 5.4 Other places that show these values
 

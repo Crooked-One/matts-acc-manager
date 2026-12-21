@@ -143,7 +143,8 @@ class Element {
     }
     return true;
   }
-  click() { if (!this.disabled) this.dispatchEvent({ type: "click", bubbles: true, preventDefault() {}, stopPropagation() {} }); }
+  get _inert() { return Boolean(this.inert || this.parentNode?._inert); }
+  click() { if (!this.disabled && !this._inert) this.dispatchEvent({ type: "click", bubbles: true, preventDefault() {}, stopPropagation() {} }); }
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatchEvent({ type: "close" }); }
   focus() {}
@@ -179,6 +180,7 @@ parse(fs.readFileSync(path.join(ROOT, "app/static/index.html"), "utf8"), documen
 document.body = document.querySelector("body");
 
 let pending = 0;
+let held = null; // while set, answers to requests that change something wait for it
 const requests = []; // "PUT /api/config/bop", …
 const confirms = []; // questions asked with confirm()
 let hash = "";
@@ -191,13 +193,19 @@ const page = vm.createContext({
   addEventListener() {}, removeEventListener() {},
   confirm: (question) => { confirms.push(question); return page.confirmAnswer; },
   confirmAnswer: true,
+  offline: false, // true: requests fail as without a network
   fetch: async (to, opts = {}) => {
+    const wait = opts.method && held;
+    let answer;
     pending++;
     try {
       requests.push(`${opts.method || "GET"} ${to}`);
+      if (page.offline) throw new TypeError("Failed to fetch");
       const r = await fetch(new URL(to, url), { ...opts, headers: { ...opts.headers, cookie }, redirect: "manual" });
-      return new Response([204, 304].includes(r.status) ? null : await r.arrayBuffer(), { status: r.status, headers: r.headers });
+      answer = new Response([204, 304].includes(r.status) ? null : await r.arrayBuffer(), { status: r.status, headers: r.headers });
     } finally { pending--; }
+    await wait;
+    return answer;
   },
   requests, confirms,
 });
@@ -219,8 +227,22 @@ const helpers = {
     const say = (x) => (from ? "…" : "") + x.slice(from, from + 120) + (x.length > from + 120 ? "…" : "");
     console.log((ok ? `PASS ${id}` : `FAIL ${id}: expected ${say(text[0])}, got ${say(text[1])}`).replace(/\n/g, "\\n"));
   },
-  /* Wait until all requests, and what follows from them, are done. */
+  /* Wait until all requests, and what follows from them, are done. Held ones do not count. */
   async settle() { for (let quiet = 0; quiet < 5; quiet = pending ? 0 : quiet + 1) await new Promise((r) => setImmediate(r)); },
+  /* A slow server: requests that change something are carried out, but their answers wait
+     until the returned function is called. */
+  hold() {
+    let release;
+    held = new Promise((r) => { release = r; });
+    return () => { held = null; release(); };
+  },
+  /* Change a field as a user would. Returns false when the page does not let them. */
+  edit(field, value) {
+    for (let e = field; e; e = e.parentNode) if (e.inert || e.disabled || e._classes?.().includes("hidden")) return false;
+    field.value = value;
+    field.dispatchEvent({ type: "input", bubbles: true });
+    return true;
+  },
   /* A live config file as JSON, and a way to write one past the save check. */
   cfg: (name) => JSON.parse(fs.readFileSync(file(name), "utf16le").replace(/^\ufeff/, "")),
   setCfg: (name, value) => fs.writeFileSync(file(name), "\ufeff" + (typeof value === "string" ? value : JSON.stringify(value, null, 2)), "utf16le"),

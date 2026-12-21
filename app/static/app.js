@@ -350,7 +350,8 @@ function showTab(id) {
   if (location.hash.replace("#", "") !== id) location.hash = id;
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
-  if (tab.file && !(tab.file in loadedData)) loadConfig(tab.file, tab.id);
+  // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
+  if (tab.file && !(tab.file in loadedData) && !$("#body-" + id).inert) loadConfig(tab.file, tab.id);
   if (id === "presets") loadPresets();
   if (id === "results") loadResults();
   if (id === "account") loadAccount();
@@ -453,12 +454,20 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       }
     }
     state.textContent = "saving…";
+    // Lock the whole tab until the answer is in. The code below replaces the other view, or
+    // the whole tab, and must not overwrite anything typed or saved in the meantime.
+    body.inert = true;
+    const unlock = () => {
+      body.inert = false;
+      if (document.activeElement === document.body) saveBtn.focus({ preventScroll: true }); // the lock took it away
+    };
     try {
-      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) });
+      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) }).finally(unlock);
+      const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
       loadedData[name] = out;
       state.textContent = "saved ✓";
       toast(name + " saved", "ok");
-      if (unreadable || problems) loadConfig(name, tabId); // drop the warning, show the normal form
+      if (outdated || problems) loadConfig(name, tabId); // drop the warning, show the normal form
       else {
         // Bring the other view up to date, so that saving it does not undo this save.
         data = out;

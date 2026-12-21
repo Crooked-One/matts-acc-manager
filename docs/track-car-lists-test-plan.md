@@ -18,7 +18,7 @@ python3 docs/qa_server.py stop
 - One agent per checkout at a time. Run `clean` when finished.
 - In a git worktree there may be no `.venv`. The commands below then use the main checkout's copy.
 
-**Node is needed for groups B to H.** They run the real `app/static/app.js` against the test copy with [qa_page.js](qa_page.js), which imitates the parts of a browser that the forms use. It needs Node 22 or newer on this computer (`node --version`) and no packages. It is a test tool only; the project gets no dependency. Without Node, mark those groups NOT RUN and say so.
+**Node is needed for groups B to I.** They run the real `app/static/app.js` against the test copy with [qa_page.js](qa_page.js), which imitates the parts of a browser that the forms use. It needs Node 22 or newer on this computer (`node --version`) and no packages. It is a test tool only; the project gets no dependency. Without Node, mark those groups NOT RUN and say so.
 
 **Test data** ([track_car_lists.py](qa_fixtures/track_car_lists.py)): live files with 23 values that no list has, or that are absent, all of which the save check accepts. HTML stands in the track and in other text; if it ever runs, it sets `window.PWN`. Preset `unlisted` holds other unlisted values, preset `listed` only listed ones.
 
@@ -27,6 +27,7 @@ python3 docs/qa_server.py stop
 - **Open and save unchanged (C1, W1).** The reason for the issue. Any difference in a file is a blocker.
 - **Types (D).** `3`, `"3"` and `null` are different values. `null` and `""` used to become car 0, a real Porsche.
 - **Form and Advanced JSON (F).** Saving in one view must not be undone by saving in the other.
+- **Slow saves (I).** Nothing typed while a save is running may be accepted and then replaced.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
 
 One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (not in list)` in the forms but as `Car "99" (not in list)` on the dashboard. The game writes numbers, so no check covers it.
@@ -488,6 +489,96 @@ t("H4 Cancel on the question saves nothing", [true, []], [confirms.at(-1).includ
 JS
 ```
 
+### I. A save that takes a while (§5.3)
+
+The answer to a save is held back, and the page is used in the meantime. Typing must be refused or kept, never accepted and then replaced. I1 to I4 and I6 each fail without the lock. I5 guards that every way a save can end leaves the page usable, and I7 that a preset applied meanwhile is shown.
+
+```sh
+python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const body = () => document.querySelector("#body-event");
+const view = (name) => button(body(), name).click();
+const area = () => body().querySelector("textarea");
+const field = (key) => body().querySelector(`[data-key="${key}"]`);
+const press = () => body().querySelector(".save-bar button").click();
+const state = () => body().querySelector(".save-bar .muted").textContent;
+const puts = () => requests.filter((r) => r.startsWith("PUT")).length;
+const spa = { ...cfg("event"), track: "spa", ambientTemp: 20, rain: 0 };
+const start = async (value = spa) => { setCfg("event", value); await open("event"); };
+/* What the file, the form and the text say. All three must agree after a save. */
+const all = (key) => [cfg("event")[key], key === "track" ? pickedValue(field(key)) : Number(field(key).value), JSON.parse(area().value)[key]];
+/* Type during a save, then let it finish. True when the typing was refused or is still there. */
+const typeDuring = async (release, get, value) => {
+  const accepted = edit(get(), value);
+  release(); await settle();
+  return !accepted || get()?.value === value;
+};
+
+// I1, I2: typing in the other view during a save.
+await start(); pick(field("track"), "Zolder");
+let release = hold(); press(); await settle();
+t("I1 the save is still running", ["zolder", "saving…"], [cfg("event").track, state()]);
+view("Advanced JSON");
+t("I1 form save: text typed meanwhile is not replaced", true, await typeDuring(release, area, area().value.replace('"ambientTemp": 20', '"ambientTemp": 33')));
+t("I1 file, form and text agree", ["zolder", "zolder", "zolder"], all("track"));
+
+await start(); view("Advanced JSON"); area().value = JSON.stringify({ ...spa, track: "zolder" });
+release = hold(); press(); await settle(); view("Form");
+t("I2 JSON save: a field changed meanwhile is not replaced", true, await typeDuring(release, () => field("ambientTemp"), "33"));
+t("I2 file, form and text agree", ["zolder", "zolder", "zolder"], all("track"));
+
+// I3: a second save from the other view.
+await start(); view("Advanced JSON"); area().value = JSON.stringify({ ...spa, track: "zolder" });
+let n = puts();
+release = hold(); press(); await settle(); view("Form"); press(); await settle(); release(); await settle();
+t("I3 Save in the other view meanwhile: file, form and text agree", ["zolder", "zolder", "zolder"], all("track"));
+t("I3 only one save was sent", 1, puts() - n);
+
+// I4: a save that clears a warning reloads the tab, also the view on screen.
+await start({ ...spa, ambientTemp: "hot" }); field("ambientTemp").value = 21;
+release = hold(); press(); await settle();
+t("I4 wrong value fixed: a field changed meanwhile is not replaced", true, await typeDuring(release, () => field("rain"), "0.5"));
+t("I4 the warning is gone", null, body().querySelector(".repair-warning"));
+await start("not json"); area().value = JSON.stringify(spa);
+release = hold(); press(); await settle(); showTab("dashboard"); showTab("event"); await settle();
+t("I4 unreadable file, tab left and opened again: typing meanwhile is not replaced", true, await typeDuring(release, () => field("rain") || area(), "0.5"));
+t("I4 the form is there", ["spa", false], [pickedValue(field("track")), !!button(body(), "Form").disabled]);
+
+// I5: every way a save can end. Afterwards typing, both view buttons and Save work.
+const usable = async (id) => {
+  const got = [];
+  view("Form"); got.push(edit(field("ambientTemp"), "25"));
+  view("Advanced JSON"); got.push(edit(area(), JSON.stringify({ ...spa, ambientTemp: 26 })));
+  const before = puts(); press(); await settle();
+  got.push(puts() - before, cfg("event").ambientTemp, state());
+  t(`I5 ${id}: the page works again`, [true, true, 1, 26, "saved ✓"], got);
+};
+await start(); await save("event"); await usable("saved");
+await start(); view("Advanced JSON"); area().value = JSON.stringify({ ...spa, track: 7 });
+t("I5 refused", ["⚠ not saved", true], [await save("event"), dialog().includes("track: must be text")]); await usable("refused");
+await start(); offline = true; const failed = await save("event"); offline = false;
+t("I5 network error", "⚠ Failed to fetch", failed); await usable("network error");
+await start(); view("Advanced JSON"); const less = { ...spa }; delete less.rain; area().value = JSON.stringify(less);
+confirmAnswer = false; n = puts(); await save("event"); confirmAnswer = true;
+t("I5 Cancel on the question", [0, true, JSON.stringify(less)], [puts() - n, (confirms.at(-1) || "").includes("rain"), area().value]); await usable("Cancel");
+await start(); view("Advanced JSON"); area().value = "{"; await save("event"); await usable("invalid JSON");
+await start({ ...spa, ambientTemp: "hot" }); field("ambientTemp").value = 21; await save("event"); await usable("tab reloaded");
+
+// I6: a refused repair, with the tab left and opened again during the save.
+await start("not json"); const wrong = JSON.stringify({ ...spa, track: 7 }); area().value = wrong;
+release = hold(); press(); await settle(); showTab("dashboard"); showTab("event"); await settle(); release(); await settle();
+t("I6 refused repair: the text is still there", [true, wrong], [dialog().includes("still in the editor"), area().value]);
+t("I6 Form stays off until the file is repaired", [true, true], [!!button(body(), "Form").disabled, edit(area(), JSON.stringify(spa))]);
+
+// I7: another tab applies a preset during the save. The live file wins, not what was sent.
+await start(); pick(field("track"), "Zolder");
+release = hold(); press(); await settle();
+showTab("presets"); setCfg("event", { ...spa, track: "monza" }); reloadConfigTabs(); showTab("event"); await settle();
+release(); await settle();
+t("I7 file, form and text agree", ["monza", "monza", "monza"], all("track"));
+JS
+```
+
 ## 4. Browser tests
 
 The command line already covers what the forms read and write. This section confirms the central check in a real browser and covers what only a browser shows. Run `python3 docs/qa_server.py reset track_car_lists` first, open `http://127.0.0.1:8390/`, sign in, and keep the Browser pane visible.
@@ -503,6 +594,8 @@ The command line already covers what the forms read and write. This section conf
 | W7 | Dashboard | Driver1 has the chip "Car 99 (not in list)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide. That is the fixed minimum in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
 | W9 | Read the console messages | No errors, apart from the 422 of W6 |
+| W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
+| W11 | Race Weekend, Advanced JSON: set `"track": 7`, move to Save with Tab, press Enter. In the dialog press Escape. Set a valid track and save again. | Dialog "Not saved". After Escape the text is still there and the focus is on Save. The second save works. Reload the page afterwards. |
 
 Snippet 1:
 
@@ -539,6 +632,14 @@ for (const id of ["dashboard", "settings", "event", "eventRules", "entrylist", "
 seen
 ```
 
+Snippet 3:
+
+```js
+const f = window.fetch;
+window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === "PUT") await new Promise((d) => setTimeout(d, 6000)); return r; };
+"slow"
+```
+
 ## 5. What this plan cannot cover
 
 - **A real ACC server:** that it accepts every listed track and car, `red_bull_ring` above all, which the handbook does not name. §3.2 says how to check the ID in the server's log.
@@ -567,5 +668,6 @@ Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / 
 
 - On the unchanged app each value picked that its lists lack also prints a `FAIL pick "…"` line. Those lines are not counted above.
 - Browser tests W1 to W9 pass on the prototype in the Browser pane (Chromium). On the unchanged app W1 fails for all five files. There the browser and `qa_page.js` wrote the same bytes.
+- Group I, W10 and W11 were added later, for two problems QA found in `097bc18`. There group I gives 16 pass, 7 fail; with the lock 23 pass, 0 fail, which makes 203 checks in this plan. It needs functions that `8362c4b` does not have, so it is not in the table.
 - `config-validation-test-plan.md` (115 checks) and `preset-import-export-test-plan.md` (166 checks, groups A to E and G) pass on both. Their browser tests were not run.
 - Eleven typical mistakes were put into copies of the prototype one at a time, such as `null` read as 0, a form not rebuilt after a JSON save, or two car numbers swapped. The plan caught each one. With the category numbers of issue #7 corrected instead, everything still passed.
