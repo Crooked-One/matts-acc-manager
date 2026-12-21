@@ -146,12 +146,78 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    const err = new Error(body.detail || body.error || `HTTP ${r.status}`);
-    err.status = r.status;
-    throw err;
-  }
+  if (!r.ok) throw apiError(r.status, body);
   return body;
+}
+
+/* Turn an error answer into an Error. A detail object carries a problem list or an unreadable file. */
+function apiError(status, body) {
+  const d = body.detail;
+  const obj = d && typeof d === "object" && !Array.isArray(d) ? d : null;
+  const msg = obj ? obj.message : Array.isArray(d) ? "The request was not valid" : d;
+  const err = new Error(msg || body.error || `HTTP ${status}`);
+  err.status = status;
+  err.problems = obj?.problems || null;
+  err.count = obj?.count || 0;
+  err.unreadable = obj?.unreadable || null;
+  return err;
+}
+
+/* Label of a config file's tab, e.g. "configuration" -> "Network". */
+function configLabel(file) {
+  const tab = CONFIG_TABS.find((t) => t.file === file);
+  return tab ? tab.label : file;
+}
+
+/* One line per problem: "<tab> — <setting>: <message>". `count` can be larger than the list. */
+function problemList(problems, count, label = sectionLabel) {
+  const list = el("ul", { class: "problem-list" });
+  for (const p of problems) {
+    list.appendChild(el("li", {}, el("strong", {}, label(p.section)),
+      p.setting ? ` — ${p.setting}: ${p.message}` : `: ${p.message}`));
+  }
+  if (count > problems.length) list.appendChild(el("li", { class: "muted" }, `…and ${count - problems.length} more`));
+  return list;
+}
+
+/* Modal dialog listing the problems of a refused request. Removes itself when closed. */
+function showProblems(title, err, footer = "", label = sectionLabel) {
+  const closeBtn = el("button", { type: "button", class: "primary", onclick: () => dialog.close() }, "Close");
+  const dialog = el("dialog", { class: "import-dialog problems-dialog", "aria-labelledby": "problems-title" },
+    el("h2", { id: "problems-title" }, title),
+    el("p", {}, err.message),
+    problemList(err.problems || [], err.count || 0, label),
+    footer ? el("p", { class: "muted" }, footer) : null,
+    el("div", { class: "dialog-actions" }, closeBtn));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  closeBtn.focus();
+}
+
+/* Select one line (from 1) of a textarea and scroll to it. The textarea must be visible. */
+function selectLine(ta, line) {
+  const lines = ta.value.split("\n");
+  const n = Math.min(Math.max(line, 1), lines.length);
+  const start = lines.slice(0, n - 1).reduce((sum, l) => sum + l.length + 1, 0);
+  ta.focus();
+  ta.setSelectionRange(start, start + lines[n - 1].length);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+  ta.scrollTop = Math.max(0, (n - 1) * lh - ta.clientHeight / 3);
+}
+
+/* The line a JSON.parse error points at, or null when the browser does not say. */
+function jsonErrorLine(text, message) {
+  let m = /line (\d+) column \d+/.exec(message);
+  if (m) return Number(m[1]);
+  m = /position (\d+)/.exec(message);
+  return m ? text.slice(0, Number(m[1])).split("\n").length : null;
+}
+
+/* Top-level keys of `before` that `after` no longer has. */
+function removedKeys(before, after) {
+  if (!before || typeof before !== "object" || !after || typeof after !== "object" || Array.isArray(after)) return [];
+  return Object.keys(before).filter((k) => !(k in after));
 }
 
 /* Pretty display name for list values: "mount_panorama" -> "Mount Panorama".
@@ -245,14 +311,26 @@ async function loadConfig(name, tabId) {
   const body = $("#body-" + tabId);
   body.innerHTML = '<p class="muted">loading…</p>';
   let data;
+  let problems = null;
   try {
-    data = await api("/api/config/" + name);
+    // The problems request only adds a warning, so its own failure is ignored.
+    const [values, check] = await Promise.all([
+      api("/api/config/" + name),
+      api(`/api/config/${name}/problems`).catch(() => null),
+    ]);
+    data = values;
+    if (check && check.count) problems = check;
   } catch (e) {
+    if (e.unreadable) {
+      // Not cached in loadedData, so opening the tab again reads the file again.
+      renderEditor(name, tabId, {}, { message: e.message, ...e.unreadable });
+      return;
+    }
     data = name === "entrylist" || name === "bop" ? defaultFor(name) : {};
     body.innerHTML = `<p class="muted">⚠ ${e.message} — showing defaults</p>`;
   }
   loadedData[name] = data;
-  renderEditor(name, tabId, data);
+  renderEditor(name, tabId, data, null, problems);
 }
 
 function defaultFor(name) {
@@ -261,9 +339,23 @@ function defaultFor(name) {
   return {};
 }
 
-function renderEditor(name, tabId, data) {
+/* `unreadable` ({message, line, column, text}) opens repair mode for a file that is not
+   valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
+   At most one of the two is set. */
+function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
+
+  if (unreadable) {
+    const how = unreadable.text == null
+      ? "The file is too large to show here. Saving replaces it; a copy is kept in cfg-backups."
+      : "Fix the text below and save. Saving keeps a copy of the current file in cfg-backups.";
+    body.appendChild(el("div", { class: "repair-warning", role: "alert" }, `${unreadable.message}. ${how}`));
+  } else if (problems) {
+    body.appendChild(el("div", { class: "repair-warning", role: "alert" },
+      el("p", {}, "This file has settings the server may not accept. Fix them and save:"),
+      problemList(problems.problems, problems.count, configLabel)));
+  }
 
   const mode = el("div", { class: "row", style: "margin-bottom:14px" });
   const formBtn = el("button", { class: "primary small" }, "Form");
@@ -273,10 +365,11 @@ function renderEditor(name, tabId, data) {
   const formWrap = el("div");
   const jsonWrap = el("div", { class: "hidden" });
   const ta = el("textarea", { class: "editor", spellcheck: "false" });
-  ta.value = JSON.stringify(data, null, 2);
+  ta.value = unreadable ? unreadable.text ?? "" : JSON.stringify(data, null, 2);
   jsonWrap.appendChild(ta);
 
-  if (name === "entrylist") renderEntryListEditor(formWrap, data);
+  if (unreadable) formWrap.classList.add("hidden"); // no form until the text is fixed and saved
+  else if (name === "entrylist") renderEntryListEditor(formWrap, data);
   else if (name === "bop") renderBoPEditor(formWrap, data);
   else renderFormEditor(formWrap, name, data);
 
@@ -285,28 +378,56 @@ function renderEditor(name, tabId, data) {
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     let out;
-    if (jsonWrap.classList.contains("hidden")) {
+    const inJson = !jsonWrap.classList.contains("hidden");
+    if (!inJson) {
       out = collectForm(name, data);
     } else {
-      try { out = JSON.parse(ta.value); } catch (e) { toast("Invalid JSON: " + e.message, "err"); return; }
+      try { out = JSON.parse(ta.value); } catch (e) {
+        toast("Invalid JSON: " + e.message, "err");
+        const line = jsonErrorLine(ta.value, e.message);
+        if (line) selectLine(ta, line);
+        return;
+      }
+      // Advanced JSON replaces the whole file, so say what would disappear.
+      const gone = unreadable ? [] : removedKeys(loadedData[name] || data, out);
+      if (gone.length) {
+        const names = gone.slice(0, 10).join(", ") + (gone.length > 10 ? ` and ${gone.length - 10} more` : "");
+        const what = `${gone.length} setting${gone.length === 1 ? "" : "s"}`;
+        if (!confirm(`Saving removes ${what} from this file: ${names}. Save anyway?`)) return;
+      }
     }
     state.textContent = "saving…";
     try {
-      const res = await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) });
+      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) });
       loadedData[name] = out;
       state.textContent = "saved ✓";
       toast(name + " saved", "ok");
+      if (unreadable || problems) loadConfig(name, tabId); // drop the warning, show the normal form
     } catch (e) {
-      state.textContent = "⚠ " + e.message;
-      toast("Save failed: " + e.message, "err");
+      if (e.problems) {
+        state.textContent = "⚠ not saved";
+        showProblems("Not saved", e,
+          inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
+      } else {
+        state.textContent = "⚠ " + e.message;
+        toast("Save failed: " + e.message, "err");
+      }
     }
   };
   saveBar.append(saveBtn, state);
 
+  const showJson = () => { jsonWrap.classList.remove("hidden"); formWrap.classList.add("hidden"); jsonBtn.classList.add("primary"); formBtn.classList.remove("primary"); };
   formBtn.onclick = () => { formWrap.classList.remove("hidden"); jsonWrap.classList.add("hidden"); formBtn.classList.add("primary"); jsonBtn.classList.remove("primary"); };
-  jsonBtn.onclick = () => { jsonWrap.classList.remove("hidden"); formWrap.classList.add("hidden"); jsonBtn.classList.add("primary"); formBtn.classList.remove("primary"); };
+  jsonBtn.onclick = showJson;
 
   body.append(mode, formWrap, jsonWrap, saveBar);
+
+  if (unreadable) {
+    formBtn.disabled = true;
+    formBtn.title = "Fix the JSON first";
+    showJson();
+    if (unreadable.text != null) selectLine(ta, unreadable.line); // after the editor is shown and in the page
+  }
 }
 
 function renderFormEditor(wrap, name, data) {
@@ -835,8 +956,7 @@ function fmtStamp(iso) {
 /* Friendly section name (from the tab list) for a config file key. */
 function sectionLabel(file) {
   if (file === "settings") return "Race Options"; // presets leave out the server values of that tab
-  const tab = CONFIG_TABS.find((t) => t.file === file);
-  return tab ? tab.label : file;
+  return configLabel(file);
 }
 
 async function loadPresets() {
@@ -900,7 +1020,8 @@ async function loadPresets() {
       refreshHints();
       loadPresets();
     } catch (e) {
-      toast("Save failed: " + e.message, "err");
+      if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
+      else toast("Save failed: " + e.message, "err");
     } finally {
       saveBtn.disabled = false;
     }
@@ -930,7 +1051,18 @@ async function loadPresets() {
     else if (!p._error) bits.push("no race settings");
     const stamp = fmtStamp(p.updated_at || p.created_at);
     if (stamp) bits.push(`updated ${stamp}`);
-    if (bits.length) info.appendChild(el("div", { class: "preset-meta" }, bits.join(" · ")));
+    if (bits.length || p.problems) {
+      const meta = el("div", { class: "preset-meta" }, bits.join(" · "));
+      if (p.problems) {
+        // Counted by the server with the same check Apply and Export use.
+        if (bits.length) meta.appendChild(document.createTextNode(" · "));
+        meta.appendChild(el("span", {
+          class: "needs-fixing",
+          title: "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings.",
+        }, `⚠ needs fixing (${p.problems} problem${p.problems === 1 ? "" : "s"})`));
+      }
+      info.appendChild(meta);
+    }
     if (sections.length) {
       info.appendChild(el("div", { class: "chips" }, ...sections.map((s) => el("span", { class: "chip" }, sectionLabel(s)))));
     }
@@ -963,7 +1095,11 @@ async function applyPreset(p) {
     const res = await api(`${presetUrl(p)}/apply`, { method: "POST" });
     toast(`Applied “${presetTitle(p)}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     reloadConfigTabs();
-  } catch (e) { toast("Apply failed: " + e.message, "err"); }
+  } catch (e) {
+    // A refusal with problems wrote nothing, so the tabs need no reload.
+    if (e.problems) showProblems("Preset not applied", e);
+    else toast("Apply failed: " + e.message, "err");
+  }
 }
 
 /* Download a preset as a portable file. Uses fetch rather than a plain link so
@@ -974,7 +1110,7 @@ async function exportPreset(p) {
     if (r.status === 401) { window.location.href = "/login"; return; }
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
-      throw new Error(body.detail || `HTTP ${r.status}`);
+      throw apiError(r.status, body);
     }
     const url = URL.createObjectURL(await r.blob());
     const a = el("a", { href: url, download: `${presetSlug(p.file)}.accpreset.json` });
@@ -983,7 +1119,10 @@ async function exportPreset(p) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
     toast(`Exported “${presetTitle(p)}”`, "ok");
-  } catch (e) { toast("Export failed: " + e.message, "err"); }
+  } catch (e) {
+    if (e.problems) showProblems("Preset not exported", e);
+    else toast("Export failed: " + e.message, "err");
+  }
 }
 
 /* ---- import dialog ---- */
@@ -1022,6 +1161,7 @@ function openImportDialog(existingSlugs) {
     el("div", { class: "toggle-row" }, replaceBox, el("label", { for: "import-replace" }, "Replace existing preset")));
 
   const errorLine = el("p", { class: "dialog-error hidden", role: "alert" });
+  const problemsBox = el("div");
   const importBtn = el("button", { type: "button", class: "primary" }, "Import");
   const cancelBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Cancel");
   const fields = el("fieldset", {}, dropZone,
@@ -1029,9 +1169,11 @@ function openImportDialog(existingSlugs) {
     el("div", { class: "field" }, el("label", { for: "import-label" }, "Display Label (optional)"), labelInput),
     replaceWarning);
 
-  const showError = (msg) => {
+  /* `err` with a problem list adds the list under the message. */
+  const showError = (msg, err = null) => {
     errorLine.textContent = msg;
     errorLine.classList.toggle("hidden", !msg);
+    problemsBox.replaceChildren(...(msg && err?.problems ? [problemList(err.problems, err.count)] : []));
   };
   const refresh = () => {
     const name = nameInput.value.trim();
@@ -1125,7 +1267,7 @@ function openImportDialog(existingSlugs) {
       uploading = false;
       if (e.status === 409) { existingSlugs.add(presetSlug(name)); replaceBox.checked = false; }
       refresh();
-      showError("Import failed: " + e.message);
+      showError("Import failed: " + e.message, e);
       if (!dialog.open) { loadPresets(); notice("Import failed: " + e.message); }
     }
   };
@@ -1133,7 +1275,7 @@ function openImportDialog(existingSlugs) {
   dialog.append(
     el("h2", { id: "import-title" }, "Import preset"),
     el("p", { class: "hint muted" }, "Saves the file as a new preset. Your live configuration does not change."),
-    fields, errorLine,
+    fields, errorLine, problemsBox,
     el("div", { class: "dialog-actions" }, cancelBtn, importBtn));
   refresh();
   document.body.appendChild(dialog);
@@ -1154,12 +1296,13 @@ function showImportResult(dialog, res) {
     // Closing the dialog did not cancel the work, so always report the outcome.
     if (!problem || !dialog.open) {
       dialog.close();
-      if (problem) notice(problem);
+      if (problem) notice(problem.text);
       else toast(`“${res.label}” is now active. The server is restarting.`, "ok");
       return;
     }
     const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
-    dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, problem),
+    const list = problem.err ? [problemList(problem.err.problems, problem.err.count)] : [];
+    dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, problem.text), ...list,
       el("div", { class: "dialog-actions" }, closeBtn));
     closeBtn.focus();
   };
@@ -1182,17 +1325,22 @@ async function activatePreset(slug) {
   try {
     await api(`/api/presets/${slug}/apply`, { method: "POST" });
   } catch (e) {
-    return `The preset was imported, but applying it failed: ${e.message}. Some settings may already have changed. The server was not restarted.`;
-  } finally {
-    reloadConfigTabs(); // even after a failure: some sections may have been written
+    // A refusal with problems wrote nothing. Any other failure, such as a disk
+    // error, can stop between two writes.
+    if (e.problems) {
+      return { text: "The preset was imported, but it was not applied. No changes were made and the server was not restarted.", err: e };
+    }
+    reloadConfigTabs();
+    return { text: `The preset was imported, but applying it failed: ${e.message}. Some settings may already have changed. The server was not restarted.` };
   }
+  reloadConfigTabs();
   let reason = "";
   try {
     const res = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "restart" }) });
     if (!res.ok) reason = res.error || "no response from Docker"; // a timeout has an empty error
   } catch (e) { reason = e.message; }
   setTimeout(loadDockerStatus, 1500);
-  return reason && `The preset is now the active configuration, but the restart was not confirmed: ${reason}. Check the server status on the Dashboard.`;
+  return reason ? { text: `The preset is now the active configuration, but the restart was not confirmed: ${reason}. Check the server status on the Dashboard.` } : null;
 }
 
 async function deletePreset(p) {
@@ -1238,8 +1386,16 @@ async function togglePreview(p, card, btn) {
     const current = await api("/api/config");
     box.innerHTML = "";
     let changes = 0;
+    let unreadable = 0;
     for (const [section, values] of Object.entries(p.configs || {})) {
       const cur = current[section] || {};
+      if (cur && typeof cur === "object" && "_error" in cur) { // the live file is not valid JSON
+        unreadable++;
+        box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
+        box.appendChild(el("div", { class: "dialog-warning" },
+          `Current ${sectionLabel(section)}: ${cur._error}. Applying this preset will be refused until the file is fixed.`));
+        continue;
+      }
       const rows = [];
       for (const [key, val] of Object.entries(values || {})) {
         if (!(key in cur)) rows.push(diffRow(key, null, val));
@@ -1250,11 +1406,11 @@ async function togglePreview(p, card, btn) {
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
       for (const r of rows) box.appendChild(r);
     }
-    if (!changes) {
-      box.appendChild(el("div", { class: "muted" }, "No changes — the preset matches the current config."));
-    } else {
+    if (changes) {
       box.appendChild(el("div", { class: "diff-note muted" },
         `${changes} change${changes === 1 ? "" : "s"} — everything else stays as it is.`));
+    } else if (!unreadable) {
+      box.appendChild(el("div", { class: "muted" }, "No changes — the preset matches the current config."));
     }
   } catch (e) {
     box.innerHTML = "";

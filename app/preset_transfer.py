@@ -10,11 +10,12 @@ import datetime as dt
 import json
 from typing import Any
 
+from .config_rules import ConfigProblems, check_all, too_deep
+
 FORMAT = "acc-manager-preset"
 FORMAT_VERSION = 1
 FILE_SUFFIX = ".accpreset.json"
 MAX_IMPORT_BYTES = 1024 * 1024
-MAX_DEPTH = 32  # real presets use about six levels
 MAX_NAME_LEN = 64
 MAX_LABEL_LEN = 100
 
@@ -28,31 +29,6 @@ PORTABLE_SETTINGS = frozenset({
     "trackMedalsRequirement", "isRaceLocked", "isPrePhaseLocked",
     "shortFormationLap", "formationLapType", "doDriverSwapBroadcast",
     "allowAutoDQ", "randomizeTrackWhenEmpty",
-})
-
-
-# Expected types of the values ACC reads, checked on import. Keys not listed pass.
-TEXT_KEYS = frozenset({
-    "carGroup", "track", "metaData", "sessionType", "customCar",
-    "firstName", "lastName", "shortName", "playerID",
-})
-NUMBER_KEYS = (PORTABLE_SETTINGS - TEXT_KEYS) | frozenset({
-    # event and its sessions
-    "ambientTemp", "cloudLevel", "rain", "weatherRandomness", "preRaceWaitingTimeSeconds",
-    "sessionOverTimeSeconds", "postQualySeconds", "postRaceSeconds",
-    "hourOfDay", "dayOfWeekend", "timeMultiplier", "sessionDurationMinutes",
-    # eventRules
-    "qualifyStandingType", "pitWindowLengthSec", "driverStintTimeSec", "mandatoryPitstopCount",
-    "maxTotalDrivingTime", "maxDriversCount", "isRefuellingAllowedInRace", "isRefuellingTimeFixed",
-    "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
-    "isMandatoryPitstopSwapDriverRequired", "tyreSetCount",
-    # assistRules
-    "stabilityControlLevelMax", "disableAutosteer", "disableAutoLights", "disableAutoWiper",
-    "disableAutoEngineStart", "disableAutoPitLimiter", "disableAutoGear", "disableAutoClutch",
-    "disableIdealLine",
-    # entrylist and bop
-    "forceEntryList", "raceNumber", "forcedCarModel", "overrideDriverInfo", "defaultGridPosition",
-    "overrideCarModelForCustomCar", "driverCategory", "carModel", "ballastKg", "restrictor",
 })
 
 
@@ -74,23 +50,10 @@ def race_configs(configs: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def check_types(configs: dict[str, dict[str, Any]]) -> None:
-    """Raise ValueError if a known setting has the wrong type. Call after portable_configs()."""
-    for section, values in configs.items():
-        rows = [values]
-        if section == "event":
-            rows += values.get("sessions", [])
-        elif section in ("entrylist", "bop"):
-            rows += values.get("entries", [])
-        if section == "entrylist":
-            rows += [d for entry in values.get("entries", []) for d in entry.get("drivers", [])]
-        for row in rows:
-            for key, value in row.items():
-                if key in TEXT_KEYS and not isinstance(value, str):
-                    raise ValueError(f"{section}: '{key}' must be text")
-                # bool counts as a number: the app's own defaults use true/false for some
-                if key in NUMBER_KEYS and not isinstance(value, (int, float)):
-                    raise ValueError(f"{section}: '{key}' must be a number")
+def _check(configs: dict[str, dict[str, Any]]) -> None:
+    problems = check_all(configs)
+    if problems:
+        raise ConfigProblems(problems)
 
 
 def _object_list(section: str, key: str, value: Any) -> list[dict[str, Any]]:
@@ -131,23 +94,13 @@ def portable_configs(configs: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _too_deep(value: Any) -> bool:
-    """True if lists/objects are nested more than MAX_DEPTH levels. Not recursive."""
-    level = [value]
-    for _ in range(MAX_DEPTH + 1):
-        level = [v for v in level if isinstance(v, (dict, list))]
-        if not level:
-            return False
-        level = [child for v in level for child in (v.values() if isinstance(v, dict) else v)]
-    return True
-
-
 def build_export(preset: Any, app_version: str) -> bytes:
     if not isinstance(preset, dict):
         raise ValueError("the preset file is damaged")
     configs = portable_configs(preset.get("configs"))
     if not configs:
         raise ValueError("this preset has no race settings to export")
+    _check(configs)
     name = str(preset.get("name") or "")
     doc = {
         "format": FORMAT,
@@ -175,12 +128,12 @@ def parse_import(raw: bytes) -> dict[str, dict[str, Any]]:
         raise ValueError("the file has no valid format version")
     if version > FORMAT_VERSION:
         raise ValueError("this file was made by a newer version of ACC Manager — update this server first")
-    if _too_deep(doc.get("configs")):  # see section 5.5
+    if too_deep(doc.get("configs")):  # see section 5.5 of the preset import/export design
         raise ValueError("the file is nested too deeply")
     configs = portable_configs(doc.get("configs"))
     if not configs:
         raise ValueError("the file contains no race settings")
-    check_types(configs)
+    _check(configs)
     try:
         # Same encoder settings as PresetStore.save(); also rejects NaN/Infinity,
         # which would otherwise break GET /api/presets for every preset.

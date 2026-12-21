@@ -128,7 +128,8 @@ class PresetTransferTest(unittest.TestCase):
     def assert_rejected(self, content: bytes, **kwargs):
         r = self.upload(content, **kwargs)
         self.assertEqual(r.status_code, 422, r.text)
-        self.assertIsInstance(r.json()["detail"], str)
+        detail = r.json()["detail"]  # text, or an object with a problem list
+        self.assertIsInstance(detail if isinstance(detail, str) else detail["message"], str)
         self.assertIsNone(self.saved("imported"))
 
     # ---------- export ----------

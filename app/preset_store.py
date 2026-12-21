@@ -27,8 +27,9 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .config_rules import ConfigProblems, check_all, problem
 from .config_store import CONFIG_FILES, ConfigStore
-from .preset_transfer import race_configs
+from .preset_transfer import PORTABLE_SECTIONS, race_configs
 
 
 def slugify(name: str) -> str:
@@ -71,6 +72,10 @@ class PresetStore:
                 preset = None
             if not isinstance(preset, dict):  # unparseable, or e.g. []
                 preset = {"name": p.stem, "label": p.stem, "_error": "unparseable preset file"}
+            elif isinstance(preset.get("configs"), dict):
+                count = len(check_all(preset["configs"]))  # what Apply and Export would refuse
+                if count:
+                    preset["problems"] = count
             # The page acts on presets by this. Only list() adds it, so it is
             # never written back to disk or exported.
             preset["file"] = p.stem
@@ -100,7 +105,17 @@ class PresetStore:
         for section in configs:
             if section not in CONFIG_FILES:
                 raise ValueError(f"unknown config section '{section}'")
+        problems = []
+        for section in PORTABLE_SECTIONS:
+            values = configs.get(section)
+            if section in configs and not isinstance(values, dict):
+                problems.append(problem(section, "", "must be a JSON object"))
+            elif isinstance(values, dict) and "_error" in values:
+                problems.append(problem(section, "", str(values["_error"])))
         preset["configs"] = race_configs(configs)
+        problems += check_all(preset["configs"])
+        if problems:
+            raise ConfigProblems(problems)
         if not preset["configs"]:
             raise ValueError("there are no race settings to save")
         self.dir.mkdir(parents=True, exist_ok=True)

@@ -144,7 +144,8 @@ python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
 before=$(live); i=0
 for f in $(cd .qa/fixtures && ls | grep '^bad' ); do
   i=$((i+1)); t "C1 $f" 422 "$(imp $f bad$i)"
-  t "C1 $f: readable message" string "$(jq -r '.detail|type' .qa/out.json)"
+  # text, or since issue #3 an object whose message is text and which lists the problems
+  t "C1 $f: readable message" string "$(jq -r 'if (.detail|type) == "object" then (.detail.message|type) else (.detail|type) end' .qa/out.json)"
 done
 t "C1 presets still load" 200 "$(code $U/api/presets)"
 t "C1 nothing saved" 5 "$(q $U/api/presets | jq '.presets|length')"

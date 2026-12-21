@@ -924,7 +924,7 @@ function jsonErrorLine(text, message) {
 
 ### 5.5 Styles
 
-`.repair-warning` uses the warning colour from `.dialog-warning` with a border and padding. `.problem-list` has `max-height: 50vh; overflow: auto`, and `overflow-wrap: anywhere` for long values. `.needs-fixing` on a preset card's meta text uses the same warning colour.
+`.repair-warning` uses the warning colour from `.dialog-warning` with a border and padding. `.problem-list` has `max-height: 50vh; overflow: auto`, and `overflow-wrap: anywhere` for long values. `.needs-fixing` on a preset card's meta text uses the same warning colour. In repair mode the disabled Form button is dimmed (`.repair-warning ~ .row button:disabled`).
 
 ## 6. Tests
 
