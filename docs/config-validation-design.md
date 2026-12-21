@@ -23,7 +23,7 @@ UTF-8 files without a BOM, as most text editors save them, are read correctly. T
 
 **What checking cannot do.** The app never writes a file that is not valid JSON, so a corrupt file always comes from outside the app: a hand edit, another tool, a disk problem. These checks cannot prevent that. What this design guarantees is that the app tells the user, never builds on such a file, and never writes an invalid value itself.
 
-**Out of scope:** limiting track, car model or car group to the app's lists, which are incomplete ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4), fixed separately afterwards; values outside the lists will then warn, never fail). Ranges such as hour 0 to 23 (a separate issue, later). Required settings in presets, which hold parts of sections by design.
+**Out of scope:** limiting track, car model or car group to the app's lists, which are incomplete ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4), fixed separately afterwards; values outside the lists will then warn, never fail). Ranges such as hour 0 to 23 ([issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5), later). Required settings in presets, which hold parts of sections by design.
 
 ## 2. Decisions
 
@@ -46,7 +46,7 @@ UTF-8 files without a BOM, as most text editors save them, are read correctly. T
 | Old presets that fail the check | Marked "⚠ needs fixing" with the number of problems on their card. Apply and Export stay and refuse with the list; Preview and Delete work. | User (review) |
 | Race-only weekends | Refused. No official Kunos text was found; forum users and hosting providers report that the server does not start without a practice or qualifying session, and the app's help text already says so. The message explains why and how to fix it (section 4.1). | User (review) |
 | Invalid values in a live file that reads | Its tab lists them in a warning when it opens, from `GET /api/config/{name}/problems`. The form stays usable. | User (review) |
-| Ranges | Later, in their own issue. They are new kinds in `ROWS`; no caller changes. | User (review) |
+| Ranges | Later, in [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5). They are new kinds in `ROWS`; no caller changes. | User (review) |
 | Issue #4 | Separate, after this fix. Once the lists are complete, a value outside them warns and never fails. | User (review) |
 | Preview with an unreadable live section | That section shows "The current file cannot be read" and the error, instead of listing every value as new. | Design (review) |
 | Import, then "Yes, apply and restart" | A refused apply shows the problem list in the dialog and says that no changes were made and the server was not restarted. | Design (review) |
@@ -1298,7 +1298,7 @@ Every question from the first draft was answered by the user; the decisions tabl
 2. **Advanced JSON dropping settings:** the page asks before removing settings, and the server requires the few settings the game needs on every whole-file save. Agreeing to remove one of those still ends in the problem list, because the value check alone would not notice a missing setting.
 3. **Invalid old presets:** marked "needs fixing" in the list; Apply and Export still refuse them.
 4. **Race-only weekends:** refused, with a message that explains why and how to fix it. No official Kunos text was found; community reports and hosting providers agree.
-5. **Ranges:** later, in their own issue.
+5. **Ranges:** later, in [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5).
 6. **Issue #4:** separate, after this fix. Values outside the completed lists will warn, never fail.
 
 The review also found three paths the first draft missed, now covered: a config tab whose file reads but holds invalid values (section 5.2), Preview with an unreadable live section, and the import dialog's "Yes, apply and restart" (section 5.4).
