@@ -38,6 +38,9 @@ class PresetStore:
     def _path(self, name: str) -> Path:
         return self.dir / f"{slugify(name)}.json"
 
+    def exists(self, name: str) -> bool:
+        return self._path(name).is_file()
+
     def list(self) -> list[dict[str, Any]]:
         if not self.dir.is_dir():
             return []

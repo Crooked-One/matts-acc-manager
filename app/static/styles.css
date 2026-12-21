@@ -172,6 +172,26 @@ textarea.editor {
 .chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .chip { background: var(--panel2); border-radius: 20px; padding: 2px 9px; font-size: .72rem; color: var(--muted); }
 
+/* ---------- import dialog ---------- */
+/* No display rules here: they would override .hidden and the closed <dialog>. */
+.import-dialog {
+  width: min(520px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow-y: auto;
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
+}
+.import-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.import-dialog p { overflow-wrap: anywhere; }
+.import-dialog fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
+.import-dialog .field, .replace-warning { margin-top: 12px; }
+.import-dialog .toggle-row { margin-top: 6px; }
+.import-dialog button:disabled { opacity: .5; cursor: not-allowed; }
+.drop-zone { border: 2px dashed var(--border); border-radius: 8px; padding: 16px; text-align: center; }
+.drop-zone.dragging { border-color: var(--accent); background: var(--panel2); }
+.drop-zone p { margin: 0 0 10px; }
+.drop-zone .import-file { margin: 10px 0 0; font-size: .82rem; }
+.dialog-warning { color: #d9a441; }
+.dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
 /* ---------- connected drivers (dashboard) ---------- */
 .client-row {
   display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
@@ -244,7 +264,7 @@ textarea.editor {
 .login-card h1 { font-size: 1.25rem; margin: 0 0 4px; }
 .login-sub { margin: 0; font-size: .85rem; }
 .login-card .field input { width: 100%; padding: 12px 14px; font-size: 1rem; }
-.login-error {
+.login-error, .dialog-error {
   background: rgba(224, 92, 92, .12); border: 1px solid var(--err); color: var(--err);
   border-radius: 6px; padding: 9px 12px; font-size: .85rem;
 }
@@ -287,4 +307,5 @@ textarea.editor {
   /* Preset save button spans the row when the fields wrap on phones */
   .preset-save-row .primary { flex: 1 1 100%; }
   .diff-key { flex-basis: 100%; }
+  .dialog-actions { flex-direction: column; }
 }

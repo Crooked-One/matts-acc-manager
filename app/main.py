@@ -16,8 +16,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -28,7 +28,11 @@ from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_store import CONFIG_FILES, ConfigStore
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
-from .preset_store import PresetStore
+from .preset_store import PresetStore, slugify
+from .preset_transfer import (
+    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN,
+    build_export, clean_text, parse_import,
+)
 
 APP_VERSION = "0.2.7"
 
@@ -239,6 +243,56 @@ async def http_fetch(endpoint: str):
 @app.get("/api/presets")
 def presets_list():
     return {"presets": presets.list()}
+
+
+@app.get("/api/presets/{name}/export")
+def presets_export(name: str, request: Request):
+    """Download a preset as a portable file with server-specific values removed."""
+    try:
+        content = build_export(presets.get(name), APP_VERSION)
+    except FileNotFoundError as e:
+        raise HTTPException(404, "Preset not found") from e
+    except ValueError as e:  # includes unparseable preset files
+        raise HTTPException(422, f"Cannot export this preset: {e}") from e
+    # Log the slug: the name comes from the URL and may contain line breaks.
+    activity.record("exported preset", detail=slugify(name), user=_user(request))
+    return Response(
+        content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{slugify(name)}{FILE_SUFFIX}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/api/presets/import")
+def presets_import(
+    request: Request,
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """Save an uploaded portable file as a preset. Never touches the live config."""
+    try:
+        name = clean_text(name, "Preset Name", MAX_NAME_LEN)
+        label = clean_text(label, "Display Label", MAX_LABEL_LEN) or name
+        if not name:
+            raise ValueError("Give the preset a name")
+        configs = parse_import(file.file.read(MAX_IMPORT_BYTES + 1))
+        errors = [err for section, values in configs.items() for err in store.validate(section, values)]
+        if errors:
+            raise ValueError("; ".join(errors))
+        replacing = presets.exists(name)
+        if replacing and not overwrite:
+            raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
+        presets.save({"name": name, "label": label, "configs": configs})
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    activity.record("imported preset", detail=name, user=_user(request))
+    return {"name": name, "slug": slugify(name), "label": label,
+            "sections": list(configs), "replaced": replacing}
 
 
 @app.post("/api/presets")

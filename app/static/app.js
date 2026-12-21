@@ -137,7 +137,11 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail || body.error || `HTTP ${r.status}`);
+  if (!r.ok) {
+    const err = new Error(body.detail || body.error || `HTTP ${r.status}`);
+    err.status = r.status;
+    throw err;
+  }
   return body;
 }
 
@@ -889,7 +893,9 @@ async function loadPresets() {
 
   /* ---- saved presets ---- */
   const listPanel = el("div", { class: "panel" });
-  listPanel.appendChild(el("h2", {}, "Saved presets"));
+  listPanel.appendChild(el("div", { class: "panel-head" },
+    el("h2", {}, "Saved presets"),
+    el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import preset")));
   if (!existing.length) {
     listPanel.appendChild(el("p", { class: "muted" }, "No presets yet — save your first one above."));
   }
@@ -908,6 +914,13 @@ async function loadPresets() {
     }
     const actions = el("div", { class: "preset-actions" });
     actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
+    if (sections.length && !p._error) {
+      actions.appendChild(el("button", {
+        class: "small",
+        title: "Downloads race settings only. Includes driver names and Steam IDs from the entry list.",
+        onclick: () => exportPreset(p),
+      }, "Export"));
+    }
     actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p) }, "Apply"));
     actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
     card.append(info, actions);
@@ -916,14 +929,235 @@ async function loadPresets() {
   body.appendChild(listPanel);
 }
 
+/* Forget cached config tabs after the live config changed, and refresh the open one. */
+function reloadConfigTabs() {
+  for (const k of Object.keys(loadedData)) delete loadedData[k];
+  const active = $(".tab.active");
+  if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
+}
+
 async function applyPreset(p) {
   try {
     const res = await api(`/api/presets/${encodeURIComponent(p.name)}/apply`, { method: "POST" });
     toast(`Applied “${p.label || p.name}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
-    for (const k of Object.keys(loadedData)) delete loadedData[k];
-    const active = $(".tab.active");
-    if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
+    reloadConfigTabs();
   } catch (e) { toast("Apply failed: " + e.message, "err"); }
+}
+
+/* Download a preset as a portable file. Uses fetch rather than a plain link so
+   errors become a message and an expired session goes to the login page. */
+async function exportPreset(p) {
+  const slug = presetSlug(p.name || p.label || "");
+  try {
+    const r = await fetch(`/api/presets/${slug}/export`);
+    if (r.status === 401) { window.location.href = "/login"; return; }
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw new Error(body.detail || `HTTP ${r.status}`);
+    }
+    const url = URL.createObjectURL(await r.blob());
+    const a = el("a", { href: url, download: `${slug}.accpreset.json` });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast(`Exported “${p.label || p.name}”`, "ok");
+  } catch (e) { toast("Export failed: " + e.message, "err"); }
+}
+
+/* ---- import dialog ---- */
+const MAX_IMPORT_BYTES = 1024 * 1024; // same limit as preset_transfer.py
+
+/* Step 1: choose a file and name it. A 409 adds the slug to existingSlugs. */
+function openImportDialog(existingSlugs) {
+  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "import-title" });
+
+  // Without this, a file dropped outside the drop zone replaces the whole app.
+  const blockDrop = (e) => e.preventDefault();
+  window.addEventListener("dragover", blockDrop);
+  window.addEventListener("drop", blockDrop);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("dragover", blockDrop);
+    window.removeEventListener("drop", blockDrop);
+    dialog.remove();
+  });
+
+  let file = null;
+  let uploading = false;
+
+  const fileInput = el("input", { type: "file", accept: ".json,application/json", class: "hidden" });
+  const chooseBtn = el("button", { type: "button", onclick: () => fileInput.click() }, "Choose file");
+  const fileName = el("p", { class: "import-file muted" }, "No file chosen");
+  const dropZone = el("div", { class: "drop-zone" },
+    el("p", {}, "Drag a preset file here, or choose a file"), chooseBtn, fileInput, fileName);
+
+  const nameInput = el("input", { type: "text", id: "import-name", maxlength: "64", placeholder: "preset name, e.g. league-night" });
+  const nameHint = el("p", { class: "preset-hint" });
+  const labelInput = el("input", { type: "text", id: "import-label", maxlength: "100", placeholder: "display label, e.g. League Night" });
+
+  const replaceText = el("p", { class: "preset-hint warn" });
+  const replaceBox = el("input", { type: "checkbox", id: "import-replace" });
+  const replaceWarning = el("div", { class: "replace-warning hidden" }, replaceText,
+    el("div", { class: "toggle-row" }, replaceBox, el("label", { for: "import-replace" }, "Replace existing preset")));
+
+  const errorLine = el("p", { class: "dialog-error hidden", role: "alert" });
+  const importBtn = el("button", { type: "button", class: "primary" }, "Import");
+  const cancelBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Cancel");
+  const fields = el("fieldset", {}, dropZone,
+    el("div", { class: "field" }, el("label", { for: "import-name" }, "Preset Name"), nameInput, nameHint),
+    el("div", { class: "field" }, el("label", { for: "import-label" }, "Display Label (optional)"), labelInput),
+    replaceWarning);
+
+  const showError = (msg) => {
+    errorLine.textContent = msg;
+    errorLine.classList.toggle("hidden", !msg);
+  };
+  const refresh = () => {
+    const name = nameInput.value.trim();
+    const slug = presetSlug(name);
+    const clash = Boolean(name) && existingSlugs.has(slug);
+    nameHint.textContent = name ? `Saved as presets/${slug}.json` : "";
+    replaceText.textContent = clash ? `⚠ A preset named “${slug}” already exists` : "";
+    replaceWarning.classList.toggle("hidden", !clash);
+    fileName.textContent = file ? file.name : "No file chosen";
+    fields.disabled = uploading;
+    importBtn.disabled = uploading || !file || !name || (clash && !replaceBox.checked);
+    importBtn.textContent = uploading ? "Importing…" : "Import";
+  };
+  const nameChanged = () => { replaceBox.checked = false; refresh(); };
+
+  const selectFile = async (picked) => {
+    let problem = "";
+    if (!picked.name.toLowerCase().endsWith(".json")) problem = "Choose a preset file with a name ending in .json";
+    else if (picked.size > MAX_IMPORT_BYTES) problem = "The file is too large (limit 1 MB)";
+    file = problem ? null : picked;
+    showError(problem);
+    refresh();
+    if (problem) return;
+
+    let text;
+    try {
+      text = await picked.text();
+    } catch (e) { // e.g. a folder, or a file deleted since it was chosen
+      if (file !== picked) return;
+      file = null;
+      showError("The file could not be read");
+      refresh();
+      return;
+    }
+    if (file !== picked) return; // another file was chosen meanwhile
+    let info;
+    try { info = JSON.parse(text)?.preset; } catch (e) { /* the server gives the final answer */ }
+    if (typeof info?.label === "string" && !labelInput.value.trim()) labelInput.value = info.label;
+    if (typeof info?.name === "string" && !nameInput.value.trim()) { nameInput.value = info.name; nameChanged(); }
+  };
+
+  fileInput.addEventListener("change", () => {
+    const picked = fileInput.files[0];
+    if (picked) selectFile(picked);
+    fileInput.value = ""; // so that choosing the same file again fires "change"
+  });
+  dropZone.addEventListener("dragover", () => dropZone.classList.toggle("dragging", !uploading));
+  dropZone.addEventListener("dragleave", (e) => {
+    if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove("dragging");
+  });
+  dropZone.addEventListener("drop", (e) => {
+    dropZone.classList.remove("dragging");
+    const dropped = e.dataTransfer.files;
+    if (uploading || !dropped.length) return;
+    if (dropped.length > 1) showError("Choose one file at a time");
+    else selectFile(dropped[0]);
+  });
+  nameInput.addEventListener("input", nameChanged);
+  replaceBox.addEventListener("change", refresh);
+  for (const input of [nameInput, labelInput]) {
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); importBtn.click(); } });
+  }
+
+  importBtn.onclick = async () => {
+    const name = nameInput.value.trim();
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("name", name);
+    fd.append("label", labelInput.value.trim() || titleCase(name));
+    fd.append("overwrite", String(replaceBox.checked));
+    uploading = true;
+    showError("");
+    refresh();
+    try {
+      // Empty headers: the browser must set the multipart boundary itself.
+      const res = await api("/api/presets/import", { method: "POST", body: fd, headers: {} });
+      loadPresets();
+      if (dialog.open) showImportResult(dialog, res);
+      else toast(`Preset “${res.label}” imported`, "ok");
+    } catch (e) {
+      uploading = false;
+      if (e.status === 409) { existingSlugs.add(presetSlug(name)); replaceBox.checked = false; }
+      refresh();
+      showError("Import failed: " + e.message);
+      if (!dialog.open) { loadPresets(); toast("Import failed: " + e.message, "err"); }
+    }
+  };
+
+  dialog.append(
+    el("h2", { id: "import-title" }, "Import preset"),
+    el("p", { class: "hint muted" }, "Saves the file as a new preset. Your live configuration does not change."),
+    fields, errorLine,
+    el("div", { class: "dialog-actions" }, cancelBtn, importBtn));
+  refresh();
+  document.body.appendChild(dialog);
+  dialog.showModal();
+}
+
+/* Step 2: the preset is saved; offer to make it active. */
+function showImportResult(dialog, res) {
+  const title = el("h2", { id: "import-title" }, "Preset imported");
+  const status = el("p", { class: "muted", role: "status" });
+  const noBtn = el("button", { type: "button", onclick: () => dialog.close() }, "No");
+  const yesBtn = el("button", { type: "button", class: "primary" }, "Yes, apply and restart");
+
+  yesBtn.onclick = async () => {
+    noBtn.disabled = yesBtn.disabled = true;
+    status.textContent = "Applying and restarting…";
+    const problem = await activatePreset(res.slug);
+    // Closing the dialog did not cancel the work, so always report the outcome.
+    if (!problem || !dialog.open) {
+      dialog.close();
+      toast(problem || `“${res.label}” is now active. The server is restarting.`, problem ? "err" : "ok");
+      return;
+    }
+    const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
+    dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, problem),
+      el("div", { class: "dialog-actions" }, closeBtn));
+    closeBtn.focus();
+  };
+
+  dialog.replaceChildren(
+    title,
+    el("p", {}, `“${res.label}” ${res.replaced ? "replaced the existing preset" : "was saved to your presets"}.`),
+    el("p", {}, "Would you like to make it the active configuration?"),
+    el("p", { class: "dialog-warning" },
+      "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
+    status, el("div", { class: "dialog-actions" }, noBtn, yesBtn));
+  noBtn.focus(); // so that pressing Enter by accident does not restart the server
+}
+
+/* Step 3: apply, then restart. Returns "" on success, otherwise what went wrong. */
+async function activatePreset(slug) {
+  try {
+    await api(`/api/presets/${slug}/apply`, { method: "POST" });
+  } catch (e) {
+    return `The preset was imported, but applying it failed: ${e.message}. Some settings may already have changed. The server was not restarted.`;
+  } finally {
+    reloadConfigTabs(); // even after a failure: some sections may have been written
+  }
+  let reason = "";
+  try {
+    const res = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "restart" }) });
+    if (!res.ok) reason = res.error || "no response from Docker"; // a timeout has an empty error
+  } catch (e) { reason = e.message; }
+  setTimeout(loadDockerStatus, 1500);
+  return reason && `The preset is now the active configuration, but the restart was not confirmed: ${reason}. Check the server status on the Dashboard.`;
 }
 
 async function deletePreset(p) {

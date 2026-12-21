@@ -22,7 +22,10 @@ hand-editing JSON config files.
   `results/*.json`. Shows track, sessions, clients online, a parsed activity
   feed, health chips and recent results — with optional auto-refresh.
 - **Presets** — snapshot the current config and re-apply it later (with a
-  preview/diff of what will change).
+  preview/diff of what will change). Presets can be **exported** to a file and
+  **imported** on another server. The server name, passwords and network
+  settings are never included, but exported files do contain the driver names
+  and Steam IDs from the entry list.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
 
