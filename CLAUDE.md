@@ -1,0 +1,36 @@
+# ACC Manager
+
+FastAPI app with a plain JavaScript frontend (no build step) that manages an Assetto Corsa Competizione game server through its config files and the Docker socket.
+
+## Find code without reading everything
+
+`app/static/app.js` is about 60 KB. Grep for the function you need and read that range.
+
+| Where | What |
+| --- | --- |
+| `app/main.py` | All routes, grouped under `# ---------- name ----------`, and the login middleware |
+| `app/config_store.py` | Reads, validates and writes the seven `cfg/*.json` files; defaults; backups |
+| `app/preset_store.py` | Presets in `<data>/presets/<slug>.json` |
+| `app/live_store.py` | Dashboard data from the server's log, results and `cfg/current/` |
+| `app/docker_ctl.py` | Start, stop and restart the game container |
+| `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
+| `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per tab: `loadPresets`, `loadDashboard`, … |
+| `app/static/styles.css` | Colours are variables in `:root`; the phone layout starts at 760px |
+
+## Run and test
+
+- Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin. Use this for testing.
+- Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages; it is fine for the `docs/qa_*.py` scripts.
+- Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
+
+## Easy to get wrong
+
+- Files in `cfg/` and `presets/` are UTF-16LE with a BOM. Go through `ConfigStore` or `PresetStore`.
+- A failed Docker action returns HTTP 200 with `ok: false`.
+- `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
+- Show user or file text with `el()` or `textContent`, never `innerHTML`.
+- The version number appears in five files; do not bump it unless asked.
+
+## Larger changes
+
+For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`.
