@@ -2,7 +2,7 @@
 
 For an AI agent checking an implementation of [preset-import-export-design.md](preset-import-export-design.md) with the changes in [preset-import-export-changes.md](preset-import-export-changes.md). "§" refers to sections of the design and "Change §" to sections of the change document. Where they differ, the change document wins.
 
-Revised on 2026-12-21 after a QA run of commit `7487786`. That commit predates the changes, so it fails the tests marked **new** or **changed**.
+Revised on 2026-12-21 after a QA run of commit `7487786`. That commit predates the changes, so it fails the tests marked **new** or **changed**. Revised again the same day after a QA run of `2311b9a`: group G and tests F29 and F30 check the fixes for N1 and N3, which `2311b9a` fails. Those fixes are not in the change document.
 
 ## 1. Start and stop the test copy
 
@@ -70,6 +70,15 @@ Building section 5 of the first draft in a scratch copy exposed these problems. 
 | Q6 | Low | Failure messages vanished after 3.5 seconds | They stay until dismissed | F13, F27 |
 | Q7 | Low | Docker errors were raw library text | Plain wording | F14 |
 | Q8 | Low | Names too long to import could be saved | Same limits everywhere | E4, F28 |
+
+**Found by the QA run of `2311b9a`:**
+
+| ID | Severity | Problem | Now required | Test |
+| --- | --- | --- | --- | --- |
+| N1 | Low | The buttons of a preset file with no name or label acted on `preset.json`, a different preset. Files whose stem is not a slug could not be reached, and the card was titled "undefined". | The buttons use the file name from `GET /api/presets` (`file`, never stored or exported). A card with no name or label shows the file name. | G1 to G3, F29 |
+| N3 | Low | The entry list warning appeared for a file with only `forceEntryList` | The import response says `has_entries`; only an `entries` list, even an empty one, gives the warning | G4, F25, F30 |
+
+N2 and N4 (values of the wrong type, corrupt live files) are a separate issue and are not tested here.
 
 ## 3. Command-line tests
 
@@ -250,6 +259,45 @@ t "E4 line break in name" 200 "$(save '{"name":"two\nlines","configs":{"event":{
 t "E4 one log line per save" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
 ```
 
+### G. Buttons act on the listed file, entry list warning (new, N1 and N3)
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
+utf16() { python3 -c "import sys;open('.qa/data/presets/'+sys.argv[1]+'.json','wb').write(('\ufeff'+sys.argv[2]).encode('utf-16-le'))" "$1" "$2"; }
+listed() { q $U/api/presets | jq -r --arg f "$1" '.presets[]|select(.file==$f)|"\(.name) \(.label) \(has("_error"))"'; }
+utf16 zz-noname '{"configs":{"event":{"track":"imola"}}}'
+t "G1 import a name whose slug is preset" 200 "$(imp valid.accpreset.json '日本')"
+t "G1 nameless file listed by file name" "null null false" "$(listed zz-noname)"
+t "G1 other preset listed" "日本 日本 false" "$(listed preset)"
+t "G1 export the nameless file" imola "$(q $U/api/presets/zz-noname/export | jq -r .configs.event.track)"
+t "G1 apply the nameless file" 200 "$(code -X POST $U/api/presets/zz-noname/apply)"
+t "G1 its values applied" imola "$(q $U/api/config | jq -r .event.track)"
+t "G1 delete the nameless file" 200 "$(code -X DELETE $U/api/presets/zz-noname)"
+t "G1 the other preset is kept" "日本 日本 false" "$(listed preset)"
+t "G1 file field never stored" 0 "$(python3 -c 'import glob;print(sum(open(f,"rb").read().decode("utf-16-le","replace").count(chr(34)+"file"+chr(34)) for f in glob.glob(".qa/data/presets/*.json")))')"
+t "G1 file field never exported" null "$(q $U/api/presets/source/export | jq -c '.preset.file, .file' | sort -u)"
+
+utf16 'My Cup' '{"name":"My Cup","configs":{"event":{"track":"spa"}}}'
+t "G2 stem that is not a slug: export" 200 "$(code "$U/api/presets/My%20Cup/export")"
+t "G2 apply" 200 "$(code -X POST "$U/api/presets/My%20Cup/apply")"
+t "G2 delete" 200 "$(code -X DELETE "$U/api/presets/My%20Cup")"
+t "G2 file gone" 0 "$(ls .qa/data/presets | grep -c 'My Cup')"
+
+utf16 empty-array '[]'
+t "G3 [] listed by file name" "empty-array empty-array true" "$(listed empty-array)"
+python3 docs/qa_server.py reset preset_transfer >/dev/null; utf16 empty-array '[]'; before=$(live)
+t "G3 apply [] refused" 422 "$(code -X POST $U/api/presets/empty-array/apply)"
+t "G3 apply unreadable refused" 422 "$(code -X POST $U/api/presets/unreadable/apply)"
+t "G3 live config untouched" "$before" "$(live)"
+t "G3 delete []" 200 "$(code -X DELETE $U/api/presets/empty-array)"
+
+ent() { printf '{"format":"acc-manager-preset","formatVersion":1,"configs":%s}' "$1" > .qa/fixtures/ent.json; imp ent.json ent -F overwrite=true >/dev/null; jq -r .has_entries .qa/out.json; }
+t "G4 entries" true "$(ent '{"entrylist":{"entries":[{"raceNumber":5,"drivers":[]}]}}')"
+t "G4 empty entries" true "$(ent '{"entrylist":{"entries":[]}}')"
+t "G4 forceEntryList only" false "$(ent '{"entrylist":{"forceEntryList":1}}')"
+t "G4 no entry list" false "$(ent '{"event":{"track":"spa"}}')"
+```
+
 ## 4. Browser tests
 
 Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
@@ -302,10 +350,12 @@ Click and type with the normal browser tools for everything else.
 | F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import preset** is still shown when the list is empty. |
 | F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
 | F24 | (new, Q1) Pick `["mon.json", qaDoc("monday","Monday")]`, then `["fri.json", qaDoc("friday","Friday")]`. Then type the name `mine` and pick the first file again. Then empty the name and pick the second file. Last, pick `["none.json", "{}"]`. | friday / Friday. Then mine / Monday. Then friday / Friday. Then both empty. |
-| F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | The first result step says the entry list will be replaced and Server Admin ticks cleared. The second does not. **No** has focus in both. |
+| F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | (changed, N3) The warning depends on `entries`, not on the section: see F30. The first result step says the entry list will be replaced and Server Admin ticks cleared. The second does not. **No** has focus in both. |
 | F26 | (new, Q4) On the Cup A/B card, click **Apply**, then **Delete** | Both succeed, and the card disappears |
 | F27 | (new, Q6) Run `qaSlow(3000)`, pick `["bad.json","hello"]`, enter a name, Import, close the dialog before it finishes | "Import failed: the file is not valid JSON" stays at the top until dismissed |
 | F28 | (new, Q8) Pick `["long.json", qaDoc("n".repeat(80), "Long")]`. Look at the save form. | The name is cut to 64 characters and imports. The save fields have `maxlength` 64 and 100, and the text above them says what is not saved. |
+| F29 | (new, N1) Run `. .qa/env.sh; python3 -c "open('.qa/data/presets/zz-noname.json','wb').write('\ufeff{\"configs\":{\"event\":{\"track\":\"imola\"}}}'.encode('utf-16-le'))"` and import a preset named `日本`. Reload, then on the zz-noname card click **Apply**, then **Delete** and accept. | The card is titled `zz-noname`; the toast and the confirm text say “zz-noname”, never "undefined". Apply sets the track to Imola. Delete removes that card only: the 日本 card and `.qa/data/presets/preset.json` stay. |
+| F30 | (new, N3) Import `d = JSON.parse(qaDoc("f","F")); d.configs.entrylist = {forceEntryList: 1}` | The result step has no entry list warning. With `{entries: []}` it has one (F25). |
 
 **Export snippet for F2.** It captures the file instead of saving it, so nothing is downloaded. Afterwards read `await qaExports[0].blob.text()`.
 

@@ -812,6 +812,17 @@ function presetSlug(name) {
   return name.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "preset";
 }
 
+/* A saved preset's buttons act on its real file, p.file from GET /api/presets.
+   Its slug may differ: a file may have no name, or a stem that is not a slug. */
+function presetUrl(p) {
+  return `/api/presets/${encodeURIComponent(p.file)}`;
+}
+
+/* What a card and its messages call a preset: label, name, else the file name. */
+function presetTitle(p) {
+  return [p.label, p.name].find((v) => typeof v === "string" && v.trim()) || p.file;
+}
+
 /* "Dec 18, 1:38 PM" from an ISO timestamp; "" when absent or unparseable. */
 function fmtStamp(iso) {
   if (!iso) return "";
@@ -834,7 +845,7 @@ async function loadPresets() {
 
   let existing = [];
   try { existing = (await api("/api/presets")).presets || []; } catch (e) { /* hints still work without the list */ }
-  const existingSlugs = new Set(existing.map((p) => presetSlug(p.name || p.label || "")));
+  const existingSlugs = new Set(existing.map((p) => p.file)); // the files that saving may replace
 
   body.innerHTML = "";
 
@@ -912,7 +923,7 @@ async function loadPresets() {
   for (const p of existing) {
     const card = el("div", { class: "preset-card" });
     const info = el("div");
-    info.appendChild(el("strong", {}, p.label || p.name));
+    info.appendChild(el("strong", {}, presetTitle(p)));
     const sections = p.configs ? Object.keys(p.configs) : [];
     const bits = [];
     if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
@@ -949,9 +960,8 @@ function reloadConfigTabs() {
 
 async function applyPreset(p) {
   try {
-    // The slug, not the name: a name containing "/" returns 404 even when encoded.
-    const res = await api(`/api/presets/${presetSlug(p.name || p.label || "")}/apply`, { method: "POST" });
-    toast(`Applied “${p.label || p.name}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
+    const res = await api(`${presetUrl(p)}/apply`, { method: "POST" });
+    toast(`Applied “${presetTitle(p)}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     reloadConfigTabs();
   } catch (e) { toast("Apply failed: " + e.message, "err"); }
 }
@@ -959,21 +969,20 @@ async function applyPreset(p) {
 /* Download a preset as a portable file. Uses fetch rather than a plain link so
    errors become a message and an expired session goes to the login page. */
 async function exportPreset(p) {
-  const slug = presetSlug(p.name || p.label || "");
   try {
-    const r = await fetch(`/api/presets/${slug}/export`);
+    const r = await fetch(`${presetUrl(p)}/export`);
     if (r.status === 401) { window.location.href = "/login"; return; }
     if (!r.ok) {
       const body = await r.json().catch(() => ({}));
       throw new Error(body.detail || `HTTP ${r.status}`);
     }
     const url = URL.createObjectURL(await r.blob());
-    const a = el("a", { href: url, download: `${slug}.accpreset.json` });
+    const a = el("a", { href: url, download: `${presetSlug(p.file)}.accpreset.json` });
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    toast(`Exported “${p.label || p.name}”`, "ok");
+    toast(`Exported “${presetTitle(p)}”`, "ok");
   } catch (e) { toast("Export failed: " + e.message, "err"); }
 }
 
@@ -1161,7 +1170,8 @@ function showImportResult(dialog, res) {
     el("p", {}, "Would you like to make it the active configuration?"),
     el("p", { class: "dialog-warning" },
       "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
-    ...(res.sections.includes("entrylist") ? [el("p", { class: "dialog-warning" },
+    // Only an entries list replaces the live one, so forceEntryList alone gets no warning.
+    ...(res.has_entries ? [el("p", { class: "dialog-warning" },
       "⚠ This preset has an entry list. It will replace your current one, and all Server Admin ticks will be cleared. To restore them, tick your admins again in the Entry List tab and restart.")] : []),
     status, el("div", { class: "dialog-actions" }, noBtn, yesBtn));
   noBtn.focus(); // so that pressing Enter by accident does not restart the server
@@ -1186,9 +1196,9 @@ async function activatePreset(slug) {
 }
 
 async function deletePreset(p) {
-  if (!confirm(`Delete preset “${p.label || p.name}”? This cannot be undone.`)) return;
+  if (!confirm(`Delete preset “${presetTitle(p)}”? This cannot be undone.`)) return;
   try {
-    await api(`/api/presets/${presetSlug(p.name || p.label || "")}`, { method: "DELETE" });
+    await api(presetUrl(p), { method: "DELETE" });
     toast("Preset deleted", "ok");
     loadPresets();
   } catch (e) { toast("Delete failed: " + e.message, "err"); }

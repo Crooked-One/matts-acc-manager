@@ -322,6 +322,88 @@ class PresetTransferTest(unittest.TestCase):
         self.client.post("/api/presets", json={"name": "two\nlines", "configs": EVENT})
         self.assertEqual(len(self.log_lines()), before + 1)
 
+    # ---------- buttons act on the listed file (QA finding N1) ----------
+    def raw_preset(self, stem, content: str):
+        path = DATA / "presets" / f"{stem}.json"
+        path.write_bytes(("\ufeff" + content).encode("utf-16-le"))
+        return path
+
+    def listed(self, stem):
+        r = self.client.get("/api/presets")
+        self.assertEqual(r.status_code, 200)
+        return next((p for p in r.json()["presets"] if p.get("file") == stem), None)
+
+    def test_nameless_preset_is_not_confused_with_slug_preset(self):
+        nameless = self.raw_preset("zz-noname", '{"configs":{"event":{"track":"imola"}}}')
+        self.assertEqual(self.upload(text(doc(EVENT)), name="日本").status_code, 200)
+        other = DATA / "presets" / "preset.json"  # the slug of both "日本" and ""
+        self.assertTrue(other.is_file())
+        self.assertNotIn("name", self.listed("zz-noname"))
+        self.assertEqual(self.listed("preset")["name"], "日本")
+        self.assertEqual(self.client.post("/api/presets/zz-noname/apply").status_code, 200)
+        self.assertEqual(main.store.read("event")["track"], "imola")
+        r = self.export("zz-noname")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["configs"]["event"]["track"], "imola")
+        self.assertEqual(self.client.delete("/api/presets/zz-noname").status_code, 200)
+        self.assertFalse(nameless.exists())
+        self.assertTrue(other.is_file())
+
+    def test_file_stem_that_is_not_a_slug(self):
+        path = self.raw_preset("My Cup", json.dumps({"name": "My Cup", "configs": EVENT}))
+        self.assertEqual(self.listed("My Cup")["name"], "My Cup")
+        self.assertEqual(self.client.post("/api/presets/My%20Cup/apply").status_code, 200)
+        self.assertEqual(main.store.read("event")["track"], "suzuka")
+        r = self.export("My%20Cup")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["content-disposition"], 'attachment; filename="my-cup.accpreset.json"')
+        self.assertEqual(self.client.delete("/api/presets/My%20Cup").status_code, 200)
+        self.assertFalse(path.exists())
+
+    def test_files_that_are_not_presets_are_listed_and_deletable(self):
+        before = self.live_files()
+        for stem, content in (("array", "[]"), ("text", "not json"), ("number", "5")):
+            with self.subTest(stem):
+                path = self.raw_preset(stem, content)
+                entry = self.listed(stem)
+                self.assertEqual((entry["name"], entry["label"]), (stem, stem))
+                self.assertIn("_error", entry)
+                r = self.client.post(f"/api/presets/{stem}/apply")
+                self.assertEqual(r.status_code, 422)
+                self.assertIsInstance(r.json()["detail"], str)
+                self.assertEqual(self.export(stem).status_code, 422)
+                self.assertEqual(self.client.delete(f"/api/presets/{stem}").status_code, 200)
+                self.assertFalse(path.exists())
+        self.assertEqual(self.live_files(), before)  # apply stopped before writing
+
+    def test_file_field_is_never_stored_or_exported(self):
+        self.assertEqual(self.listed("source")["file"], "source")
+        on_disk = json.loads((DATA / "presets" / "source.json").read_bytes().decode("utf-16-le").lstrip("\ufeff"))
+        self.assertNotIn("file", on_disk)
+        self.assertNotIn('"file"', self.export().text)
+        body = {"name": "fresh", "file": "source", "configs": EVENT}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        self.assertNotIn('"file"', (DATA / "presets" / "fresh.json").read_bytes().decode("utf-16-le"))
+
+    def test_exact_file_lookup_stays_in_presets_folder(self):
+        (DATA / "cfg" / "x.json").write_text("{}")
+        for name in ("../cfg/x", "..", "", "a/b"):
+            with self.subTest(name):
+                self.assertEqual(main.presets._find(name).parent, DATA / "presets")
+
+    # ---------- entry list warning (QA finding N3) ----------
+    def test_import_says_whether_entries_are_replaced(self):
+        cases = (({"entrylist": {"entries": [{"raceNumber": 5, "drivers": []}]}}, True),
+                 ({"entrylist": {"entries": []}}, True),
+                 ({"entrylist": {"forceEntryList": 1}}, False),
+                 ({**EVENT, "entrylist": {"forceEntryList": 0}}, False),
+                 (EVENT, False))
+        for i, (configs, expected) in enumerate(cases):
+            with self.subTest(configs):
+                r = self.upload(text(doc(configs)), name=f"entries{i}")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIs(r.json()["has_entries"], expected)
+
     # ---------- Docker messages ----------
     def test_docker_errors_are_readable(self):
         def timeout(request):

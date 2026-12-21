@@ -42,6 +42,14 @@ class PresetStore:
     def _path(self, name: str) -> Path:
         return self.dir / f"{slugify(name)}.json"
 
+    def _find(self, name: str) -> Path:
+        """The file for apply, export and delete: an exact file stem as list() gives
+        it, so that files whose stem is not a slug are reachable, else the slug."""
+        p = self.dir / f"{name}.json"
+        if name and p.parent == self.dir and p.is_file():
+            return p
+        return self._path(name)
+
     def exists(self, name: str) -> bool:
         return self._path(name).is_file()
 
@@ -58,16 +66,29 @@ class PresetStore:
         out = []
         for p in sorted(self.dir.glob("*.json")):
             try:
-                out.append(self._load(p))
+                preset = self._load(p)
             except Exception:  # noqa: BLE001
-                out.append({"name": p.stem, "label": p.stem, "_error": "unparseable preset file"})
+                preset = None
+            if not isinstance(preset, dict):  # unparseable, or e.g. []
+                preset = {"name": p.stem, "label": p.stem, "_error": "unparseable preset file"}
+            # The page acts on presets by this. Only list() adds it, so it is
+            # never written back to disk or exported.
+            preset["file"] = p.stem
+            out.append(preset)
         return out
 
     def get(self, name: str) -> dict[str, Any]:
-        p = self._path(name)
+        """Raises FileNotFoundError, or ValueError for a file that is not a preset."""
+        p = self._find(name)
         if not p.is_file():
             raise FileNotFoundError(name)
-        return self._load(p)
+        try:
+            preset = self._load(p)
+        except ValueError:  # not JSON, or not text
+            preset = None
+        if not isinstance(preset, dict):
+            raise ValueError("the preset file is damaged")
+        return preset
 
     def save(self, preset: dict[str, Any]) -> dict[str, Any]:
         name = str(preset.get("name") or "").strip()
@@ -100,7 +121,7 @@ class PresetStore:
         return {"saved": str(p)}
 
     def delete(self, name: str) -> dict[str, Any]:
-        p = self._path(name)
+        p = self._find(name)
         if not p.is_file():
             raise FileNotFoundError(name)
         p.unlink()

@@ -291,8 +291,10 @@ def presets_import(
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     activity.record("imported preset", detail=name, user=_user(request))
+    # Only an entries list replaces the live one; forceEntryList alone does not.
     return {"name": name, "slug": slugify(name), "label": label,
-            "sections": list(configs), "replaced": replacing}
+            "sections": list(configs), "replaced": replacing,
+            "has_entries": "entries" in configs.get("entrylist", {})}
 
 
 def _save_preset(body: PresetBody, action: str, request: Request) -> dict:
@@ -333,6 +335,8 @@ def presets_apply(name: str, request: Request):
         preset = presets.get(name)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
+    except ValueError as e:  # unparseable, or not an object
+        raise HTTPException(422, f"Cannot apply this preset: {e}") from e
     applied = []
     for section, values in (preset.get("configs") or {}).items():
         if section not in CONFIG_FILES:
