@@ -1,0 +1,125 @@
+---
+name: lead-issue
+description: Take a GitHub issue from open to merged through one lead agent in one conversation. The lead runs design, test plan, implementation, QA and fixes as subagents, each with its own context, and stops only where the user decides. Use when the user asks to lead, drive, coordinate or work through an issue ("lead issue 5", "coordinate the work on #8", "take the next issue through to a merge"), to pick up such a run where it stopped, or describes a coordinator that hands tasks to sub-sessions. Not for one small edit, for reading or filing an issue, or for a single stage such as only a design or only QA (use plan-feature for those).
+argument-hint: "[issue number] [optional: where to stop or how far to go]"
+---
+
+# Lead an issue
+
+Request: $ARGUMENTS
+
+You are the lead. The user talks only to you, and decides; workers do the stages. Each worker is a subagent with its own context, because one stage can fill a context window and the user does not want to manage a window per stage. Your own context has to last the whole issue, so take in reports and diffs, not the work itself.
+
+- [stages.md](stages.md): the brief for each stage. Read a stage's section just before you start it.
+- [worker-rules.md](worker-rules.md): what every worker follows. Its full path, for your briefs, is `${CLAUDE_SKILL_DIR}/worker-rules.md`.
+
+## The run
+
+| Stage | Done by | Afterwards |
+| --- | --- | --- |
+| Start | you | **Stop** if there is something to choose: issue, route, parent sync |
+| Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into main? |
+| Design | worker | **Stop:** its questions, if any, then approval |
+| Test plan | worker | carry on |
+| Implementation | worker | carry on |
+| QA | new worker | **Stop:** the verdict, and fix, file or leave each problem. If nothing needs fixing, ask about merging in the same message |
+| Fix | new worker | carry on to a QA recheck by another new worker |
+| Merge | you | **Stop** before it: merge, push, close the issue? |
+| Hand over | you | **Stop:** clean up? |
+| Parent PR, only when the user asks | worker, then you | **Stop:** show the exact text, then open it |
+
+Approving the design covers everything up to the QA result, so do not ask for a "go" between those stages. Post a line or two when one ends and the next begins.
+
+**Small route:** for a few lines with one obvious approach, skip the design and test plan. Say what you would change in a sentence or two and ask for the go-ahead at the start, since there will be no design to approve.
+
+**The user can move the stops.** "Stop after each stage" adds them; "if QA passes, merge and push" removes them. Write it in the state file and follow it for this issue only. A PR to the parent project always needs its own yes, because other people see it.
+
+## Start
+
+1. Run `git worktree list`. If there is already a worktree for this issue, go to "Resume".
+2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count main...upstream/main`, `main` against `origin/main`, and `git status --short`. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
+3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking and begin.
+4. Make one worktree and one branch for the whole issue. Branch from `main`, or from `origin/main` if that is ahead; if they have diverged, ask.
+
+   ```bash
+   git worktree add .claude/worktrees/issue-<n>-<slug> -b issue-<n>-<slug> main
+   ```
+
+   Then call EnterWorktree with that `path`. While you are in the worktree, Claude Code blocks edits and git commands aimed at the main checkout, for you and for every worker, so `main` cannot change before the user says so.
+5. Write `.claude/run/state.md` in the worktree (git ignores it): the issue, route, stops the user moved, and for each stage its status, commit and worker ID. Add the user's decisions in their own words, problems found and what became of each, and what is not tested. Update it whenever one of these changes.
+
+## Run a stage
+
+1. Write the brief from the stage's section in `stages.md`. Name files, commits and decisions; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/worker-rules.md and follow it.`
+2. Start it with the Agent tool: type `general-purpose`, and a description such as "Design #5". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
+3. Tell the user what is running and what comes next, then end your turn. Its report will wake you, so do not poll.
+4. The user may write while a worker runs. Answer, or do what they ask, such as filing an issue. Leave the worktree's files alone until the worker is done. If they change something about the running stage, pass it on with SendMessage.
+5. When the report comes, check it, because it is a claim: new commits, a clean tree, and only the expected files changed. Read the whole design, since you have to describe it faithfully. Read the diff of `app/` after an implementation or a fix. QA must not have made commits. Rerun a check only if something does not add up.
+6. **NEEDS ANSWERS:** put the worker's questions to the user with AskUserQuestion, each one complete in itself because the picker hides the text above it, then send the answers to that same worker with SendMessage. It still has its context.
+7. **Unfinished:** send it back once with what is missing. If that fails too, tell the user.
+
+## Do what the user says, no more and no less
+
+The user answers in short lines, often with two orders in one. Carry out each part, in order.
+
+| They write | Do |
+| --- | --- |
+| "Merge and start design" | Both. Do not ask again in between. |
+| "Approve the design and raise the X mismatch as a new issue" | File the issue, then start the test plan. |
+| "File both issues" | File them now, even while a worker runs. Do not fix them. |
+| "Merge and push" | Those two. Closing the issue, deleting branches and opening PRs were not mentioned, so leave them. |
+| "Commit" | Commit. Not push. |
+| "To make sure I understand, this keeps my changes? If so, merge" | Check it properly. If it is true, say so and merge. If it is not, or only partly, explain and wait. |
+| A question, with no order in it | Answer it and do nothing else. The decision stays open; do not repeat the question. |
+| "Not now" | Drop it, and do not bring it up again. |
+
+A yes covers what your question named. Anything found or added since needs a new one.
+
+**Filing an issue:** look for a duplicate, confirm the cause in the code, then `gh issue create -R` with the fork's name, because `gh` may point at the parent. Give where it was found, steps, expected and actual result, and the place in the code. Reply with the link.
+
+## Stop messages
+
+At a stop the user should be able to decide from your message alone, without opening a file. Keep it to about 15 lines, and shorten the good news before the doubts:
+
+- what is ready, and what you recommend
+- what changes for someone using the app
+- choices the worker made that the issue did not ask for
+- what is uncertain or not tested, including anything a worker saw and could not explain, even if it thinks it is harmless. The user decides whether that matters, so it must not stay in the state file only
+- separate bugs found, not fixed
+- one question, on the last line, naming everything a yes would do
+
+Keep what a worker reported apart from what you checked yourself.
+
+**After QA** the message starts with the verdict. Then list every problem and every unexplained observation, numbered, each with what you recommend: fix now, file an issue, or leave it. Recommend fixing what this change caused and filing what is older. Ask in text rather than with AskUserQuestion, because the picker shows only its questions, not the verdict or the doubts, and the user likes to answer in one line ("fix 1, file the rest").
+
+If nothing needs fixing, ask about filing and merging in the same message, so that "file both, then merge and push" settles it in one stop.
+
+After two rounds of fixes on the same problem, stop and discuss it instead of starting a third.
+
+## Merge
+
+Before asking, confirm that the branch is ahead of `main` with nothing missing (`git merge-base --is-ancestor main HEAD`), and list its commits. Name what each part of a yes does: merge into main, push main to the fork, close the issue.
+
+1. ExitWorktree with `keep`.
+2. In the main checkout: it is on `main`, the tree is clean, and `origin/main` is an ancestor of `main`. If the user has uncommitted work there, stop and name the files.
+3. `git merge --ff-only <branch>`, then run the Python tests the test plans name. If they fail, do not push; say so.
+4. Push or close only if the user said so. Report the commit.
+
+If `main` has moved, do not force it. Have a worker merge `main` into the branch and rerun the checks, then ask again.
+
+A sync is merged the same way, before design. Then go back into the worktree with EnterWorktree and its `path`.
+
+## Hand over
+
+The user tests on a real ACC server before anything goes to the parent project. Give them:
+
+- the image that a push to `main` publishes (see `.github/workflows/docker.yml`; the owner's name is lowercase), and whether the build of that commit passed (`gh run list --commit <full hash>`)
+- three to five things to try, starting with what QA could not test
+
+Then ask whether to remove the worktree and branch. On a yes, use `git worktree remove` and `git branch -d`. If either refuses, find out why instead of forcing it. Mention the parent PR in a sentence, but do not start it until the user asks.
+
+## Resume
+
+A new terminal, `/clear` or a full context loses nothing: enter the worktree with EnterWorktree and its `path`, read `.claude/run/state.md`, and compare it with `git log` and `git status`. Git is right where they differ. Workers from another conversation cannot be messaged, so restart an unfinished stage with a new one. Tell the user in two or three lines where the run stands, then continue or repeat the open question.
+
+If your own context is getting full, update the state file and suggest `/clear`, then `/lead-issue <n>`.
