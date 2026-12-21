@@ -1,6 +1,6 @@
 # Config value checks and unreadable live files: technical design
 
-Status: draft, waiting for approval. Written against commit `07ac3bc` (branch `preset-import-export`) on 2026-12-21. Fixes [issue #3](https://github.com/Crooked-One/matts-acc-manager/issues/3).
+Status: reviewed with the user on 2026-12-21; every open question is answered (section 8). Written against commit `07ac3bc` (branch `preset-import-export`). Fixes [issue #3](https://github.com/Crooked-One/matts-acc-manager/issues/3).
 
 Test plan: [config-validation-test-plan.md](config-validation-test-plan.md).
 
@@ -11,11 +11,19 @@ The server checks every config before writing or storing it. Saving a config tab
 A live file that is not valid JSON no longer disappears without a word:
 
 - Its config tab says so, names the line and column, and opens Advanced JSON with the file's actual text and the bad line selected, so the user can repair it.
-- Saving a preset, or applying a preset that touches that section, is refused with the same kind of list, and nothing is written.
+- Saving a preset, or applying a preset that touches that section, is refused with the same kind of list, and nothing is written. Preview says that the current file cannot be read, instead of showing a misleading comparison.
+
+A live file that reads but holds invalid values (a hand edit) is listed in a warning when its tab opens. The form still works, so the user can fix it.
+
+Saving a whole file also requires the few settings the server cannot start without (section 4.1). Advanced JSON asks before a save removes settings that are in the current file. If the user agrees and what remains lacks a required setting, the server still refuses with the problem list.
+
+Presets stored before this fix that fail the check are marked "needs fixing" in the list. Apply and Export refuse them with the list.
+
+UTF-8 files without a BOM, as most text editors save them, are read correctly. Today about half of them look corrupt (section 4.2).
 
 **What checking cannot do.** The app never writes a file that is not valid JSON, so a corrupt file always comes from outside the app: a hand edit, another tool, a disk problem. These checks cannot prevent that. What this design guarantees is that the app tells the user, never builds on such a file, and never writes an invalid value itself.
 
-**Out of scope:** limiting track, car model or car group to the app's lists, which are incomplete ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4)). Ranges such as hour 0 to 23. Required keys (a config without `sessions` still saves). Showing problems on preset cards before Apply is pressed.
+**Out of scope:** limiting track, car model or car group to the app's lists, which are incomplete ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4), fixed separately afterwards; values outside the lists will then warn, never fail). Ranges such as hour 0 to 23 (a separate issue, later). Required settings in presets, which hold parts of sections by design.
 
 ## 2. Decisions
 
@@ -32,6 +40,16 @@ A live file that is not valid JSON no longer disappears without a word:
 | A preset whose live section cannot be read | Saving a preset refuses only for sections a preset can hold. A corrupt `configuration.json` does not block saving a preset. | Design |
 | Values the game cannot read | NaN, Infinity and text that cannot be encoded as UTF-16 are refused anywhere in a section, including unknown keys. | Design |
 | Nesting | A section may be nested as deeply as an imported file allows (31 levels counting the section), so that every saved value can be exported and imported again. | Design |
+| Files without a BOM | Read as UTF-16LE when the second byte is 0, otherwise as UTF-8. Applies to live files, `cfg/current/` and presets, which all use `_decode()`. | User (review) |
+| Removing settings in Advanced JSON | The page lists the top-level settings that the save would remove from the current file and asks "Save anyway?". The server then checks the whole file, required settings included, so agreeing cannot produce a file the server cannot start with. | User (review) |
+| Required settings | Only for a whole file (`ConfigStore.validate()`, so tab saves and Apply's merged result). Network: `udpPort`, `tcpPort`, `maxConnections`. Server: `serverName`. Race Weekend: `track`, and `sessions` with at least one session. The other files have none. Presets never need them. | User (review) |
+| Old presets that fail the check | Marked "⚠ needs fixing" with the number of problems on their card. Apply and Export stay and refuse with the list; Preview and Delete work. | User (review) |
+| Race-only weekends | Refused. No official Kunos text was found; forum users and hosting providers report that the server does not start without a practice or qualifying session, and the app's help text already says so. The message explains why and how to fix it (section 4.1). | User (review) |
+| Invalid values in a live file that reads | Its tab lists them in a warning when it opens, from `GET /api/config/{name}/problems`. The form stays usable. | User (review) |
+| Ranges | Later, in their own issue. They are new kinds in `ROWS`; no caller changes. | User (review) |
+| Issue #4 | Separate, after this fix. Once the lists are complete, a value outside them warns and never fails. | User (review) |
+| Preview with an unreadable live section | That section shows "The current file cannot be read" and the error, instead of listing every value as new. | Design (review) |
+| Import, then "Yes, apply and restart" | A refused apply shows the problem list in the dialog and says that no changes were made and the server was not restarted. | Design (review) |
 
 ## 3. Data
 
@@ -51,8 +69,10 @@ Apply with `python3 docs/qa_run.py apply docs/config-validation-design.md`.
 Every path that writes or stores config uses check(): saving a config tab, and
 saving, applying, importing and exporting a preset. It checks the type of each
 known setting and a few rules that always hold. Unknown keys pass, so files from
-newer game versions still save. Track, car model and car group are not limited to
-the app's lists, because those lists are incomplete (issue #4).
+newer game versions still save. check_file() adds the settings a whole live file
+must have; presets hold parts of sections, so they use check() alone. Track,
+car model and car group are not limited to the app's lists, because those lists
+are incomplete (issue #4).
 
 A problem is {"section": "event", "setting": "Session 2 › sessionType",
 "message": "must be P, Q or R"}. "setting" is "" when it concerns the whole section.
@@ -126,6 +146,17 @@ ROWS: dict[str, dict[str, str]] = {
 }
 
 MAX_DEPTH = 32  # levels of lists and objects in an imported file's "configs"; real configs use about six
+
+# Settings a whole live file must have, or the server cannot start. Checked by
+# check_file() only. The other files have none.
+REQUIRED_KEYS: dict[str, tuple[str, ...]] = {
+    "configuration": ("udpPort", "tcpPort", "maxConnections"),
+    "settings": ("serverName",),
+    "event": ("track", "sessions"),
+}
+MISSING = "is missing. The server needs this setting, so it cannot be removed"
+RACE_ONLY = ("has only race sessions. The ACC server does not start a race weekend without a practice "
+             "or qualifying session. Add one; it can be 1 minute long")
 
 
 def too_deep(value: Any, limit: int = MAX_DEPTH) -> bool:
@@ -207,7 +238,7 @@ def check(section: str, data: Any) -> list[dict[str, str]]:
     sessions = data.get("sessions")
     if section == "event" and isinstance(sessions, list) and sessions and not any(
             isinstance(s, dict) and s.get("sessionType") in ("P", "Q") for s in sessions):
-        out.append(problem(section, "sessions", "needs a practice or qualifying session, or the server will not start"))
+        out.append(problem(section, "sessions", RACE_ONLY))
     if too_deep(data, MAX_DEPTH - 1):  # one level less: an import counts "configs" too
         out.append(problem(section, "", "is nested too deeply"))
         return out
@@ -220,11 +251,25 @@ def check(section: str, data: Any) -> list[dict[str, str]]:
 
 def check_all(configs: dict[str, Any]) -> list[dict[str, str]]:
     return [p for section, values in configs.items() for p in check(section, values)]
+
+
+def check_file(section: str, data: Any) -> list[dict[str, str]]:
+    """check() plus the settings a whole file must have. For writing a live file,
+    never for presets, which hold parts of sections."""
+    out = check(section, data)
+    if not isinstance(data, dict):
+        return out
+    out += [problem(section, key, MISSING) for key in REQUIRED_KEYS.get(section, ()) if key not in data]
+    if section == "event" and data.get("sessions") == []:
+        out.append(problem(section, "sessions", "needs at least one session"))
+    return out
 ```
 
 ### 4.2 `app/config_store.py`
 
-`read()` raises `ConfigUnreadable` for a file that is not valid JSON, instead of a bare `JSONDecodeError` that became a 500. `write()` raises `ConfigProblems`. `write_many()` checks every section before it writes the first. The file has no final newline, so the last block leaves its `return errs` line in place.
+`read()` raises `ConfigUnreadable` for a file that is not valid JSON, instead of a bare `JSONDecodeError` that became a 500. `write()` raises `ConfigProblems`. `write_many()` checks every section before it writes the first. `validate()` uses `check_file()`, so required settings count for every whole-file write. The file has no final newline, so the last block leaves its `return errs` line in place.
+
+`_decode()` no longer guesses UTF-16 for every file without a BOM. Today a UTF-8 file of even length that does not start with `{"` (for example `{` and a newline, as editors write it) decodes as UTF-16 into garbled text. Every config starts with an ASCII character, so in UTF-16LE its second byte is 0, and in UTF-8 it never is. Invalid bytes still become U+FFFD, as before.
 
 ```python file=app/config_store.py
 <<<<<<<
@@ -233,8 +278,34 @@ from typing import Any
 =======
 from typing import Any
 
-from .config_rules import ConfigProblems, check
+from .config_rules import ConfigProblems, check_file
 
+>>>>>>>
+```
+
+```python file=app/config_store.py
+<<<<<<<
+        # Accept UTF-16LE (with or without BOM) or plain UTF-8
+        if raw.startswith(b"\xff\xfe"):
+            return raw.decode("utf-16-le")[1:]  # strip BOM char
+        if raw[:2] in (b"{\"",) or raw.startswith(b"\xef\xbb\xbf"):
+            try:
+                return raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                pass
+        try:
+            return raw.decode("utf-16-le")
+        except UnicodeDecodeError:
+            return raw.decode("utf-8-sig", errors="replace")
+=======
+        """UTF-16LE with a BOM (what ACC and this app write), UTF-16LE without one,
+        or UTF-8 with or without a BOM (what text editors write). Config text starts
+        with an ASCII character, so UTF-16LE has a zero second byte and UTF-8 never does."""
+        if raw.startswith(b"\xff\xfe"):
+            return raw[2:].decode("utf-16-le", errors="replace")
+        if len(raw) >= 2 and raw[1] == 0:
+            return raw.decode("utf-16-le", errors="replace")
+        return raw.decode("utf-8-sig", errors="replace")
 >>>>>>>
 ```
 
@@ -342,7 +413,8 @@ class ConfigStore:
 
     # ---------- validation: the rules are in config_rules.py ----------
     def validate(self, name: str, data: Any) -> list[dict[str, str]]:
-        errs = check(name, data)
+        """Problems in a whole live file, required settings included."""
+        errs = check_file(name, data)
 >>>>>>>
 ```
 
@@ -510,6 +582,22 @@ from .preset_transfer import PORTABLE_SECTIONS, race_configs
 >>>>>>>
 ```
 
+`list()` counts the problems of each stored preset, so the page can mark the ones that Apply and Export will refuse. Like `file`, `problems` is added only by `list()` and is never written or exported.
+
+```python file=app/preset_store.py
+<<<<<<<
+            if not isinstance(preset, dict):  # unparseable, or e.g. []
+                preset = {"name": p.stem, "label": p.stem, "_error": "unparseable preset file"}
+=======
+            if not isinstance(preset, dict):  # unparseable, or e.g. []
+                preset = {"name": p.stem, "label": p.stem, "_error": "unparseable preset file"}
+            elif isinstance(preset.get("configs"), dict):
+                count = len(check_all(preset["configs"]))  # what Apply and Export would refuse
+                if count:
+                    preset["problems"] = count
+>>>>>>>
+```
+
 ### 4.5 `app/main.py`
 
 ```python file=app/main.py
@@ -553,6 +641,30 @@ def _user(request: Request) -> str:
             "line": e.line, "column": e.column, "text": text}}) from e
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
+>>>>>>>
+```
+
+The config tab asks for the problems of a live file that reads, so it can warn when it opens. A missing file reads as its defaults and has none.
+
+```python file=app/main.py
+<<<<<<<
+@app.get("/api/config")
+def get_all_configs():
+=======
+@app.get("/api/config/{name}/problems")
+def get_config_problems(name: str):
+    """What a save of this live file as it is would be refused for."""
+    try:
+        problems = store.validate(name, store.read(name))
+    except ConfigUnreadable as e:
+        problems = [problem(name, "", str(e))]
+    except KeyError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"problems": problems[:MAX_PROBLEMS], "count": len(problems)}
+
+
+@app.get("/api/config")
+def get_all_configs():
 >>>>>>>
 ```
 
@@ -668,7 +780,9 @@ def _user(request: Request) -> str:
 
 | Request | Result | Status |
 | --- | --- | --- |
-| `PUT /api/config/{name}`, invalid values | Nothing written, problem list | 422 |
+| `PUT /api/config/{name}`, invalid values or a required setting missing | Nothing written, problem list | 422 |
+| `GET /api/config/{name}/problems` (new) | `{problems, count}` for the live file as it is; an unreadable file is one problem | 200 |
+| `GET /api/presets` | A stored preset that fails the check has `problems`, its number of problems | 200 |
 | `GET /api/config/{name}`, file is not valid JSON | `detail = {message, unreadable: {line, column, text}}`; `text` is `null` over 1 MB | 422 (was 500) |
 | `POST /api/presets`, a preset section unreadable or invalid | Nothing saved, problem list | 422 (was 200 without the section) |
 | `POST /api/presets/{name}/apply`, preset invalid | Nothing written, problem list | 422 (was 200) |
@@ -686,6 +800,8 @@ A problem is `{"section": "event", "setting": "Session 2 › sessionType", "mess
 - `json.JSONDecodeError` also counts lines in text that `_decode()` has already stripped of its BOM. The page receives that same text, so the line numbers match.
 - The check dumps with the same settings as the writers (`indent=2`, UTF-16), so that a value the check passes can always be written. The depth check runs first, so the dump never recurses far.
 - Apply checks the preset alone first, so that a bad preset is reported as the preset's fault and not as a problem with the live files.
+- Required settings belong to `check_file()`, never to `check()`. Presets hold parts of sections (`track-only` holds only `event.track`), so putting them in `check()` would refuse almost every preset. Apply checks them on the merged result, through `store.validate()`.
+- `_decode()` is shared by live files, `cfg/current/` and presets. A UTF-16LE file without a BOM still reads, because its second byte is 0.
 
 ## 5. Frontend
 
@@ -693,7 +809,7 @@ All in `app/static/app.js`, plus a few lines in `styles.css`. All text from the 
 
 ### 5.1 `api()` and export errors
 
-When `detail` is an object, the error's message is `detail.message`, and the error also carries `problems`, `count` and `unreadable`. When `detail` is a list (FastAPI's own validation errors), the message is "The request was not valid". `exportPreset()` reads errors with its own `fetch`, so both use one helper:
+When `detail` is an object, the error's message is `detail.message`, and the error also carries `problems`, `count` and `unreadable`. When `detail` is a list (FastAPI's own validation errors), the message is "The request was not valid". `exportPreset()` reads errors with its own `fetch`, so both use one helper. In `api()`, `throw apiError(r.status, body)` replaces the three lines that build the error today; the 401 redirect stays first.
 
 ```js
 /* Turn an error answer into an Error. A detail object carries a problem list or an unreadable file. */
@@ -735,6 +851,24 @@ An error without `problems` is shown as today: toast or error line.
 
 On the config tab, the state text next to Save becomes "⚠ not saved" and nothing else changes: `loadedData` keeps the last saved values, the editor and the form keep the user's input.
 
+The problem messages come from the server and are written to stand alone. The race-only one reads: "Race Weekend — sessions: has only race sessions. The ACC server does not start a race weekend without a practice or qualifying session. Add one; it can be 1 minute long". A missing required setting reads "Network — maxConnections: is missing. The server needs this setting, so it cannot be removed".
+
+**Removing settings from Advanced JSON.** In the Save handler, after `JSON.parse()` succeeds and only in Advanced JSON mode: take the current values, `loadedData[name] || data`, and list the top-level keys they have and the new object lacks. If there are any, `confirm()` asks:
+
+> Saving removes 3 settings from this file: maxConnections, registerToLobby, lanDiscovery. Save anyway?
+
+Cancel leaves the editor as it is and sends nothing. OK sends the save, and the server still checks the whole file, so removing a required setting ends in the "Not saved" dialog. Show at most 10 names, then "and N more". Skip the question when the new value is not an object (the server refuses it anyway), and in repair mode, where there are no current values. Form mode never removes keys, so it never asks.
+
+```js
+/* Top-level keys of `before` that `after` no longer has. */
+function removedKeys(before, after) {
+  if (!before || typeof before !== "object" || !after || typeof after !== "object" || Array.isArray(after)) return [];
+  return Object.keys(before).filter((k) => !(k in after));
+}
+```
+
+**Invalid values in a file that reads.** `loadConfig()` also requests `GET /api/config/{name}/problems`, at the same time as the values (`Promise.all`); a failure of that second request is ignored. When `count` is above 0, `renderEditor()` puts a warning box (`role="alert"`, class `repair-warning`) above the mode buttons: "This file has settings the server may not accept. Fix them and save:" followed by `problemList()`. The form works as usual. The box stays until the tab is reloaded; a successful save reloads the tab with `loadConfig()` so that the box goes away.
+
 ### 5.3 A config tab whose file cannot be read
 
 `loadConfig()` catches an error with `unreadable` and calls `renderEditor(name, tabId, {}, unreadable)` in repair mode:
@@ -774,6 +908,9 @@ function jsonErrorLine(text, message) {
 - **Apply:** the same. `reloadConfigTabs()` runs only on success, because nothing changed otherwise.
 - **Export:** the same, through `apiError()`.
 - **Import:** `showImportResult()` and the error line show `problemList()` under the message when there are problems. The dialog stays open, so the user can pick another file.
+- **Import, then "Yes, apply and restart":** `activatePreset()` returns the error, not only a sentence. When it has `problems`, the dialog shows "The preset was imported, but it was not applied. No changes were made and the server was not restarted." with `problemList()` under it. Other errors keep today's text ("Some settings may already have changed"), because a disk error can still stop between two writes.
+- **Cards of presets that fail the check:** when `p.problems` is set, the card's meta line ends with "⚠ needs fixing (N problems)" in the warning colour, with the title "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings." Apply and Export stay, so a click shows the list. Preview and Delete work as before.
+- **Preview:** for a section whose current value has `_error`, the preview shows "Current <tab label>: <the error>. Applying this preset will be refused until the file is fixed." instead of the comparison for that section, and does not count it as changes.
 
 **Traps:**
 
@@ -781,10 +918,13 @@ function jsonErrorLine(text, message) {
 - `setSelectionRange()` and `focus()` do nothing on a hidden textarea. Call `selectLine()` after `jsonWrap` is shown and in the page.
 - The textarea turns `\r\n` into `\n`, which keeps line numbers. A file with only `\r` line endings would select the wrong line; the warning still gives the right numbers.
 - `count` can be larger than the list. Do not count the list items.
+- `renderEditor(name, tabId, data, unreadable = null, problems = null)`: both warning boxes are built inside it, after `body.innerHTML = ""`. Only one of the two can be set, because a file that cannot be read has no values to check.
+- `removedKeys()` must compare with the values the tab last loaded or saved (`loadedData[name]`), not with the form's `data` alone: after a save from Advanced JSON, `data` is out of date until the tab reloads.
+- The apply in `activatePreset()` is all or nothing now, so `reloadConfigTabs()` is only needed when it succeeded or failed without `problems`.
 
 ### 5.5 Styles
 
-`.repair-warning` uses the warning colour from `.dialog-warning` with a border and padding. `.problem-list` has `max-height: 50vh; overflow: auto`, and `overflow-wrap: anywhere` for long values.
+`.repair-warning` uses the warning colour from `.dialog-warning` with a border and padding. `.problem-list` has `max-height: 50vh; overflow: auto`, and `overflow-wrap: anywhere` for long values. `.needs-fixing` on a preset card's meta text uses the same warning colour.
 
 ## 6. Tests
 
@@ -793,10 +933,15 @@ New file `test_config_rules.py`, plus small changes to `test_preset_transfer.py`
 | Case | Expected |
 | --- | --- |
 | The six bodies from issue #3 through `PUT /api/config/{name}` | 422, file unchanged, each problem named |
-| `{"udpPort": true}`, `{"udpPort": 0}`, `{"udpPort": 9201.0}`, `{"udpPort": 70000}` | each refused |
+| `udpPort` set to `true`, 0, 9201.0 or 70000 in an otherwise complete file | each refused |
 | Every `default_for()` section, every QA seed section, the six seed sections with an unknown key holding anything | 200 |
 | Flags: `true`, `false`, 0, 1, 1.0 pass; 2, `"1"`, `null` fail | as stated |
-| A race-only weekend; a weekend of only `P` | refused; accepted |
+| A race-only weekend; a weekend of only `P` | refused, with a message that says why; accepted |
+| A whole file without a required setting; `sessions: []`; the four files without required settings saved as `{}`; a preset holding only `event.track` | refused; refused; 200; 200 |
+| Apply onto a live `event.json` without `track`, from a preset that does not set it; then one that does | 422, nothing written; 200 |
+| `bop.json` as UTF-8 without a BOM (even and odd length, non-ASCII text), UTF-8 with a BOM, UTF-16LE without a BOM | each reads |
+| `GET /api/config/{name}/problems`: clean file, invalid value, unreadable file, unknown section | empty list; the setting; the parse error; 400 |
+| `GET /api/presets` with a race-only preset | that card has `problems: 1`; the file on disk does not |
 | NaN or a lone surrogate in an unknown key (raw JSON in the request body) | 422, file unchanged |
 | A value nested 31 levels, counting the section; then 32 and 900 | saved, stored, exported and imported again; refused |
 | Many problems (200 bad entries) | 50 listed, `count` 200 |
@@ -919,7 +1064,7 @@ class ConfigRulesTest(unittest.TestCase):
             ("settings", {"serverName": "x", "carGroup": 7, "maxCarSlots": "lots"}, ["carGroup", "maxCarSlots"]),
             ("event", {"track": None, "sessions": "Q"}, ["track", "sessions"]),
             ("event", {"track": "spa", "sessions": [{"sessionType": "R"}]}, ["sessions"]),
-            ("configuration", {"udpPort": True}, ["udpPort"]),
+            ("configuration", {"udpPort": True}, ["udpPort", "tcpPort", "maxConnections"]),
             ("bop", {"entries": [None]}, ["Entry 1"]),
         ]
         for section, data, settings in cases:
@@ -936,10 +1081,33 @@ class ConfigRulesTest(unittest.TestCase):
                     self.assertEqual(self.put(section, data).status_code, 200, self.put(section, data).text)
 
     def test_ports(self):
+        net = FORMS["configuration"]
         for value in (True, 0, 70000, 9201.0, "9201", None):
             with self.subTest(value):
-                self.assert_refused(self.put("configuration", {"udpPort": value}), "udpPort")
-        self.assertEqual(self.put("configuration", {"udpPort": 1, "tcpPort": 65535}).status_code, 200)
+                self.assert_refused(self.put("configuration", {**net, "udpPort": value}), "udpPort")
+        self.assertEqual(self.put("configuration", {**net, "udpPort": 1, "tcpPort": 65535}).status_code, 200)
+
+    def test_required_settings(self):
+        net = {k: v for k, v in FORMS["configuration"].items() if k != "maxConnections"}
+        self.assert_refused(self.put("configuration", net), "maxConnections")
+        self.assert_refused(self.put("settings", {"carGroup": "GT3"}), "serverName")
+        self.assert_refused(self.put("event", {"sessions": SESSIONS}), "track")
+        self.assert_refused(self.put("event", {"track": "spa", "sessions": []}), "sessions")
+        for section in ("eventRules", "assistRules", "entrylist", "bop"):
+            with self.subTest(section):
+                self.assertEqual(self.put(section, {}).status_code, 200)
+        # Presets hold parts of sections: no required settings there.
+        body = {"name": "part", "configs": {"event": {"track": "spa"}}}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+
+    def test_apply_checks_required_settings_on_the_merged_file(self):
+        self.corrupt("event", json.dumps({k: v for k, v in FORMS["event"].items() if k != "track"}))
+        self.preset("p", {"event": {"ambientTemp": 20}})
+        before = self.live()
+        self.assert_refused(self.client.post("/api/presets/p/apply"), "track")
+        self.assertEqual(self.live(), before)
+        self.preset("q", {"event": {"track": "spa"}})  # supplies what is missing
+        self.assertEqual(self.client.post("/api/presets/q/apply").status_code, 200)
 
     def test_flags_and_numbers(self):
         for value in (True, False, 0, 1, 1.0):
@@ -951,11 +1119,12 @@ class ConfigRulesTest(unittest.TestCase):
         self.assert_refused(self.put("assistRules", {"stabilityControlLevelMax": True}), "stabilityControlLevelMax")
 
     def test_race_weekend_needs_a_practice_or_qualifying_session(self):
-        self.assert_refused(self.put("event", {"sessions": [{"sessionType": "R"}, {"sessionType": "R"}]}), "sessions")
-        self.assert_refused(self.put("event", {"sessions": [{"sessionType": "X"}]}),
+        detail = self.assert_refused(
+            self.put("event", {"track": "spa", "sessions": [{"sessionType": "R"}, {"sessionType": "R"}]}), "sessions")
+        self.assertIn("practice or qualifying", detail["problems"][0]["message"])
+        self.assert_refused(self.put("event", {"track": "spa", "sessions": [{"sessionType": "X"}]}),
                             "Session 1 › sessionType", "sessions")
-        self.assertEqual(self.put("event", {"sessions": [{"sessionType": "P"}]}).status_code, 200)
-        self.assertEqual(self.put("event", {"sessions": []}).status_code, 200)
+        self.assertEqual(self.put("event", {"track": "spa", "sessions": [{"sessionType": "P"}]}).status_code, 200)
 
     def test_values_that_cannot_be_stored(self):
         before = self.live()
@@ -1000,6 +1169,39 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/config").json()["bop"]["_error"], detail["message"])
         self.assertEqual(self.put("bop", {"entries": []}).status_code, 200)  # repair works
         self.assertEqual(self.client.get("/api/config/bop").status_code, 200)
+
+    def test_files_without_a_bom(self):
+        text = '{\n  "entries": [{"track": "spa", "carModel": 3}]\n}'
+        for label, raw in (("utf-8, even length", text.encode()), ("utf-8, odd length", (text + " ").encode()),
+                           ("utf-8 with BOM", b"\xef\xbb\xbf" + text.encode()),
+                           ("utf-16le without BOM", text.encode("utf-16-le")),
+                           ("utf-8, not ASCII", '{"entries": [], "x": "Zoë"}'.encode())):
+            with self.subTest(label):
+                (DATA / "cfg" / "bop.json").write_bytes(raw)
+                r = self.client.get("/api/config/bop")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIn("entries", r.json())
+        self.assertEqual(self.client.get("/api/config/bop").json()["x"], "Zoë")
+        self.assertEqual(len(self.client.get("/api/config/bop").json()), 2)
+
+    def test_problems_of_a_live_file(self):
+        self.assertEqual(self.client.get("/api/config/event/problems").json(), {"problems": [], "count": 0})
+        self.corrupt("event", json.dumps({**FORMS["event"], "ambientTemp": "hot"}))
+        r = self.client.get("/api/config/event/problems").json()
+        self.assertEqual(([p["setting"] for p in r["problems"]], r["count"]), (["ambientTemp"], 1))
+        self.corrupt("bop")
+        r = self.client.get("/api/config/bop/problems").json()
+        self.assertIn("bop.json is not valid JSON", r["problems"][0]["message"])
+        self.assertEqual(self.client.get("/api/config/nope/problems").status_code, 400)
+
+    def test_preset_list_marks_presets_that_fail_the_check(self):
+        self.preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
+        self.preset("good", {"event": {"track": "spa"}})
+        listed = {p["file"]: p for p in self.client.get("/api/presets").json()["presets"]}
+        self.assertEqual(listed["race-only"].get("problems"), 1)
+        self.assertNotIn("problems", listed["good"])
+        stored = (DATA / "presets" / "race-only.json").read_bytes().decode("utf-16-le")
+        self.assertNotIn('"problems"', stored)  # added by list() only, never written
 
     def test_saving_a_preset_refuses_an_unreadable_section(self):
         self.corrupt("bop")
@@ -1073,7 +1275,7 @@ if __name__ == "__main__":
 >>>>>>>
 ```
 
-**Verified so far:** the backend code in section 4 was applied to a throwaway copy (`qa_run.py proto`). On it, `test_config_rules.py` (17 tests) and `test_preset_transfer.py` (30 tests, with the `assert_rejected()` change) pass, and all 86 command-line checks in groups A to E of the test plan pass. On the unchanged app at `07ac3bc`, 56 of those checks fail, each for a problem this design fixes. Two of them show damage beyond the issue: apply writes `event.json` before failing on a broken `bop.json`, and a NaN ambient temperature is written into `event.json` as is. The frontend (section 5) is described in prose and was not built. The browser tests have not been run.
+**Verified so far (after the review, 2026-12-21):** the backend code in section 4 was applied to a throwaway copy (`qa_run.py proto`). On it, `test_config_rules.py` (22 tests) and `test_preset_transfer.py` (30 tests, with the `assert_rejected()` change) pass, and all 115 command-line checks in groups A to E of the test plan pass. On the unchanged app at `07ac3bc`, 70 of the 111 checks in groups B to E fail, each for a problem this design fixes. (First draft: 17 tests and 86 checks, 56 failing on the unchanged app.) Two of them show damage beyond the issue: apply writes `event.json` before failing on a broken `bop.json`, and a NaN ambient temperature is written into `event.json` as is. The frontend (section 5) is described in prose and was not built. The browser tests have not been run.
 
 The prototype run also found one problem in the first draft, which this design now covers. A value nested 33 to 900 levels deep could be saved, stored in a preset and exported, and the exported file was then refused on import. The nesting limit now lives in `config_rules.py`, shared by saving and import (test plan E2).
 
@@ -1082,24 +1284,28 @@ The prototype run also found one problem in the first draft, which this design n
 Already in the code. Do not fix them as part of this change.
 
 - **Forms replace values that are not in their lists** ([#4](https://github.com/Crooked-One/matts-acc-manager/issues/4)). With `red_bull_ring` live, saving the Race Weekend form writes `barcelona`. The new check cannot see this, because `barcelona` is valid.
-- **A tab save replaces the whole file.** `{"udpPort": 9300}` in Advanced JSON drops every other key from `configuration.json`. That is how Advanced JSON has always worked, but the editor does not say so.
-- **The other tabs show defaults after any load error** other than an unreadable file, and that warning is also wiped by `renderEditor()`.
+- **The other tabs show defaults after any load error** other than an unreadable file, and that warning is also wiped by `renderEditor()`. Saving then writes the defaults over the live file.
 - **Presets with `/` in the name** and **names without letters or digits** (see section 10 of the preset import/export design).
+- **Removing a nested item in Advanced JSON**, such as one session or one entry, is not asked about. Only top-level settings are compared (section 5.2).
 
-- **Files without a BOM are misread.** `ConfigStore._decode()` treats a BOM-less file as UTF-16 unless it starts with `{"`. A UTF-8 file of even length that starts `{` plus a newline, which is what most editors write, becomes garbled text. Today that gives a 500. With this design, the tab reports "not valid JSON" and shows the garbled text for repair. See open question 1.
+Two issues that were listed here are now part of this design: files without a BOM (section 4.2) and Advanced JSON dropping settings (sections 4.1 and 5.2).
 
-## 8. Open questions for the issue #3 review
+## 8. Review answers (2026-12-21)
 
-1. **Read BOM-less UTF-8 files correctly?** The most likely corrupt file is a hand edit or another tool's output in UTF-8, and `_decode()` misreads half of those (section 7). A small fix: without a BOM, read the file as UTF-16LE only if its second byte is 0, and otherwise as UTF-8. That changes how every live file and preset is read, so it is not in this design. Recommended: include it in the fix for #3, with its own tests.
-2. **Required keys.** A config tab saved from Advanced JSON may drop every other key, for example `{"udpPort": 9300}` alone. Should the check require the keys the game needs (ports, track, sessions), or should Advanced JSON warn that it replaces the whole file? Not covered.
-3. **Mark invalid presets before Apply.** Presets stored before this fix that fail the check are found only when Apply or Export is pressed. The list could mark them, for example with "needs fixing". Not covered.
-4. **Is the race-only rule right?** The check now enforces what the app's own help text says, "at least one non-race session … or the server will not start". It was never enforced before, so race-only weekends saved earlier will be refused. Worth confirming against the Kunos handbook before release.
-5. **Ranges later.** Hour 0 to 23, day 1 to 3, cloud and rain 0 to 1 and the forms' other limits were left out by choice. They can be added to `ROWS` as new kinds without changing any caller.
-6. **Track and car lists** ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4)): once those lists are complete, decide whether the check should warn about values that are not in them.
+Every question from the first draft was answered by the user; the decisions table (section 2) has the result.
+
+1. **BOM-less UTF-8:** included (section 4.2).
+2. **Advanced JSON dropping settings:** the page asks before removing settings, and the server requires the few settings the game needs on every whole-file save. Agreeing to remove one of those still ends in the problem list, because the value check alone would not notice a missing setting.
+3. **Invalid old presets:** marked "needs fixing" in the list; Apply and Export still refuse them.
+4. **Race-only weekends:** refused, with a message that explains why and how to fix it. No official Kunos text was found; community reports and hosting providers agree.
+5. **Ranges:** later, in their own issue.
+6. **Issue #4:** separate, after this fix. Values outside the completed lists will warn, never fail.
+
+The review also found three paths the first draft missed, now covered: a config tab whose file reads but holds invalid values (section 5.2), Preview with an unreadable live section, and the import dialog's "Yes, apply and restart" (section 5.4).
 
 ## 9. Definition of done
 
 - Behaviour in place, `test_config_rules.py`, `test_preset_transfer.py` and the test plan passing.
-- README line 19 ("Light validation …") replaced: every save is checked, nothing is written when a value is wrong, and a tab whose file cannot be read offers the file's text for repair.
+- README line 19 ("Light validation …") replaced: every save is checked, nothing is written when a value is wrong or a required setting is missing, a tab warns about problems in its file, and a tab whose file cannot be read offers the file's text for repair.
 - Forms save everything they saved before, including unknown keys and `true`/`false` for 0/1.
 - No new dependencies. No version bump.

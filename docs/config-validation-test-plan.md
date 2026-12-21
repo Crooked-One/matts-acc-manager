@@ -28,6 +28,7 @@ python3 docs/qa_server.py stop
 
 - **Nothing written on refusal.** Every refused request must leave `cfg/` byte for byte as it was and make no backup. Apply is the riskiest: it used to write some sections before failing.
 - **Forms still save.** Reading a section and saving it back unchanged must succeed for all seven sections (B2). A false alarm here blocks every user.
+- **Required settings stay out of presets.** A preset holding only `event.track` must still save and apply (D4, D15). Required settings apply only to whole files.
 - **Nesting.** The prototype first accepted values nested 33 to 900 levels deep, which then exported but would not import. They must now be refused on save (E2).
 - **Problem list format.** Value problems come back as an object `detail`. Other errors keep plain text. The page must show both.
 
@@ -85,10 +86,20 @@ t "B3 track not in the app list" 200 "$(put event '{"track":"red_bull_ring","ses
 t "B4 flags accept true/false" 200 "$(put eventRules '{"isRefuellingAllowedInRace":true,"isRefuellingTimeFixed":false,"tyreSetCount":50}')"
 t "B4 flag 2 refused" 422 "$(put assistRules '{"disableAutosteer":2}')"
 t "B4 number true refused" 422 "$(put assistRules '{"stabilityControlLevelMax":true}')"
-t "B5 session type X" 422 "$(put event '{"sessions":[{"sessionType":"X"},{"sessionType":"Q"}]}')"
+t "B5 session type X" 422 "$(put event '{"track":"spa","sessions":[{"sessionType":"X"},{"sessionType":"Q"}]}')"
 t "B5 names it" "Session 1 › sessionType" "$(settings)"
 t "B6 server name blank" 422 "$(put settings '{"serverName":"  "}')"
 t "B7 not an object" 422 "$(put bop '[1,2]')"
+t "B1d race-only message says why" "True" "$(put event '{"track":"spa","sessions":[{"sessionType":"R"}]}' >/dev/null; js "'practice or qualifying' in d['detail']['problems'][0]['message']")"
+python3 docs/qa_server.py reset config_validation >/dev/null; . .qa/env.sh; before=$(live)
+t "B8 partial Network save" 422 "$(put configuration '{"udpPort":9300}')"
+t "B8 lists what is missing" "tcpPort|maxConnections" "$(settings)"
+t "B8 message" "True" "$(js "d['detail']['problems'][0]['message'].startswith('is missing')")"
+t "B8 Server without serverName" "serverName" "$(put settings '{"carGroup":"GT3"}' >/dev/null; settings)"
+t "B8 Race Weekend without track" "track" "$(put event '{"sessions":[{"sessionType":"P"}]}' >/dev/null; settings)"
+t "B8 no sessions" "sessions" "$(put event '{"track":"spa","sessions":[]}' >/dev/null; settings)"
+t "B8 nothing written" "$before" "$(live)"
+for s in eventRules assistRules entrylist bop; do t "B9 $s has no required settings" 200 "$(put $s '{}')"; done
 ```
 
 ### C. Unreadable live files
@@ -111,6 +122,28 @@ t "C2 other sections still read" "monza" "$(js "d['event']['track']")"
 t "C3 repair by saving" 200 "$(q -o /dev/null -w '%{http_code}' -X PUT -H 'Content-Type: application/json' -d '{"data":{"entries":[]}}' $U/api/config/bop)"
 t "C3 readable again" 200 "$(code $U/api/config/bop)"
 t "C3 backup kept of the broken file" "1" "$(ls .qa/data/cfg-backups | grep -c '^bop\.')"
+raw() { python3 -c "import sys,pathlib; pathlib.Path('.qa/data/cfg/bop.json').write_bytes(eval(sys.argv[1]))" "$1"; }
+T='{\n  "entries": [{"track": "spa", "carModel": 3}]\n}'
+raw "b'$T'";                       t "C4 UTF-8 without BOM, even length" 200 "$(code $U/api/config/bop)"
+raw "b'$T '";                      t "C4 UTF-8 without BOM, odd length" 200 "$(code $U/api/config/bop)"
+raw "b'\xef\xbb\xbf$T'";           t "C4 UTF-8 with BOM" 200 "$(code $U/api/config/bop)"
+raw "'$T'.encode('utf-16-le')";    t "C4 UTF-16LE without BOM" 200 "$(code $U/api/config/bop)"
+raw "'{\"entries\": [], \"x\": \"Zoë\"}'.encode()"
+t "C4 non-ASCII UTF-8 kept" "Zoë" "$(q $U/api/config/bop | python3 -c "import json,sys; print(json.load(sys.stdin)['x'])")"
+q -o .qa/out.json $U/api/config/event/problems
+t "C5 problems of a clean file" "0" "$(js "d['count']")"
+python3 - <<'EOF'
+import json, pathlib
+p = pathlib.Path(".qa/data/cfg/event.json")
+d = json.loads(p.read_bytes().decode("utf-16-le").lstrip("\ufeff")); d["ambientTemp"] = "hot"; del d["track"]
+p.write_bytes(("\ufeff" + json.dumps(d)).encode("utf-16-le"))
+EOF
+q -o .qa/out.json $U/api/config/event/problems
+t "C5 problems of a hand-edited file" "ambientTemp|track" "$(js "'|'.join(p['setting'] for p in d['problems'])")"
+t "C5 the file still loads" 200 "$(code $U/api/config/event)"
+raw "b'not json'"; q -o .qa/out.json $U/api/config/bop/problems
+t "C5 unreadable file is one problem" "True" "$(js "'bop.json is not valid JSON' in d['problems'][0]['message']")"
+t "C5 unknown section" 400 "$(code $U/api/config/nope/problems)"
 ```
 
 ### D. Presets
@@ -169,6 +202,22 @@ t "D12 import wrong type" 422 "$(q -o .qa/out.json -w '%{http_code}' -F name=bad
 t "D12 problem list" "track" "$(js "d['detail']['problems'][0]['setting']")"
 printf 'not a preset' > .qa/bad.json
 t "D13 other import errors stay text" "str" "$(q -o .qa/out.json -F name=bad -F 'file=@.qa/bad.json;type=application/json' $U/api/presets/import; js "type(d['detail']).__name__")"
+python3 docs/qa_server.py reset config_validation >/dev/null
+q -o .qa/out.json $U/api/presets
+t "D14 list marks failing presets" "bad-types:2 race-only:1" "$(js "' '.join(f\"{p['file']}:{p['problems']}\" for p in sorted(d['presets'], key=lambda p: p['file']) if 'problems' in p)")"
+t "D14 not written to the file" "0" "$(python3 -c "print(open('.qa/data/presets/race-only.json','rb').read().decode('utf-16-le').count('\"problems\"'))")"
+python3 - <<'EOF'
+import json, pathlib
+p = pathlib.Path(".qa/data/cfg/event.json")
+d = json.loads(p.read_bytes().decode("utf-16-le").lstrip("\ufeff")); del d["track"]
+p.write_bytes(("\ufeff" + json.dumps(d)).encode("utf-16-le"))
+EOF
+t "D15 a partial preset saves" 200 "$(q -o .qa/out.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"name":"weather","configs":{"event":{"ambientTemp":20}}}' $U/api/presets)"
+before=$(live)
+t "D15 apply onto a file missing track" 422 "$(apply weather)"
+t "D15 names track" "track" "$(js "d['detail']['problems'][0]['setting']")"
+t "D15 nothing written" "$before" "$(live)"
+t "D15 a preset that sets track repairs it" 200 "$(apply track-only)"
 ```
 
 ### E. Limits
@@ -211,7 +260,13 @@ Only what the command line cannot show. Run `reset config_validation` first, sig
 | F8 | Import a file whose `configs` is `{"event": {"track": 7, "sessions": "Q"}}` | The import dialog stays open, with its error line and a list of both problems under it. |
 | F9 | Save the Balance of Performance form with 200 rows whose track was set to `1` through Advanced JSON | The list scrolls inside the dialog and ends with "…and 150 more". |
 | F10 | Repeat F1 at 375 px wide | The dialog fits the screen, long lines wrap, Close is reachable. |
-| F11 | Save each tab's form without changes, once each | "saved" every time, with no dialog. |
+| F11 | Save each tab's form without changes, once each | "saved" every time, with no dialog and no question. |
+| F12 | Network tab, Advanced JSON, delete the `lanDiscovery` and `maxConnections` lines, Save | A question names both settings and asks "Save anyway?". Cancel: nothing is sent and the text stays. OK: the "Not saved" dialog lists "Network — maxConnections: is missing…". Put `maxConnections` back and Save again: the question names only `lanDiscovery`; OK saves. |
+| F13 | `reset`, then set `ambientTemp` to `"hot"` in `cfg/event.json` (as in C5), open Race Weekend | A warning above the form lists "Race Weekend — ambientTemp: must be a number". The form works. After fixing the temperature in the form and saving, the tab reloads without the warning. |
+| F14 | `reset`, Presets tab | The cards `Race Only` and `Bad Types` say "⚠ needs fixing (1 problem)" and "(2 problems)"; the other cards do not. |
+| F15 | Corrupt `bop.json`, Preview on `With BoP` | The BoP part says the current file cannot be read and that applying will be refused. The Race Weekend part still lists its changes. |
+| F16 | Corrupt `bop.json`, import an export of `With BoP` and choose "Yes, apply and restart" | The dialog says the preset was imported but not applied, no changes were made and the server was not restarted, and lists the bop problem. Race Weekend still shows Monza. |
+| F17 | In F7's dialog | The race-only message explains that the server does not start without a practice or qualifying session and says to add one. |
 
 To select a file for F8 without a file picker, copy the `js` block for choosing files from section 4 of [preset-import-export-test-plan.md](preset-import-export-test-plan.md).
 
@@ -220,10 +275,11 @@ To select a file for F8 without a file picker, copy the `js` block for choosing 
 - Whether the real game server accepts every config that passes. The rules come from the Kunos handbook and the app's forms, not from running ACC.
 - Safari and Firefox: F2's line selection depends on the browser's error message, and only Chrome is tested here.
 - A disk error between two writes of one apply. `write_many()` checks first, but the writes themselves are not atomic.
-- Live files written by other tools in UTF-8 without a BOM (§7).
+- Whether the real game server reads UTF-8 files. The app reads them (C4) and always writes UTF-16LE with a BOM when it saves.
+- Whether the required settings (§2) are exactly what the real server needs. They are the minimum the user agreed on.
 
 ## 6. Report
 
 Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are any refused request that changes `cfg/`, any failure in B2 or F11, and a value problem shown as "[object Object]".
 
-**Prototype run, 2026-12-21:** groups A to E pass on the prototype of the design's backend code (`--proto`): 86 checks. On the unchanged app at `07ac3bc`, 56 fail, as they should. The checks that pass there guard existing behaviour (B2 to B4, C3, D1, D4, D6, D10, D11, D13, E2 at 31 levels, E5). Browser tests were not run, because the frontend is described in prose and not prototyped.
+**Prototype run, 2026-12-21, after the review:** groups A to E pass on the prototype of the design's backend code (`--proto`): 115 checks. On the unchanged app at `07ac3bc`, 70 of the 111 checks in groups B to E fail, as they should. The checks that pass there guard existing behaviour (B2 to B4, B9, C3, the C4 cases the old decoder already read, D1, D4, D6, D10, D11, D13, D14's file check, D15's partial save and repair, E2 at 31 levels, E5). Browser tests were not run, because the frontend is described in prose and not prototyped.
