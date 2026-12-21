@@ -24,6 +24,10 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 - Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages; it is fine for the `docs/qa_*.py` scripts.
 - Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
 
+## UI text
+
+- Use title case for all buttons and field labels unless told otherwise: "Import Preset", not "Import preset".
+
 ## Easy to get wrong
 
 - Files in `cfg/` and `presets/` are UTF-16LE with a BOM. Go through `ConfigStore` or `PresetStore`.
@@ -31,6 +35,10 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 - `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
 - Show user or file text with `el()` or `textContent`, never `innerHTML`.
 - The version number appears in five files; do not bump it unless asked.
+
+## GitHub
+
+- Issues are on the fork, `Crooked-One/matts-acc-manager` (`origin`). In a fresh clone `gh` may default to `upstream`; run `gh repo set-default Crooked-One/matts-acc-manager` once.
 
 ## Larger changes
 
