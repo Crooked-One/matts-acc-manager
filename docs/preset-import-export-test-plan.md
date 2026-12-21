@@ -1,0 +1,266 @@
+# Preset import/export: QA test plan
+
+For an AI agent checking an implementation of [preset-import-export-design.md](preset-import-export-design.md). "§" refers to sections of that document.
+
+## 1. Start and stop the test copy
+
+Run from the repo root:
+
+```sh
+python3 docs/qa_server.py start preset_transfer   # http://127.0.0.1:8390, sign in with admin / admin
+python3 docs/qa_server.py stop
+```
+
+| Command | Use it to |
+| --- | --- |
+| `restart` | Load backend code changes. Frontend changes only need a page reload. |
+| `reset` | Return to freshly seeded data. Do this before each test group. |
+| `status` | Show the address, folders and log files |
+| `docker ok\|fail\|missing\|slow\|none` | Choose how the fake Docker answers. `slow` makes the app wait 15 seconds. |
+| `clean` | Stop and delete `.qa/` |
+
+[qa_server.py](qa_server.py) runs this checkout's code, but all data lives in `.qa/`, which git ignores. Docker is a fake that logs restart requests to `.qa/docker.log`, so clicking **Yes, apply and restart** is safe here.
+
+**Rules**
+
+- Use `127.0.0.1`, not `localhost`. Otherwise the login cookie collides with the normal dev server on port 8383.
+- Do not run `test_auth_flow.py`. It changes the password of the dev server on port 8383.
+- Report problems; do not fix them. Do not edit app code or `./data`.
+- One agent per checkout at a time, because `.qa/` is shared.
+- Run `stop` when finished.
+
+**Seeded data**
+
+| Item | Contents |
+| --- | --- |
+| Live config | Monza, GT4, 17 car slots, one entry with the admin flag. Private values start with `LIVE-`. |
+| Preset `source` | All seven sections. Spa, GT3, admin flag set. Private values start with `SECRET-`. |
+| Preset `network-only` | Only `configuration`, so nothing can be exported |
+| Preset `bop-error` | `event`, plus a `bop` holding an `_error` marker |
+| Preset `Cup A/B` | Name contains `/`; its slug is `cup-a-b` |
+| Preset `unreadable` | Not valid JSON |
+| `.qa/fixtures/valid*` | Must import. The main one is Suzuka, GT2, "League Night". |
+| `.qa/fixtures/hostile*` | Must import with unsafe values removed (`secrets`) or shown as plain text (`html`) |
+| `.qa/fixtures/bad*` | Must be rejected with 422 |
+
+## 2. Problems already found in the design
+
+Building section 5 of the first draft in a scratch copy exposed these problems. The design now covers them, so all of these tests should pass. Check them first, because an implementation based on the older draft will fail them.
+
+| ID | Severity | Problem in the first draft | Now required | Test |
+| --- | --- | --- | --- | --- |
+| R1 | High | A file nested about 970 to 985 levels deep imported with 200, and then `GET /api/presets` returned 500, so the UI showed no presets at all | More than 32 levels is rejected with 422 | C5 |
+| R2 | Low | A line break in the export URL (`%0A`) split the activity-log entry in two | Export logs the slug | B5 |
+| R3 | Low | Exporting a preset file that holds `[]` returned 500 | 422 | B6 |
+| R4 | Medium | If a live file is corrupt, apply fails partway with earlier sections already written, and the message hid that | The message says some settings may have changed, and the editor tabs reload. The partial write itself is an existing issue (§10). | F12 |
+| R5 | Medium | Closing the dialog after pressing Yes was not defined | The work continues and a toast shows the outcome | F13 |
+
+## 3. Command-line tests
+
+Run every group with one command. It prints only failures and takes a few seconds, plus the automated tests.
+
+```bash
+python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
+```
+
+Add group letters, such as `B C`, to run only those. Groups B to D start from fresh data. To run a block by hand, run it from the repo root after `start`.
+
+### A. Scope and automated tests
+
+```sh
+. .qa/env.sh
+before=$(find data -type f -exec shasum {} + | shasum)
+.venv/bin/python test_preset_transfer.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
+t "A2 tests leave ./data alone" "$before" "$(find data -type f -exec shasum {} + | shasum)"
+BASE=1e25f60   # the commit the design was written against
+t "A3 no new dependencies" "" "$(git diff $BASE -- requirements.txt)"
+git diff --stat $BASE; git status --short
+```
+
+Then read the diff and confirm:
+
+- **A4** Only these files changed: `app/preset_transfer.py`, `app/preset_store.py`, `app/main.py`, `app/static/app.js`, `app/static/styles.css`, `test_preset_transfer.py`, `README.md` and `docs/`. Unrelated later commits are fine.
+- **A5** `PresetStore.save()` is unchanged, and the existing issues in §10 were not "fixed".
+- **A6** Imported text never reaches `innerHTML`.
+- **A7** The README Presets bullet covers all three points in §9.
+- **A8** `test_preset_transfer.py` covers every row of the §8 table.
+
+### B. Export
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
+q -D .qa/head.txt -o .qa/exp.json $U/api/presets/source/export
+t "B1 no private values" 0 "$(grep -c -E 'SECRET-|configuration|udpPort|maxCarSlots|dumpLeaderboards|latencyStrategy' .qa/exp.json)"
+t "B1 sections" "assistRules,bop,entrylist,event,eventRules,settings" "$(jq -r '.configs|keys|join(",")' .qa/exp.json)"
+t "B1 settings fields" 11 "$(jq '.configs.settings|length' .qa/exp.json)"
+t "B1 admin flag" 0 "$(jq '.configs.entrylist.entries[0].isServerAdmin' .qa/exp.json)"
+t "B1 Steam ID kept" S76561198000000023 "$(jq -r '.configs.entrylist.entries[0].drivers[0].playerID' .qa/exp.json)"
+t "B1 format" "acc-manager-preset 1 source Source Preset" "$(jq -r '"\(.format) \(.formatVersion) \(.preset.name) \(.preset.label)"' .qa/exp.json)"
+t "B2 file name" 1 "$(grep -i -c 'content-disposition: attachment; filename="source.accpreset.json"' .qa/head.txt)"
+t "B2 not cached" 1 "$(grep -i -c 'cache-control: no-store' .qa/head.txt)"
+t "B3 error section left out" "event" "$(q $U/api/presets/bop-error/export | jq -r '.configs|keys|join(",")')"
+t "B3 slash in name, by slug" 200 "$(code $U/api/presets/cup-a-b/export)"
+t "B4 missing" 404 "$(code $U/api/presets/nope/export)"
+t "B4 unreadable" 422 "$(code $U/api/presets/unreadable/export)"
+t "B4 nothing portable" 422 "$(code $U/api/presets/network-only/export)"
+t "B4 signed out" 401 "$(curl -s -o /dev/null -w '%{http_code}' $U/api/presets/source/export)"
+imp valid.accpreset.json "log probe" >/dev/null
+n=$(wc -l < .qa/data/log/manager.log)
+q -o /dev/null "$U/api/presets/log%0Aprobe/export"
+t "B5 one log line per export (R2)" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
+printf '\357\273\277[]' > .qa/data/presets/array.json   # UTF-8 with BOM
+t "B6 preset is not an object (R3)" 422 "$(code $U/api/presets/array/export)"
+```
+
+### C. Import
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
+before=$(live); i=0
+for f in $(cd .qa/fixtures && ls | grep '^bad' ); do
+  i=$((i+1)); t "C1 $f" 422 "$(imp $f bad$i)"
+  t "C1 $f: readable message" string "$(jq -r '.detail|type' .qa/out.json)"
+done
+t "C1 presets still load" 200 "$(code $U/api/presets)"
+t "C1 nothing saved" 5 "$(q $U/api/presets | jq '.presets|length')"
+for f in valid.accpreset.json "valid-copy (1).json" valid-UPPERCASE.JSON valid-event-only.accpreset.json valid-no-preset-names.accpreset.json valid-even-length.accpreset.json valid-odd-length.accpreset.json valid-utf8-bom.accpreset.json valid-utf16.accpreset.json; do
+  i=$((i+1)); t "C2 $f" 200 "$(imp "$f" good$i)"
+  t "C2 $f: content" suzuka "$(q $U/api/presets | jq -r ".presets[]|select(.name==\"good$i\").configs.event.track")"
+done
+t "C2 hostile-secrets" 200 "$(imp hostile-secrets.accpreset.json hostile)"
+saved=$(q $U/api/presets | jq -c '.presets[]|select(.name=="hostile")')
+t "C2 private values dropped" 0 "$(printf '%s' "$saved" | grep -c -E 'EVIL-|configuration|6666|maxCarSlots')"
+t "C2 admin flag cleared" 0 "$(printf '%s' "$saved" | jq '.configs.entrylist.entries[0].isServerAdmin')"
+t "C3 live config untouched by imports" "$before" "$(live)"
+
+t "C4 name exists" 409 "$(imp valid.accpreset.json source)"
+t "C4 name exists, other case" 409 "$(imp valid.accpreset.json SOURCE)"
+t "C4 not replaced yet" spa "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").configs.event.track')"
+t "C4 overwrite" 200 "$(imp valid.accpreset.json source -F overwrite=true)"
+t "C4 reports replaced" true "$(jq .replaced .qa/out.json)"
+t "C4 creation date kept" 2026-01-02T03:04:05 "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").created_at')"
+t "C4 blank name" 422 "$(imp valid.accpreset.json '   ')"
+t "C4 64 characters" 200 "$(imp valid.accpreset.json "$(printf 'a%.0s' $(seq 64))")"
+t "C4 65 characters" 422 "$(imp valid.accpreset.json "$(printf 'a%.0s' $(seq 65))")"
+t "C4 label of 101" 422 "$(imp valid.accpreset.json longlabel --form-string "label=$(printf 'a%.0s' $(seq 101))")"
+n=$(wc -l < .qa/data/log/manager.log)
+t "C4 line break in name" 200 "$(imp valid.accpreset.json 'two
+lines')"
+t "C4 one log line per import" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
+t "C4 signed out" 401 "$(curl -s -o /dev/null -w '%{http_code}' -F file=@.qa/fixtures/valid.accpreset.json -F name=x $U/api/presets/import)"
+
+worst=200
+for d in 30 31 $(seq 900 5 1000); do   # configs and event add two levels
+  python3 -c "print('{\"format\":\"acc-manager-preset\",\"formatVersion\":1,\"configs\":{\"event\":{\"track\":\"spa\",\"x\":'+'['*$d+']'*$d+'}}}')" > .qa/fixtures/deep.json
+  r=$(imp deep.json deep -F overwrite=true)
+  [ $d = 30 ] && t "C5 32 levels accepted" 200 "$r"
+  [ $d = 31 ] && t "C5 33 levels rejected" 422 "$r"
+  s=$(code $U/api/presets); [ "$s" = 200 ] || worst="$s at depth $d"
+  q -o /dev/null -X DELETE $U/api/presets/deep
+done
+t "C5 deep nesting never breaks the preset list (R1)" 200 "$worst"
+```
+
+### D. Apply, and existing behaviour
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
+q -o .qa/fixtures/roundtrip.json $U/api/presets/source/export
+t "D1 import own export" 200 "$(imp roundtrip.json roundtrip)"
+t "D1 apply" 200 "$(code -X POST $U/api/presets/roundtrip/apply)"
+q $U/api/config > .qa/cfg.json
+t "D1 race values changed" "spa GT3" "$(jq -r '"\(.event.track) \(.settings.carGroup)"' .qa/cfg.json)"
+t "D1 identity kept" "LIVE-server-name LIVE-join-pw LIVE-admin-pw LIVE-spec-pw LIVE-central-path 17 9500" \
+  "$(jq -r '"\(.settings.serverName) \(.settings.password) \(.settings.adminPassword) \(.settings.spectatorPassword) \(.settings.centralEntryListPath) \(.settings.maxCarSlots) \(.configuration.udpPort)"' .qa/cfg.json)"
+t "D1 entries replaced, no admin" "1 23 0" "$(jq -r '.entrylist.entries|"\(length) \(.[0].raceNumber) \(.[0].isServerAdmin)"' .qa/cfg.json)"
+
+python3 docs/qa_server.py reset preset_transfer >/dev/null
+imp valid-event-only.accpreset.json ev >/dev/null; code -X POST $U/api/presets/ev/apply >/dev/null
+q $U/api/config > .qa/cfg.json
+t "D2 missing sections left alone" "suzuka GT4 17 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
+
+t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","configs":{"settings":{"password":"kept"}}}' $U/api/presets)"
+t "D3 plain save keeps every field" kept "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").configs.settings.password')"
+t "D3 delete" 200 "$(code -X DELETE $U/api/presets/source)"
+t "D3 delete again" 404 "$(code -X DELETE $U/api/presets/source)"
+```
+
+## 4. Browser tests
+
+Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
+
+**Choosing and dropping files.** The system file picker cannot be driven, so run this once after each page load:
+
+```js
+window.qaDoc = (name, label, track = "suzuka") => JSON.stringify({ format: "acc-manager-preset", formatVersion: 1,
+  preset: { name, label }, configs: { settings: { carGroup: "GT2" }, event: { track, sessions: [{ sessionType: "Q" }, { sessionType: "R" }] } } });
+window.qaTransfer = (...files) => { const d = new DataTransfer(); files.forEach(([n, c]) => d.items.add(new File([c], n))); return d; };
+// qaPick(["a.json", text]) acts like choosing a file
+window.qaPick = (file) => { const i = document.querySelector("dialog[open] input[type=file]"); i.files = qaTransfer(file).files; i.dispatchEvent(new Event("change", { bubbles: true })); };
+// qaDrop(target, ["a.json", text], ...) acts like dropping files; returns true if the browser was stopped from opening them
+window.qaDrop = (target, ...files) => { const o = { dataTransfer: qaTransfer(...files), bubbles: true, cancelable: true };
+  target.dispatchEvent(new DragEvent("dragenter", o)); target.dispatchEvent(new DragEvent("dragover", o)); return !target.dispatchEvent(new DragEvent("drop", o)); };
+// the innermost element showing the drop zone text
+window.qaZone = () => [...document.querySelectorAll("dialog[open] *")].filter((e) => /Drag a preset file here/i.test(e.textContent)).pop();
+// qaSlow(ms) delays the import request
+window.qaSlow = (ms) => { const f = window.fetch; window.fetch = async (u, o) => { if (String(u).includes("/presets/import")) await new Promise((r) => setTimeout(r, ms)); return f(u, o); }; };
+"ready"
+```
+
+Click and type with the normal browser tools for everything else.
+
+| ID | Do this | Expected |
+| --- | --- | --- |
+| F1 | Look at the Presets tab | **Import preset** is in the "Saved presets" header. Every card has **Export** between Preview and Apply, except `unreadable`, which has none. The tooltip mentions driver names and Steam IDs. |
+| F2 | Run the export snippet below, then click **Export** on Source Preset, Cup A/B and Network Only | Source: `source.accpreset.json`, no `SECRET-`, success toast. Cup A/B: `cup-a-b.accpreset.json`. Network Only: error toast, no download. |
+| F3 | Open Import. Use Tab and Shift+Tab, then Esc. | Focus stays in the dialog and Esc closes it. The `<dialog>` is gone from the page. |
+| F4 | `qaPick(["league.accpreset (1).json", qaDoc("league-night","League Night")])` | File name shown, both fields prefilled, slug hint shown, Import enabled |
+| F5 | Type your own name first, then pick a file | Your name stays; only the empty label is filled |
+| F6 | One at a time: pick `["a.txt","x"]`; pick `["big.json","a".repeat(1048577)]`; drop two files on `qaZone()` | Each shows an error **inside the dialog**. The first two clear the selection and disable Import. The third says "Choose one file at a time" and keeps the current selection. |
+| F7 | `qaDrop(qaZone(), ["d.json", qaDoc("dropped","Dropped")])`, then `qaDrop(document.body, ["d.json", "{}"])` | The first selects the file. The second returns `true` and changes nothing. After closing the dialog, `qaDrop(document.body, …)` returns `false`. |
+| F8 | Pick a file named `source`. Tick **Replace existing preset**, then edit the name and change it back. | Warning shown and Import disabled until ticked. The box is unticked again after the edit. |
+| F9 | Pick `["bad.json","hello"]`, enter a name, Import. Then pick a good file. | "Import failed: the file is not valid JSON" in the dialog, with your input kept. The good file then imports. |
+| F10 | Import a preset and look at the result step. Press Enter. | Wording matches §6.3, including the restart warning. **No** has focus. Enter closes the dialog, the live config is unchanged and `.qa/docker.log` has no new line. The new card is listed. |
+| F11 | Open the Race Weekend tab, return, import, click **Yes, apply and restart** | Buttons disabled, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
+| F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | "applying it failed… Some settings may already have changed. The server was not restarted", with one **Close** button. No new line in `.qa/docker.log`. The Race Weekend tab shows what is now in the live file, even if it was open before (R4). Run `reset` afterwards. |
+| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | The dialog closes, the work carries on, and a toast shows the "restart was not confirmed" message (R5). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
+| F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. For `slow` the reason is "no response from Docker". The config **was** applied. Set `docker ok` afterwards. |
+| F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | The replace warning appears (from the 409). Ticking it lets the import through, and the result says it replaced the existing preset. |
+| F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | Import is disabled while uploading. After closing, a toast shows the result, the list refreshes, and the dialog does not reopen. Reload the page to remove the delay. |
+| F17 | Pick a file, change the name, then pick the same file again | The second choice is handled. Also confirm the file input's `value` is empty after a pick. |
+| F18 | Import `qaDoc('<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">')`. Go through the result step, Preview, Yes, Race Weekend and Dashboard. | The text is shown literally and `window.__xss` stays `undefined` |
+| F19 | Import with the name `Night 1/2`, then click Yes | Applies correctly, because the slug is used |
+| F20 | With the page open, run `fetch("/logout")`, then click Export. Sign in and repeat with an import. | Both go to the login page |
+| F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, buttons stacked, no sideways scrolling. Reset the viewport afterwards. |
+| F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import preset** is still shown when the list is empty. |
+| F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
+
+**Export snippet for F2.** It captures the file instead of saving it, so nothing is downloaded. Afterwards read `await qaExports[0].blob.text()`.
+
+```js
+window.qaExports = []; const mk = URL.createObjectURL; let last;
+URL.createObjectURL = (b) => { last = b; return mk.call(URL, b); };
+HTMLAnchorElement.prototype.click = function () { qaExports.push({ name: this.download, blob: last }); };
+"ready"
+```
+
+Reload the page to undo it. Then do one real Export click to confirm that the browser downloads the file, asking the user first if your rules require it.
+
+## 5. What this plan cannot cover
+
+A person should check these on a real server:
+
+- Restarting the real game container, with someone connected. Docker allows a container about 10 seconds to stop and the app waits 15, so a slow but successful restart may be reported as "not confirmed".
+- That ACC accepts an imported configuration and starts the right session.
+- Dragging a file from Finder or Explorer. The tests above simulate this.
+- Safari and Firefox.
+
+## 6. Report
+
+Write `.qa/report.md` and summarise it in your reply:
+
+- The commit tested, and whether there were uncommitted changes.
+- One line per test ID: PASS, FAIL, or NOT RUN with the reason.
+- For each FAIL: the steps, expected and actual results, the response or a screenshot, and the design section.
+- The outcome of R1 to R5.
+- A verdict: ready, ready with minor issues, or not ready. Any leaked private value, any restart without a Yes, and R1 are blockers.
