@@ -19,6 +19,7 @@ import httpx
 SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
 CONTAINER = os.environ.get("ACC_DOCKER_CONTAINER", "AssettoCorsaCompetizione")
 ACTIONS = ("start", "stop", "restart")
+TIMEOUT_SECONDS = 15
 
 
 class DockerCtl:
@@ -30,8 +31,22 @@ class DockerCtl:
         return httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=self.socket),
             base_url="http://localhost",
-            timeout=15.0,
+            timeout=TIMEOUT_SECONDS,
         )
+
+    def _explain(self, e: httpx.HTTPError) -> str:
+        """A short reason to show to the user."""
+        if isinstance(e, httpx.TimeoutException):
+            return f"no response from Docker within {TIMEOUT_SECONDS} seconds"
+        if isinstance(e, httpx.HTTPStatusError):
+            if e.response.status_code == 404:
+                return f"container “{self.container}” not found"
+            try:
+                message = str(e.response.json()["message"])[:200]
+            except (ValueError, KeyError, TypeError):
+                message = ""
+            return f"Docker reported an error (HTTP {e.response.status_code})" + (f": {message}" if message else "")
+        return "cannot reach Docker" + (f": {e}" if str(e) else "")
 
     def _unavailable(self, reason: str) -> dict[str, Any]:
         return {"ok": False, "error": reason,
@@ -52,6 +67,8 @@ class DockerCtl:
                     "status": state.get("Status", "unknown"),
                     "running": state.get("Running", False),
                 }
+        except httpx.HTTPError as e:
+            return {"ok": False, "error": self._explain(e)}
         except FileNotFoundError:
             return {"ok": False, "error": f"docker socket not found at {self.socket}",
                     "hint": "mount /var/run/docker.sock into the manager container to enable control"}
@@ -70,6 +87,8 @@ class DockerCtl:
                     return {"ok": True, "action": action, "note": "already in desired state"}
                 r.raise_for_status()
                 return {"ok": True, "action": action}
+        except httpx.HTTPError as e:
+            return {"ok": False, "error": self._explain(e)}
         except FileNotFoundError:
             return {"ok": False, "error": f"docker socket not found at {self.socket}",
                     "hint": "mount /var/run/docker.sock into the manager container to enable control"}

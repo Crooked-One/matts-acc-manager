@@ -4,6 +4,8 @@ Status: ready to implement. Written against commit `1e25f60` (v0.2.7) on 2026-12
 
 Test plan: [preset-import-export-test-plan.md](preset-import-export-test-plan.md).
 
+Changed after QA: [preset-import-export-changes.md](preset-import-export-changes.md) takes precedence where the two differ.
+
 ## 1. Summary
 
 Add an **Export** button to each saved preset and an **Import preset** button to the Presets tab.

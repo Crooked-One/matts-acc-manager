@@ -12,6 +12,8 @@ import shutil
 from pathlib import Path
 from typing import Any
 
+from .config_rules import ConfigProblems, check_file
+
 # Logical name -> filename in the cfg folder
 CONFIG_FILES: dict[str, str] = {
     "configuration": "configuration.json",
@@ -82,6 +84,14 @@ def default_for(name: str) -> dict[str, Any]:
     return json.loads(json.dumps(defaults.get(name, {})))
 
 
+class ConfigUnreadable(ValueError):
+    """A live file that is not valid JSON. `line` and `column` count from 1 in `text`."""
+
+    def __init__(self, name: str, filename: str, error: json.JSONDecodeError, text: str):
+        self.name, self.text, self.line, self.column = name, text, error.lineno, error.colno
+        super().__init__(f"{filename} is not valid JSON: {error.msg} (line {error.lineno}, column {error.colno})")
+
+
 class ConfigStore:
     def __init__(self, cfg_dir: str | Path):
         self.cfg_dir = Path(cfg_dir)
@@ -107,18 +117,14 @@ class ConfigStore:
     # ---------- read ----------
     @staticmethod
     def _decode(raw: bytes) -> str:
-        # Accept UTF-16LE (with or without BOM) or plain UTF-8
+        """UTF-16LE with a BOM (what ACC and this app write), UTF-16LE without one,
+        or UTF-8 with or without a BOM (what text editors write). Config text starts
+        with an ASCII character, so UTF-16LE has a zero second byte and UTF-8 never does."""
         if raw.startswith(b"\xff\xfe"):
-            return raw.decode("utf-16-le")[1:]  # strip BOM char
-        if raw[:2] in (b"{\"",) or raw.startswith(b"\xef\xbb\xbf"):
-            try:
-                return raw.decode("utf-8-sig")
-            except UnicodeDecodeError:
-                pass
-        try:
-            return raw.decode("utf-16-le")
-        except UnicodeDecodeError:
-            return raw.decode("utf-8-sig", errors="replace")
+            return raw[2:].decode("utf-16-le", errors="replace")
+        if len(raw) >= 2 and raw[1] == 0:
+            return raw.decode("utf-16-le", errors="replace")
+        return raw.decode("utf-8-sig", errors="replace")
 
     def read(self, name: str) -> dict[str, Any]:
         p = self.path_for(name)
@@ -126,17 +132,22 @@ class ConfigStore:
             # Missing files (optional ones especially) fall back to sensible
             # defaults so the GUI can present a full form from the start.
             return default_for(name)
-        return json.loads(self._decode(p.read_bytes()))
+        text = self._decode(p.read_bytes())
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as e:
+            raise ConfigUnreadable(name, p.name, e, text) from e
 
     def read_all_present(self) -> dict[str, Any]:
+        """Every file that exists. An unreadable one becomes {"_error": message}, which
+        PresetStore.save() refuses."""
         result = {}
         for name in CONFIG_FILES:
-            p = self.path_for(name)
-            if p.is_file():
+            if self.path_for(name).is_file():
                 try:
-                    result[name] = json.loads(self._decode(p.read_bytes()))
-                except json.JSONDecodeError as e:
-                    result[name] = {"_error": f"Invalid JSON: {e}"}
+                    result[name] = self.read(name)
+                except ConfigUnreadable as e:
+                    result[name] = {"_error": str(e)}
         return result
 
     # ---------- write ----------
@@ -151,12 +162,12 @@ class ConfigStore:
         return dest
 
     def write(self, name: str, data: dict[str, Any], backup: bool = True) -> dict[str, Any]:
-        """Validate and write one config file as UTF-16LE with BOM."""
+        """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems."""
         if name not in CONFIG_FILES:
             raise KeyError(f"Unknown config section '{name}'")
-        errors = self.validate(name, data)
-        if errors:
-            raise ValueError("; ".join(errors))
+        problems = self.validate(name, data)
+        if problems:
+            raise ConfigProblems(problems)
         p = self.path_for(name)
         backup_path = self._backup(name) if backup else None
         self.cfg_dir.mkdir(parents=True, exist_ok=True)
@@ -164,23 +175,17 @@ class ConfigStore:
         p.write_bytes(payload.encode("utf-16-le"))
         return {"written": str(p), "bytes": p.stat().st_size, "backup": str(backup_path) if backup_path else None}
 
-    # ---------- validation (light sanity checks) ----------
-    def validate(self, name: str, data: dict[str, Any]) -> list[str]:
-        errs: list[str] = []
-        if not isinstance(data, dict):
-            return ["Top level must be a JSON object"]
+    def write_many(self, changes: dict[str, dict[str, Any]]) -> None:
+        """Check every section, then write them all. Raises ConfigProblems before
+        writing anything. A disk error during the writes can still stop partway."""
+        problems = [p for name, data in changes.items() for p in self.validate(name, data)]
+        if problems:
+            raise ConfigProblems(problems)
+        for name, data in changes.items():
+            self.write(name, data)
 
-        if name == "configuration":
-            for key in ("udpPort", "tcpPort", "maxConnections"):
-                if key in data and not isinstance(data[key], int):
-                    errs.append(f"{key} must be a number")
-        elif name == "settings":
-            if "serverName" in data and not str(data.get("serverName", "")).strip():
-                errs.append("serverName must not be empty")
-        elif name == "event":
-            sessions = data.get("sessions")
-            if isinstance(sessions, list):
-                types = [str(s.get("sessionType", s.get("type", ""))).lower() for s in sessions if isinstance(s, dict)]
-                if sessions and not any(t not in ("race", "") for t in types):
-                    errs.append("The race weekend needs at least one non-race session (e.g. practice or qualifying) or the server will not start")
+    # ---------- validation: the rules are in config_rules.py ----------
+    def validate(self, name: str, data: Any) -> list[dict[str, str]]:
+        """Problems in a whole live file, required settings included."""
+        errs = check_file(name, data)
         return errs
