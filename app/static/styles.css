@@ -132,6 +132,16 @@ textarea.editor {
 }
 .toast.ok { border-color: var(--ok); } .toast.err { border-color: var(--err); }
 .hidden { display: none; }
+#notices {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 11;
+  width: min(560px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 8px;
+}
+.notice {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between;
+  background: var(--panel2); border: 1px solid var(--err); border-radius: 8px; padding: 10px 14px; font-size: .9rem;
+}
+.notice span { overflow-wrap: anywhere; min-width: 0; }
+.notice button { flex: none; }
 /* ---------- presets ---------- */
 /* Save row: both fields keep room for hints underneath (absolutely positioned),
    so the inputs and the save button all sit on one line. */

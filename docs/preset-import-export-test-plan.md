@@ -1,6 +1,8 @@
 # Preset import/export: QA test plan
 
-For an AI agent checking an implementation of [preset-import-export-design.md](preset-import-export-design.md). "§" refers to sections of that document.
+For an AI agent checking an implementation of [preset-import-export-design.md](preset-import-export-design.md) with the changes in [preset-import-export-changes.md](preset-import-export-changes.md). "§" refers to sections of the design and "Change §" to sections of the change document. Where they differ, the change document wins.
+
+Revised on 2026-12-21 after a QA run of commit `7487786`. That commit predates the changes, so it fails the tests marked **new** or **changed**.
 
 ## 1. Start and stop the test copy
 
@@ -28,14 +30,15 @@ python3 docs/qa_server.py stop
 - Report problems; do not fix them. Do not edit app code or `./data`.
 - One agent per checkout at a time, because `.qa/` is shared.
 - Run `stop` when finished.
+- For section 4, keep the Browser pane visible. A hidden pane draws no animation frames, and Chromium then delays the dialog's `close` event. Old dialogs stay in the page and the tests give false results.
 
 **Seeded data**
 
 | Item | Contents |
 | --- | --- |
 | Live config | Monza, GT4, 17 car slots, one entry with the admin flag. Private values start with `LIVE-`. |
-| Preset `source` | All seven sections. Spa, GT3, admin flag set. Private values start with `SECRET-`. |
-| Preset `network-only` | Only `configuration`, so nothing can be exported |
+| Preset `source` | A preset from an older version: all seven sections, including the server values that new presets leave out. Spa, GT3, admin flag set. Private values start with `SECRET-`. |
+| Preset `network-only` | Only `configuration`, so it holds no race settings |
 | Preset `bop-error` | `event`, plus a `bop` holding an `_error` marker |
 | Preset `Cup A/B` | Name contains `/`; its slug is `cup-a-b` |
 | Preset `unreadable` | Not valid JSON |
@@ -55,6 +58,19 @@ Building section 5 of the first draft in a scratch copy exposed these problems. 
 | R4 | Medium | If a live file is corrupt, apply fails partway with earlier sections already written, and the message hid that | The message says some settings may have changed, and the editor tabs reload. The partial write itself is an existing issue (§10). | F12 |
 | R5 | Medium | Closing the dialog after pressing Yes was not defined | The work continues and a toast shows the outcome | F13 |
 
+**Found by the QA run of `7487786`** (Change §2):
+
+| ID | Severity | Problem | Now required | Test |
+| --- | --- | --- | --- | --- |
+| Q1 | Medium | A second file kept the first file's name | Untouched fields are refilled | F24 |
+| Q2 | Medium | Replacing a preset lost its server values | Presets never hold server values; old ones are ignored | E1 to E3, D3 |
+| Q3 | Medium | Admin ticks were cleared without a warning | The dialog says so | F25 |
+| Q4 | Medium | Presets with `/` in the name could not be applied or deleted | They can | F26 |
+| Q5 | Low | Values of the wrong type were accepted | 422 | C6 |
+| Q6 | Low | Failure messages vanished after 3.5 seconds | They stay until dismissed | F13, F27 |
+| Q7 | Low | Docker errors were raw library text | Plain wording | F14 |
+| Q8 | Low | Names too long to import could be saved | Same limits everywhere | E4, F28 |
+
 ## 3. Command-line tests
 
 Run every group with one command. It prints only failures and takes a few seconds, plus the automated tests.
@@ -63,7 +79,7 @@ Run every group with one command. It prints only failures and takes a few second
 python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
 ```
 
-Add group letters, such as `B C`, to run only those. Groups B to D start from fresh data. To run a block by hand, run it from the repo root after `start`.
+Add group letters, such as `B C`, to run only those. Groups B to E start from fresh data. To run a block by hand, run it from the repo root after `start`.
 
 ### A. Scope and automated tests
 
@@ -79,11 +95,11 @@ git diff --stat $BASE; git status --short
 
 Then read the diff and confirm:
 
-- **A4** Only these files changed: `app/preset_transfer.py`, `app/preset_store.py`, `app/main.py`, `app/static/app.js`, `app/static/styles.css`, `test_preset_transfer.py`, `README.md` and `docs/`. Unrelated later commits are fine.
-- **A5** `PresetStore.save()` is unchanged, and the existing issues in §10 were not "fixed".
-- **A6** Imported text never reaches `innerHTML`.
-- **A7** The README Presets bullet covers all three points in §9.
-- **A8** `test_preset_transfer.py` covers every row of the §8 table.
+- **A4** Only these files changed: `app/preset_transfer.py`, `app/preset_store.py`, `app/main.py`, `app/docker_ctl.py`, `app/static/app.js`, `app/static/styles.css`, `test_preset_transfer.py`, `README.md`, `docs/`, and the planning files `CLAUDE.md`, `.gitignore` and `.claude/skills/`. Unrelated later commits are fine.
+- **A5** (changed) The code matches the blocks in the change document. Of the existing issues in §10, only names with `/` and the `_error` marker are fixed.
+- **A6** Imported text and Docker error text never reach `innerHTML`.
+- **A7** The README Presets bullet covers all three points in §9 and says that server values are never part of a preset.
+- **A8** `test_preset_transfer.py` covers every row of the §8 table and has the tests in Change §8.
 
 ### B. Export
 
@@ -159,6 +175,18 @@ for d in 30 31 $(seq 900 5 1000); do   # configs and event add two levels
   q -o /dev/null -X DELETE $U/api/presets/deep
 done
 t "C5 deep nesting never breaks the preset list (R1)" 200 "$worst"
+
+n=$(q $U/api/presets | jq '.presets|length')
+typed() { printf '{"format":"acc-manager-preset","formatVersion":1,"configs":%s}' "$1" > .qa/fixtures/typed.json; imp typed.json typed -F overwrite=true; }
+for c in '{"settings":{"carGroup":7}}' '{"settings":{"allowAutoDQ":"yes"}}' '{"event":{"track":null}}' \
+         '{"event":{"track":{"a":1}}}' '{"event":{"sessions":[{"sessionType":["Q"]}]}}' '{"event":{"sessions":[{"hourOfDay":"10"}]}}' \
+         '{"eventRules":{"tyreSetCount":"4"}}' '{"assistRules":{"disableAutosteer":{}}}' '{"entrylist":{"entries":[{"raceNumber":"x"}]}}' \
+         '{"entrylist":{"entries":[{"drivers":[{"playerID":7}]}]}}' '{"bop":{"entries":[{"track":5}]}}'; do
+  t "C6 wrong type rejected (new, Q5): $c" 422 "$(typed "$c")"
+  t "C6 readable message: $c" 1 "$(jq -r .detail .qa/out.json | grep -c 'must be')"
+done
+t "C6 nothing saved" "$n" "$(q $U/api/presets | jq '.presets|length')"
+t "C6 true, false and unknown keys allowed" 200 "$(typed '{"eventRules":{"isRefuellingAllowedInRace":true,"futureKey":[1]}}')"
 ```
 
 ### D. Apply, and existing behaviour
@@ -179,10 +207,47 @@ imp valid-event-only.accpreset.json ev >/dev/null; code -X POST $U/api/presets/e
 q $U/api/config > .qa/cfg.json
 t "D2 missing sections left alone" "suzuka GT4 17 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
 
-t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","configs":{"settings":{"password":"kept"}}}' $U/api/presets)"
-t "D3 plain save keeps every field" kept "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").configs.settings.password')"
+t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
+t "D3 plain save drops server values (changed, Q2)" '{"carGroup":"GTC"}' "$(q $U/api/presets | jq -c '.presets[]|select(.name=="source").configs.settings')"
 t "D3 delete" 200 "$(code -X DELETE $U/api/presets/source)"
 t "D3 delete again" 404 "$(code -X DELETE $U/api/presets/source)"
+```
+
+### E. Presets hold race settings only (new)
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
+save() { code -H 'Content-Type: application/json' -d "$1" $U/api/presets; }
+stored() { python3 -c "import sys;print(open('.qa/data/presets/'+sys.argv[1]+'.json','rb').read().decode('utf-16'))" "$1"; }
+before=$(live)
+q $U/api/config | jq '{name:"snap",label:"",configs:.}' > .qa/snap.json
+t "E1 save a snapshot of the live config" 200 "$(save @.qa/snap.json)"
+t "E1 no server values on disk" 0 "$(stored snap | grep -c -E 'LIVE-(server|join|admin|spec|central|unknown)|configuration|udpPort|maxCarSlots|dumpLeaderboards|latencyStrategy')"
+t "E1 sections" "assistRules,bop,entrylist,event,eventRules,settings" "$(stored snap | jq -r '.configs|keys|join(",")')"
+t "E1 admin tick kept" 1 "$(stored snap | jq '.configs.entrylist.entries[0].isServerAdmin')"
+t "E1 live config untouched" "$before" "$(live)"
+t "E2 network settings only" 422 "$(save '{"name":"net","configs":{"configuration":{"udpPort":1}}}')"
+
+file=$(shasum < .qa/data/presets/source.json)
+t "E3 list hides server values of old presets" 0 "$(q $U/api/presets | grep -c -E 'SECRET-(server|join|admin|spec|central|unknown)|udpPort|maxCarSlots')"
+t "E3 apply an old preset" 200 "$(code -X POST $U/api/presets/source/apply)"
+q $U/api/config > .qa/cfg.json
+t "E3 race values applied, admin kept" "spa GT3 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
+t "E3 server values kept" "LIVE-server-name LIVE-join-pw LIVE-admin-pw LIVE-spec-pw LIVE-central-path 17 9500" \
+  "$(jq -r '"\(.settings.serverName) \(.settings.password) \(.settings.adminPassword) \(.settings.spectatorPassword) \(.settings.centralEntryListPath) \(.settings.maxCarSlots) \(.configuration.udpPort)"' .qa/cfg.json)"
+t "E3 old file unchanged on disk" "$file" "$(shasum < .qa/data/presets/source.json)"
+code -X POST $U/api/presets/bop-error/apply > /dev/null
+t "E3 error marker never reaches the live file" null "$(q $U/api/config | jq -c '.bop._error')"
+t "E3 network-only applies nothing" '[]' "$(q -X POST $U/api/presets/network-only/apply | jq -c .applied)"
+
+limit() { jq -n --arg n "$1" --arg l "$2" '{name:$n,label:$l,configs:{event:{track:"spa"}}}' > .qa/limit.json; save @.qa/limit.json; }
+a() { printf 'a%.0s' $(seq "$1"); }
+t "E4 name of 64, label of 100" 200 "$(limit "$(a 64)" "$(a 100)")"
+t "E4 name of 65" 422 "$(limit "$(a 65)" "")"
+t "E4 label of 101" 422 "$(limit short "$(a 101)")"
+n=$(wc -l < .qa/data/log/manager.log)
+t "E4 line break in name" 200 "$(save '{"name":"two\nlines","configs":{"event":{"track":"spa"}}}')"
+t "E4 one log line per save" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
 ```
 
 ## 4. Browser tests
@@ -200,6 +265,8 @@ window.qaPick = (file) => { const i = document.querySelector("dialog[open] input
 // qaDrop(target, ["a.json", text], ...) acts like dropping files; returns true if the browser was stopped from opening them
 window.qaDrop = (target, ...files) => { const o = { dataTransfer: qaTransfer(...files), bubbles: true, cancelable: true };
   target.dispatchEvent(new DragEvent("dragenter", o)); target.dispatchEvent(new DragEvent("dragover", o)); return !target.dispatchEvent(new DragEvent("drop", o)); };
+// qaClose() closes the dialog and waits until it is gone; opening another one too early gives false results
+window.qaClose = async () => { document.querySelector("dialog").close(); while (document.querySelector("dialog")) await new Promise((r) => setTimeout(r, 25)); };
 // the innermost element showing the drop zone text
 window.qaZone = () => [...document.querySelectorAll("dialog[open] *")].filter((e) => /Drag a preset file here/i.test(e.textContent)).pop();
 // qaSlow(ms) delays the import request
@@ -211,8 +278,8 @@ Click and type with the normal browser tools for everything else.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| F1 | Look at the Presets tab | **Import preset** is in the "Saved presets" header. Every card has **Export** between Preview and Apply, except `unreadable`, which has none. The tooltip mentions driver names and Steam IDs. |
-| F2 | Run the export snippet below, then click **Export** on Source Preset, Cup A/B and Network Only | Source: `source.accpreset.json`, no `SECRET-`, success toast. Cup A/B: `cup-a-b.accpreset.json`. Network Only: error toast, no download. |
+| F1 | Look at the Presets tab | **Import preset** is in the "Saved presets" header. Every card has **Export** between Preview and Apply, except `unreadable` and Network Only, which have none. (changed) Network Only says "no race settings", and no card has a Network or Server chip. Source Preset has a "Race Options" chip. The tooltip mentions driver names and Steam IDs. |
+| F2 | Run the export snippet below, then click **Export** on Source Preset and Cup A/B. Run `await fetch("/api/presets/bop-error", {method: "DELETE"})` and click **Export** on BoP Error. | Source: `source.accpreset.json`, no `SECRET-`, success toast. Cup A/B: `cup-a-b.accpreset.json`. BoP Error: error toast, no download. |
 | F3 | Open Import. Use Tab and Shift+Tab, then Esc. | Focus stays in the dialog and Esc closes it. The `<dialog>` is gone from the page. |
 | F4 | `qaPick(["league.accpreset (1).json", qaDoc("league-night","League Night")])` | File name shown, both fields prefilled, slug hint shown, Import enabled |
 | F5 | Type your own name first, then pick a file | Your name stays; only the empty label is filled |
@@ -223,8 +290,8 @@ Click and type with the normal browser tools for everything else.
 | F10 | Import a preset and look at the result step. Press Enter. | Wording matches §6.3, including the restart warning. **No** has focus. Enter closes the dialog, the live config is unchanged and `.qa/docker.log` has no new line. The new card is listed. |
 | F11 | Open the Race Weekend tab, return, import, click **Yes, apply and restart** | Buttons disabled, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
 | F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | "applying it failed… Some settings may already have changed. The server was not restarted", with one **Close** button. No new line in `.qa/docker.log`. The Race Weekend tab shows what is now in the live file, even if it was open before (R4). Run `reset` afterwards. |
-| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | The dialog closes, the work carries on, and a toast shows the "restart was not confirmed" message (R5). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
-| F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. For `slow` the reason is "no response from Docker". The config **was** applied. Set `docker ok` afterwards. |
+| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | The dialog closes, the work carries on, and the "restart was not confirmed" message appears at the top of the page. (changed, Q6) It is still there after 10 seconds, survives a later toast and closes with **Dismiss** (R5). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
+| F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. (changed, Q7) The reasons are "Docker reported an error (HTTP 500): QA: simulated Docker failure", "container “qa-fake-acc-server” not found", "docker socket not found at …" and "no response from Docker within 15 seconds". No web links. The Dashboard shows the same text for `missing`. The config **was** applied. Set `docker ok` afterwards. |
 | F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | The replace warning appears (from the 409). Ticking it lets the import through, and the result says it replaced the existing preset. |
 | F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | Import is disabled while uploading. After closing, a toast shows the result, the list refreshes, and the dialog does not reopen. Reload the page to remove the delay. |
 | F17 | Pick a file, change the name, then pick the same file again | The second choice is handled. Also confirm the file input's `value` is empty after a pick. |
@@ -234,6 +301,11 @@ Click and type with the normal browser tools for everything else.
 | F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, buttons stacked, no sideways scrolling. Reset the viewport afterwards. |
 | F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import preset** is still shown when the list is empty. |
 | F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
+| F24 | (new, Q1) Pick `["mon.json", qaDoc("monday","Monday")]`, then `["fri.json", qaDoc("friday","Friday")]`. Then type the name `mine` and pick the first file again. Then empty the name and pick the second file. Last, pick `["none.json", "{}"]`. | friday / Friday. Then mine / Monday. Then friday / Friday. Then both empty. |
+| F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | The first result step says the entry list will be replaced and Server Admin ticks cleared. The second does not. **No** has focus in both. |
+| F26 | (new, Q4) On the Cup A/B card, click **Apply**, then **Delete** | Both succeed, and the card disappears |
+| F27 | (new, Q6) Run `qaSlow(3000)`, pick `["bad.json","hello"]`, enter a name, Import, close the dialog before it finishes | "Import failed: the file is not valid JSON" stays at the top until dismissed |
+| F28 | (new, Q8) Pick `["long.json", qaDoc("n".repeat(80), "Long")]`. Look at the save form. | The name is cut to 64 characters and imports. The save fields have `maxlength` 64 and 100, and the text above them says what is not saved. |
 
 **Export snippet for F2.** It captures the file instead of saving it, so nothing is downloaded. Afterwards read `await qaExports[0].blob.text()`.
 
@@ -254,6 +326,7 @@ A person should check these on a real server:
 - That ACC accepts an imported configuration and starts the right session.
 - Dragging a file from Finder or Explorer. The tests above simulate this.
 - Safari and Firefox.
+- That race rules and assists take effect. The app's help text says they need a join password, which presets never carry.
 
 ## 6. Report
 
@@ -262,5 +335,5 @@ Write `.qa/report.md` and summarise it in your reply:
 - The commit tested, and whether there were uncommitted changes.
 - One line per test ID: PASS, FAIL, or NOT RUN with the reason.
 - For each FAIL: the steps, expected and actual results, the response or a screenshot, and the design section.
-- The outcome of R1 to R5.
-- A verdict: ready, ready with minor issues, or not ready. Any leaked private value, any restart without a Yes, and R1 are blockers.
+- The outcome of R1 to R5 and Q1 to Q8.
+- A verdict: ready, ready with minor issues, or not ready. Any leaked private value, any restart without a Yes, any preset that changes a server value, and R1 are blockers.

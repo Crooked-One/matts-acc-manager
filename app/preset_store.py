@@ -7,7 +7,7 @@ A preset looks like:
   "created_at": "2026-12-18T13:16:05",
   "updated_at": "2026-12-18T13:16:05",
   "configs": {
-    "settings": {"serverName": "...", ...},
+    "settings": {"carGroup": "GT3", ...},
     "event": {"track": "spa", ...},
     ...
   }
@@ -15,6 +15,9 @@ A preset looks like:
 Only the sections/keys present are applied; the rest of the server's current
 config is left untouched (shallow merge per section). created_at/updated_at
 are maintained by save() and survive overwrites.
+
+Presets hold race settings only. Server name, passwords, car slots and network
+settings are removed on save, and ignored in older files that still have them.
 """
 from __future__ import annotations
 
@@ -25,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .config_store import CONFIG_FILES, ConfigStore
+from .preset_transfer import race_configs
 
 
 def slugify(name: str) -> str:
@@ -41,13 +45,20 @@ class PresetStore:
     def exists(self, name: str) -> bool:
         return self._path(name).is_file()
 
+    @staticmethod
+    def _load(p: Path) -> Any:
+        preset = json.loads(ConfigStore._decode(p.read_bytes()))
+        if isinstance(preset, dict) and isinstance(preset.get("configs"), dict):
+            preset["configs"] = race_configs(preset["configs"])
+        return preset
+
     def list(self) -> list[dict[str, Any]]:
         if not self.dir.is_dir():
             return []
         out = []
         for p in sorted(self.dir.glob("*.json")):
             try:
-                out.append(json.loads(ConfigStore._decode(p.read_bytes())))
+                out.append(self._load(p))
             except Exception:  # noqa: BLE001
                 out.append({"name": p.stem, "label": p.stem, "_error": "unparseable preset file"})
         return out
@@ -56,7 +67,7 @@ class PresetStore:
         p = self._path(name)
         if not p.is_file():
             raise FileNotFoundError(name)
-        return json.loads(ConfigStore._decode(p.read_bytes()))
+        return self._load(p)
 
     def save(self, preset: dict[str, Any]) -> dict[str, Any]:
         name = str(preset.get("name") or "").strip()
@@ -68,6 +79,9 @@ class PresetStore:
         for section in configs:
             if section not in CONFIG_FILES:
                 raise ValueError(f"unknown config section '{section}'")
+        preset["configs"] = race_configs(configs)
+        if not preset["configs"]:
+            raise ValueError("there are no race settings to save")
         self.dir.mkdir(parents=True, exist_ok=True)
         p = self._path(name)
         # Timestamps: keep the original creation time when overwriting.

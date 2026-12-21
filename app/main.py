@@ -295,24 +295,25 @@ def presets_import(
             "sections": list(configs), "replaced": replacing}
 
 
-@app.post("/api/presets")
-def presets_create(body: PresetBody, request: Request):
+def _save_preset(body: PresetBody, action: str, request: Request) -> dict:
     try:
-        result = presets.save(body.model_dump())
+        name = clean_text(body.name, "Preset Name", MAX_NAME_LEN)
+        label = clean_text(body.label, "Display Label", MAX_LABEL_LEN) or name
+        result = presets.save({"name": name, "label": label, "configs": body.configs})
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    activity.record("saved preset", detail=body.name, user=_user(request))
+    activity.record(action, detail=name, user=_user(request))
     return result
+
+
+@app.post("/api/presets")
+def presets_create(body: PresetBody, request: Request):
+    return _save_preset(body, "saved preset", request)
 
 
 @app.put("/api/presets/{name}")
 def presets_update(name: str, body: PresetBody, request: Request):
-    try:
-        result = presets.save(body.model_dump())
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-    activity.record("updated preset", detail=body.name, user=_user(request))
-    return result
+    return _save_preset(body, "updated preset", request)
 
 
 @app.delete("/api/presets/{name}")

@@ -133,6 +133,15 @@ function toast(msg, kind = "ok") {
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
 
+/* A failure the user must not miss: unlike a toast, it stays until dismissed. */
+function notice(msg) {
+  let box = $("#notices");
+  if (!box) { box = el("div", { id: "notices" }); document.body.appendChild(box); }
+  const n = el("div", { class: "notice", role: "alert" }, el("span", {}, msg),
+    el("button", { type: "button", class: "small", onclick: () => n.remove() }, "Dismiss"));
+  box.appendChild(n);
+}
+
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
@@ -786,7 +795,7 @@ async function loadDockerStatus() {
       box.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>${s.container}: <strong>${s.status}</strong>`;
       if (side) side.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>server ${s.running ? "running" : "stopped"}`;
     } else {
-      box.innerHTML = `<span class="dot warn"></span>${s.error}${s.hint ? " — " + s.hint : ""}`;
+      box.replaceChildren(el("span", { class: "dot warn" }), `${s.error}${s.hint ? " — " + s.hint : ""}`);
       if (side) side.innerHTML = `<span class="dot warn"></span>status unknown`;
     }
   } catch (e) {
@@ -814,6 +823,7 @@ function fmtStamp(iso) {
 
 /* Friendly section name (from the tab list) for a config file key. */
 function sectionLabel(file) {
+  if (file === "settings") return "Race Options"; // presets leave out the server values of that tab
   const tab = CONFIG_TABS.find((t) => t.file === file);
   return tab ? tab.label : file;
 }
@@ -832,7 +842,7 @@ async function loadPresets() {
   const savePanel = el("div", { class: "panel" });
   savePanel.appendChild(el("h2", {}, "Save a preset"));
   savePanel.appendChild(el("p", { class: "hint muted", style: "margin:0 0 14px" },
-    "Snapshots the server's current config files. Applying a preset merges its sections into the live config."));
+    "Saves the current race settings: race weekend, rules, assists, entry list, balance of performance and race options. Server name, passwords, car slots and network settings stay with the server."));
 
   const mkField = (label, tip, input) => {
     const f = el("div", { class: "field" });
@@ -843,8 +853,8 @@ async function loadPresets() {
     return f;
   };
 
-  const nameInput = el("input", { type: "text", placeholder: "preset name, e.g. league-night" });
-  const labelInput = el("input", { type: "text", placeholder: "display label, e.g. League Night" });
+  const nameInput = el("input", { type: "text", maxlength: "64", placeholder: "preset name, e.g. league-night" });
+  const labelInput = el("input", { type: "text", maxlength: "100", placeholder: "display label, e.g. League Night" });
   const nameHint = el("p", { class: "preset-hint" });
   const overwriteHint = el("p", { class: "preset-hint warn hidden" });
 
@@ -853,7 +863,7 @@ async function loadPresets() {
   hintBox.append(nameHint, overwriteHint);
   nameField.append(hintBox);
   const labelField = mkField("Display Label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
-  const saveBtn = el("button", { class: "primary" }, "💾 Save current server config as preset");
+  const saveBtn = el("button", { class: "primary" }, "💾 Save current race settings as preset");
 
   const refreshHints = () => {
     const raw = nameInput.value.trim();
@@ -906,6 +916,7 @@ async function loadPresets() {
     const sections = p.configs ? Object.keys(p.configs) : [];
     const bits = [];
     if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
+    else if (!p._error) bits.push("no race settings");
     const stamp = fmtStamp(p.updated_at || p.created_at);
     if (stamp) bits.push(`updated ${stamp}`);
     if (bits.length) info.appendChild(el("div", { class: "preset-meta" }, bits.join(" · ")));
@@ -938,7 +949,8 @@ function reloadConfigTabs() {
 
 async function applyPreset(p) {
   try {
-    const res = await api(`/api/presets/${encodeURIComponent(p.name)}/apply`, { method: "POST" });
+    // The slug, not the name: a name containing "/" returns 404 even when encoded.
+    const res = await api(`/api/presets/${presetSlug(p.name || p.label || "")}/apply`, { method: "POST" });
     toast(`Applied “${p.label || p.name}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     reloadConfigTabs();
   } catch (e) { toast("Apply failed: " + e.message, "err"); }
@@ -1026,11 +1038,20 @@ function openImportDialog(existingSlugs) {
   };
   const nameChanged = () => { replaceBox.checked = false; refresh(); };
 
+  const typed = new Set(); // fields the user filled in; choosing a file never changes these
+  const prefill = (info) => {
+    for (const [input, value] of [[nameInput, info?.name], [labelInput, info?.label]]) {
+      if (!typed.has(input)) input.value = typeof value === "string" ? value.trim().slice(0, input.maxLength) : "";
+    }
+  };
+
   const selectFile = async (picked) => {
     let problem = "";
     if (!picked.name.toLowerCase().endsWith(".json")) problem = "Choose a preset file with a name ending in .json";
     else if (picked.size > MAX_IMPORT_BYTES) problem = "The file is too large (limit 1 MB)";
     file = problem ? null : picked;
+    replaceBox.checked = false; // the user agreed to it for the previous file
+    if (!problem) prefill(null); // forget what the previous file filled in
     showError(problem);
     refresh();
     if (problem) return;
@@ -1048,8 +1069,8 @@ function openImportDialog(existingSlugs) {
     if (file !== picked) return; // another file was chosen meanwhile
     let info;
     try { info = JSON.parse(text)?.preset; } catch (e) { /* the server gives the final answer */ }
-    if (typeof info?.label === "string" && !labelInput.value.trim()) labelInput.value = info.label;
-    if (typeof info?.name === "string" && !nameInput.value.trim()) { nameInput.value = info.name; nameChanged(); }
+    prefill(info);
+    refresh();
   };
 
   fileInput.addEventListener("change", () => {
@@ -1071,6 +1092,7 @@ function openImportDialog(existingSlugs) {
   nameInput.addEventListener("input", nameChanged);
   replaceBox.addEventListener("change", refresh);
   for (const input of [nameInput, labelInput]) {
+    input.addEventListener("input", () => { if (input.value.trim()) typed.add(input); else typed.delete(input); });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); importBtn.click(); } });
   }
 
@@ -1095,7 +1117,7 @@ function openImportDialog(existingSlugs) {
       if (e.status === 409) { existingSlugs.add(presetSlug(name)); replaceBox.checked = false; }
       refresh();
       showError("Import failed: " + e.message);
-      if (!dialog.open) { loadPresets(); toast("Import failed: " + e.message, "err"); }
+      if (!dialog.open) { loadPresets(); notice("Import failed: " + e.message); }
     }
   };
 
@@ -1123,7 +1145,8 @@ function showImportResult(dialog, res) {
     // Closing the dialog did not cancel the work, so always report the outcome.
     if (!problem || !dialog.open) {
       dialog.close();
-      toast(problem || `“${res.label}” is now active. The server is restarting.`, problem ? "err" : "ok");
+      if (problem) notice(problem);
+      else toast(`“${res.label}” is now active. The server is restarting.`, "ok");
       return;
     }
     const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
@@ -1138,6 +1161,8 @@ function showImportResult(dialog, res) {
     el("p", {}, "Would you like to make it the active configuration?"),
     el("p", { class: "dialog-warning" },
       "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
+    ...(res.sections.includes("entrylist") ? [el("p", { class: "dialog-warning" },
+      "⚠ This preset has an entry list. It will replace your current one, and all Server Admin ticks will be cleared. To restore them, tick your admins again in the Entry List tab and restart.")] : []),
     status, el("div", { class: "dialog-actions" }, noBtn, yesBtn));
   noBtn.focus(); // so that pressing Enter by accident does not restart the server
 }
@@ -1163,7 +1188,7 @@ async function activatePreset(slug) {
 async function deletePreset(p) {
   if (!confirm(`Delete preset “${p.label || p.name}”? This cannot be undone.`)) return;
   try {
-    await api(`/api/presets/${encodeURIComponent(p.name)}`, { method: "DELETE" });
+    await api(`/api/presets/${presetSlug(p.name || p.label || "")}`, { method: "DELETE" });
     toast("Preset deleted", "ok");
     loadPresets();
   } catch (e) { toast("Delete failed: " + e.message, "err"); }

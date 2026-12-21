@@ -1,4 +1,4 @@
-"""Portable preset files: build them for export, check them on import.
+"""What a preset may hold, and portable preset files for export and import.
 
 A portable file holds only race-related values. Server identity, passwords,
 network settings and admin rights are removed on export AND again on import,
@@ -29,6 +29,68 @@ PORTABLE_SETTINGS = frozenset({
     "shortFormationLap", "formationLapType", "doDriverSwapBroadcast",
     "allowAutoDQ", "randomizeTrackWhenEmpty",
 })
+
+
+# Expected types of the values ACC reads, checked on import. Keys not listed pass.
+TEXT_KEYS = frozenset({
+    "carGroup", "track", "metaData", "sessionType", "customCar",
+    "firstName", "lastName", "shortName", "playerID",
+})
+NUMBER_KEYS = (PORTABLE_SETTINGS - TEXT_KEYS) | frozenset({
+    # event and its sessions
+    "ambientTemp", "cloudLevel", "rain", "weatherRandomness", "preRaceWaitingTimeSeconds",
+    "sessionOverTimeSeconds", "postQualySeconds", "postRaceSeconds",
+    "hourOfDay", "dayOfWeekend", "timeMultiplier", "sessionDurationMinutes",
+    # eventRules
+    "qualifyStandingType", "pitWindowLengthSec", "driverStintTimeSec", "mandatoryPitstopCount",
+    "maxTotalDrivingTime", "maxDriversCount", "isRefuellingAllowedInRace", "isRefuellingTimeFixed",
+    "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
+    "isMandatoryPitstopSwapDriverRequired", "tyreSetCount",
+    # assistRules
+    "stabilityControlLevelMax", "disableAutosteer", "disableAutoLights", "disableAutoWiper",
+    "disableAutoEngineStart", "disableAutoPitLimiter", "disableAutoGear", "disableAutoClutch",
+    "disableIdealLine",
+    # entrylist and bop
+    "forceEntryList", "raceNumber", "forcedCarModel", "overrideDriverInfo", "defaultGridPosition",
+    "overrideCarModelForCustomCar", "driverCategory", "carModel", "ballastKg", "restrictor",
+})
+
+
+def race_configs(configs: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return only the race settings: what any preset on this server may hold.
+
+    Unlike portable_configs() this keeps admin ticks, because the preset stays on
+    this server, and it skips malformed sections instead of raising.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for section in PORTABLE_SECTIONS:
+        values = configs.get(section)
+        if not isinstance(values, dict) or "_error" in values:
+            continue
+        if section == "settings":
+            values = {k: v for k, v in values.items() if k in PORTABLE_SETTINGS}
+        if values:
+            out[section] = values
+    return out
+
+
+def check_types(configs: dict[str, dict[str, Any]]) -> None:
+    """Raise ValueError if a known setting has the wrong type. Call after portable_configs()."""
+    for section, values in configs.items():
+        rows = [values]
+        if section == "event":
+            rows += values.get("sessions", [])
+        elif section in ("entrylist", "bop"):
+            rows += values.get("entries", [])
+        if section == "entrylist":
+            rows += [d for entry in values.get("entries", []) for d in entry.get("drivers", [])]
+        for row in rows:
+            for key, value in row.items():
+                if key in TEXT_KEYS and not isinstance(value, str):
+                    raise ValueError(f"{section}: '{key}' must be text")
+                # bool counts as a number: the app's own defaults use true/false for some
+                if key in NUMBER_KEYS and not isinstance(value, (int, float)):
+                    raise ValueError(f"{section}: '{key}' must be a number")
 
 
 def _object_list(section: str, key: str, value: Any) -> list[dict[str, Any]]:
@@ -118,6 +180,7 @@ def parse_import(raw: bytes) -> dict[str, dict[str, Any]]:
     configs = portable_configs(doc.get("configs"))
     if not configs:
         raise ValueError("the file contains no race settings")
+    check_types(configs)
     try:
         # Same encoder settings as PresetStore.save(); also rejects NaN/Infinity,
         # which would otherwise break GET /api/presets for every preset.

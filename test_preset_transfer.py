@@ -8,6 +8,7 @@ docs/preset-import-export-design.md.
 """
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import os
@@ -24,10 +25,13 @@ os.environ["ACC_DATA_DIR"] = str(DATA)
 os.environ["DOCKER_SOCKET"] = str(DATA / "no-docker.sock")
 os.environ.pop("ACC_CONFIG_DIR", None)
 
+import httpx  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import main  # noqa: E402
 from app.auth import COOKIE_NAME  # noqa: E402
+from app.config_store import default_for  # noqa: E402
+from app.docker_ctl import DockerCtl  # noqa: E402
 
 LIVE = {
     "configuration": {"udpPort": 9500, "tcpPort": 9501, "maxConnections": 40},
@@ -88,11 +92,19 @@ class PresetTransferTest(unittest.TestCase):
             shutil.rmtree(DATA / name, ignore_errors=True)
         for section, values in LIVE.items():
             main.store.write(section, values)
-        main.presets.save({"name": "source", "label": "Source", "configs": SOURCE})
+        self.old_preset("source", SOURCE)
         self.client = TestClient(main.app)
         self.client.cookies.set(COOKIE_NAME, main.auth.create_session("tester"))
 
     # ---------- helpers ----------
+    def old_preset(self, slug, configs):
+        """Write a preset the way versions before race-only presets did, unfiltered."""
+        path = DATA / "presets" / f"{slug}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        preset = {"name": slug, "label": slug.title(), "configs": configs}
+        path.write_bytes(("\ufeff" + json.dumps(preset, ensure_ascii=False)).encode("utf-16-le"))
+        return path
+
     def export(self, slug="source"):
         return self.client.get(f"/api/presets/{slug}/export")
 
@@ -136,7 +148,7 @@ class PresetTransferTest(unittest.TestCase):
         self.assertEqual(entry["drivers"], SOURCE["entrylist"]["entries"][0]["drivers"])
 
     def test_export_skips_section_with_error_marker(self):
-        main.presets.save({"name": "p", "configs": {**EVENT, "bop": {"_error": "Invalid JSON"}}})
+        self.old_preset("p", {**EVENT, "bop": {"_error": "Invalid JSON"}})
         self.assertEqual(list(self.export("p").json()["configs"]), ["event"])
 
     def test_export_headers(self):
@@ -255,6 +267,79 @@ class PresetTransferTest(unittest.TestCase):
         before = len(self.log_lines())
         self.assertEqual(self.upload(text(doc(EVENT)), name="two\nlines").status_code, 200)
         self.assertEqual(len(self.log_lines()), before + 1)
+
+    def test_rejects_wrong_types(self):
+        for configs in ({"settings": {"carGroup": 7}},
+                        {"settings": {"allowAutoDQ": "yes"}},
+                        {"event": {"track": None}},
+                        {"event": {"sessions": [{"sessionType": ["Q"]}]}},
+                        {"event": {"sessions": [{"sessionType": "Q", "hourOfDay": "10"}]}},
+                        {"eventRules": {"tyreSetCount": "4"}},
+                        {"assistRules": {"disableAutosteer": {}}},
+                        {"entrylist": {"entries": [{"raceNumber": "x"}]}},
+                        {"entrylist": {"entries": [{"drivers": [{"playerID": 7}]}]}},
+                        {"bop": {"entries": [{"track": 5}]}}):
+            with self.subTest(configs):
+                self.assert_rejected(text(doc(configs)))
+
+    def test_accepts_every_default_and_unknown_keys(self):
+        configs = {s: default_for(s) for s in ("settings", "event", "eventRules", "assistRules", "entrylist")}
+        configs["event"]["someNewKey"] = {"a": [1]}
+        r = self.upload(text(doc(configs)))  # eventRules defaults include true and false
+        self.assertEqual(r.status_code, 200, r.text)
+
+    # ---------- presets hold race settings only ----------
+    def test_save_leaves_server_values_out(self):
+        body = {"name": "mine", "label": "Mine", "configs": SOURCE}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        stored = (DATA / "presets" / "mine.json").read_bytes().decode("utf-16-le")
+        for private in ("SECRET-", "unknownKey", "configuration", "maxCarSlots"):
+            self.assertNotIn(private, stored)
+        configs = self.saved("mine")["configs"]
+        self.assertEqual(configs["entrylist"], SOURCE["entrylist"])  # admin tick kept
+        body["configs"] = {"configuration": {"udpPort": 1}}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 422)
+
+    def test_old_presets_do_not_change_server_values(self):
+        path = DATA / "presets" / "source.json"
+        before = path.read_bytes()
+        self.assertNotIn("SECRET-", self.client.get("/api/presets").text)
+        self.assertEqual(self.client.post("/api/presets/source/apply").status_code, 200)
+        settings = main.store.read("settings")
+        for key in ("serverName", "password", "adminPassword", "spectatorPassword", "maxCarSlots"):
+            self.assertEqual(settings[key], LIVE["settings"][key])
+        self.assertEqual(main.store.read("configuration"), LIVE["configuration"])
+        self.assertEqual(settings["carGroup"], "GT3")
+        self.assertEqual(main.store.read("entrylist")["entries"][0]["isServerAdmin"], 1)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_save_limits(self):
+        for name, label, status in (("a" * 64, "b" * 100, 200), ("a" * 65, "", 422), ("ok", "b" * 101, 422)):
+            with self.subTest(len(name)):
+                r = self.client.post("/api/presets", json={"name": name, "label": label, "configs": EVENT})
+                self.assertEqual(r.status_code, status)
+        before = len(self.log_lines())
+        self.client.post("/api/presets", json={"name": "two\nlines", "configs": EVENT})
+        self.assertEqual(len(self.log_lines()), before + 1)
+
+    # ---------- Docker messages ----------
+    def test_docker_errors_are_readable(self):
+        def timeout(request):
+            raise httpx.ReadTimeout("", request=request)
+
+        cases = (
+            (lambda r: httpx.Response(404, json={"message": "No such container"}), "container “acc” not found"),
+            (lambda r: httpx.Response(500, json={"message": "port in use"}),
+             "Docker reported an error (HTTP 500): port in use"),
+            (lambda r: httpx.Response(500, text="oops"), "Docker reported an error (HTTP 500)"),
+            (timeout, "no response from Docker within 15 seconds"),
+        )
+        ctl = DockerCtl(socket=str(DATA), container="acc")  # any path that exists
+        for handler, expected in cases:
+            with self.subTest(expected):
+                ctl._client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
+                for result in (asyncio.run(ctl.action("restart")), asyncio.run(ctl.status())):
+                    self.assertEqual((result["ok"], result["error"]), (False, expected))
 
     # ---------- login ----------
     def test_both_routes_need_a_session(self):
