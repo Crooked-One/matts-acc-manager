@@ -7,7 +7,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: matthewaasi/acc-manager
+  IMAGE_NAME: ${{ github.repository_owner }}/acc-manager
 
 jobs:
   build:
