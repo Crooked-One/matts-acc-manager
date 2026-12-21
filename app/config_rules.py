@@ -5,8 +5,8 @@ saving, applying, importing and exporting a preset. It checks the type of each
 known setting and a few rules that always hold. Unknown keys pass, so files from
 newer game versions still save. check_file() adds the settings a whole live file
 must have; presets hold parts of sections, so they use check() alone. Track,
-car model and car group are not limited to the app's lists, because those lists
-are incomplete (issue #4).
+car model and car group are not limited to the lists in app.js: the game can
+add some at any time, and the forms show a value that is not in a list.
 
 A problem is {"section": "event", "setting": "Session 2 › sessionType",
 "message": "must be P, Q or R"}. "setting" is "" when it concerns the whole section.

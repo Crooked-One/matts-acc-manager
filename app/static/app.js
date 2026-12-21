@@ -12,19 +12,32 @@ const TRACKS = [
   "barcelona", "brands_hatch", "cota", "donington", "hungaroring", "imola",
   "indianapolis", "kyalami", "laguna_seca", "misano", "monza",
   "mount_panorama", "nurburgring", "nurburgring_24h", "oulton_park",
-  "paul_ricard", "silverstone", "snetterton", "spa", "suzuka", "valencia",
-  "watkins_glen", "zandvoort", "zolder",
+  "paul_ricard", "red_bull_ring", "silverstone", "snetterton", "spa",
+  "suzuka", "valencia", "watkins_glen", "zandvoort", "zolder",
 ];
 const CARS = [
-  [-1, "Any (driver chooses)"], [12, "Aston Martin V12 Vantage GT3"],
-  [3, "Audi R8 LMS"], [11, "Bentley Continental GT3 2016"],
-  [8, "Bentley Continental GT3 2018"], [7, "BMW M6 GT3"], [2, "Ferrari 488 GT3"],
-  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [13, "Lamborghini Gallardo R-EX"],
-  [16, "Lamborghini Huracan Evo (2019)"], [4, "Lamborghini Huracan GT3"],
-  [15, "Lexus RC F GT3"], [5, "McLaren 650S GT3"], [1, "Mercedes-AMG GT3"],
-  [10, "Nissan GT-R Nismo GT3 2017"], [6, "Nissan GT-R Nismo GT3 2018"],
-  [0, "Porsche 991 GT3 R"], [9, "Porsche 991II GT3 Cup"],
+  [-1, "Any (driver chooses)"], [50, "Alpine A110 GT4"], [20, "AMR V8 Vantage (2019)"],
+  [51, "AMR V8 Vantage GT4"], [12, "Aston Martin V12 Vantage GT3"], [3, "Audi R8 LMS"],
+  [19, "Audi R8 LMS Evo (2019)"], [80, "Audi R8 LMS GT2"], [31, "Audi R8 LMS GT3 evo II"],
+  [52, "Audi R8 LMS GT4"], [11, "Bentley Continental GT3 2016"],
+  [8, "Bentley Continental GT3 2018"], [27, "BMW M2 CS Racing"], [30, "BMW M4 GT3"],
+  [53, "BMW M4 GT4"], [7, "BMW M6 GT3"], [55, "Chevrolet Camaro GT4"], [32, "Ferrari 296 GT3"],
+  [26, "Ferrari 488 Challenge Evo"], [2, "Ferrari 488 GT3"], [24, "Ferrari 488 GT3 Evo 2020"],
+  [36, "Ford Mustang GT3"], [56, "Ginetta G55 GT4"], [21, "Honda NSX Evo (2019)"],
+  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [57, "KTM X-Bow GT4"], [82, "KTM XBOW GT2"],
+  [13, "Lamborghini Gallardo R-EX"], [16, "Lamborghini Huracan Evo (2019)"],
+  [33, "Lamborghini Huracan Evo2"], [4, "Lamborghini Huracan GT3"],
+  [29, "Lamborghini Huracán Super Trofeo EVO2"], [18, "Lamborghini Huracan SuperTrofeo"],
+  [15, "Lexus RC F GT3"], [58, "Maserati MC GT4"], [83, "Maserati MC20 GT2"],
+  [59, "McLaren 570S GT4"], [5, "McLaren 650S GT3"], [22, "McLaren 720S GT3 (2019)"],
+  [35, "McLaren 720S GT3 Evo 2023"], [84, "Mercedes AMG GT2"], [1, "Mercedes-AMG GT3"],
+  [25, "Mercedes-AMG GT3 2020"], [60, "Mercedes-AMG GT4"], [10, "Nissan GT-R Nismo GT3 2017"],
+  [6, "Nissan GT-R Nismo GT3 2018"], [61, "Porsche 718 Cayman GT4"],
+  [85, "Porsche 911 GT2 RS CS Evo"], [28, "Porsche 911 GT3 Cup (Type 992)"],
+  [23, "Porsche 911II GT3 R (2019)"], [86, "Porsche 935"], [0, "Porsche 991 GT3 R"],
+  [9, "Porsche 991II GT3 Cup"], [34, "Porsche 992 GT3 R"],
 ];
+const BOP_CARS = CARS.filter(([v]) => v >= 0); // a BoP row needs one car, not "Any"
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
 const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Platinum"]];
@@ -259,6 +272,45 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+/* `value` as a list with these options reads it. In a list of numbers, a number written as
+   text is that number; null counts as missing. Everything else stays as it is. */
+function listValue(options, value) {
+  if (value === null) return undefined;
+  const numeric = typeof options[0][0] === "number";
+  return numeric && typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : value;
+}
+
+/* Label of a value that no option has, e.g. "red_bull_ring (not in list)". Text that would be
+   unclear on its own ("", " spa") and other types are shown as JSON. */
+function notInList(value, numeric) {
+  const plain = !numeric && typeof value === "string" && value !== "" && value === value.trim();
+  const text = plain ? value : JSON.stringify(value);
+  return `${text.length > 40 ? text.slice(0, 39) + "…" : text} (not in list)`;
+}
+
+/* A <select> for [[value, label], …] that never changes the value it was given: a value that is
+   not in the list, or is missing, gets its own option at the end. Read it with pickedValue(). */
+function pickList(options, value, attrs = {}) {
+  const sel = el("select", attrs);
+  const current = listValue(options, value);
+  const add = (v, label) => {
+    const o = el("option", { value: v === undefined ? "" : String(v) }, label);
+    o._value = v;
+    sel.appendChild(o);
+    if (v === current) o.selected = true;
+  };
+  for (const [v, label] of options) add(v, label);
+  if (!options.some(([v]) => v === current)) {
+    add(current, current === undefined ? "(not set)" : notInList(current, typeof options[0][0] === "number"));
+  }
+  return sel;
+}
+
+/* The chosen value with its own type. undefined means "(not set)": leave the key out. */
+function pickedValue(sel) {
+  return sel.selectedOptions[0]?._value;
+}
+
 /* Small "i" icon with a hover/focus tooltip. */
 function tipIcon(text) {
   return el("span", { class: "tip-wrap", tabindex: "0" },
@@ -368,10 +420,14 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   ta.value = unreadable ? unreadable.text ?? "" : JSON.stringify(data, null, 2);
   jsonWrap.appendChild(ta);
 
+  const buildForm = () => {
+    formWrap.innerHTML = "";
+    if (name === "entrylist") renderEntryListEditor(formWrap, data);
+    else if (name === "bop") renderBoPEditor(formWrap, data);
+    else renderFormEditor(formWrap, name, data);
+  };
   if (unreadable) formWrap.classList.add("hidden"); // no form until the text is fixed and saved
-  else if (name === "entrylist") renderEntryListEditor(formWrap, data);
-  else if (name === "bop") renderBoPEditor(formWrap, data);
-  else renderFormEditor(formWrap, name, data);
+  else buildForm();
 
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "💾 Save");
@@ -403,6 +459,12 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       state.textContent = "saved ✓";
       toast(name + " saved", "ok");
       if (unreadable || problems) loadConfig(name, tabId); // drop the warning, show the normal form
+      else {
+        // Bring the other view up to date, so that saving it does not undo this save.
+        data = out;
+        if (inJson) buildForm();
+        else ta.value = JSON.stringify(out, null, 2);
+      }
     } catch (e) {
       if (e.problems) {
         state.textContent = "⚠ not saved";
@@ -443,21 +505,8 @@ function renderFormEditor(wrap, name, data) {
     field.appendChild(flabel);
     let input;
     if (f.type === "select") {
-      input = el("select", { "data-key": f.key });
       const opts = f.options.map((opt) => (Array.isArray(opt) ? opt : [opt, prettyName(opt)]));
-      const num = val == null || val === "" ? NaN : Number(val);
-      let exact = false;
-      let best = null;
-      for (const [v, label] of opts) {
-        const o = el("option", { value: v }, label);
-        if (String(val) === String(v)) { o.selected = true; exact = true; }
-        else if (!Number.isNaN(num) && typeof v === "number") {
-          if (best == null || Math.abs(v - num) < Math.abs(best[0] - num)) best = [v, o];
-        }
-        input.appendChild(o);
-      }
-      // Stored value that matches no option (e.g. 0.37): fall back to the nearest numeric level
-      if (!exact && best) best[1].selected = true;
+      input = pickList(opts, val, { "data-key": f.key });
     } else if (f.type === "toggle") {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
@@ -495,19 +544,10 @@ function renderFormEditor(wrap, name, data) {
   }
 }
 
-function addSessionRow(tbody, s = {}) {
+function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
   const tr = el("tr");
-  const mk = (opts, val) => {
-    const sel = el("select", { class: "sess-field" });
-    for (const [v, label] of opts) {
-      const o = el("option", { value: v }, label);
-      if (String(val) === String(v)) o.selected = true;
-      sel.appendChild(o);
-    }
-    return sel;
-  };
-  const tdType = el("td"); tdType.appendChild(mk(SESSION_TYPES, s.sessionType || "P")); tdType.firstChild.dataset.role = "type";
-  const tdDay = el("td"); tdDay.appendChild(mk(SESSION_DAYS, s.dayOfWeekend || 1)); tdDay.firstChild.dataset.role = "day";
+  const tdType = el("td", {}, pickList(SESSION_TYPES, s.sessionType, { class: "sess-field", "data-role": "type" }));
+  const tdDay = el("td", {}, pickList(SESSION_DAYS, s.dayOfWeekend, { class: "sess-field", "data-role": "day" }));
   const tdHour = el("td"); const h = el("input", { type: "number", min: 0, max: 23, value: s.hourOfDay != null ? s.hourOfDay : 17 }); h.dataset.role = "hour"; tdHour.appendChild(h);
   const tdDur = el("td"); const d = el("input", { type: "number", min: 1, value: s.sessionDurationMinutes != null ? s.sessionDurationMinutes : 20 }); d.dataset.role = "dur"; tdDur.appendChild(d);
   const tdMul = el("td"); const m = el("input", { type: "number", min: 0, max: 24, value: s.timeMultiplier != null ? s.timeMultiplier : 1 }); m.dataset.role = "mul"; tdMul.appendChild(m);
@@ -520,8 +560,8 @@ function collectSessions() {
   return $$("#sessions-table tbody tr").map((tr) => {
     const get = (role) => tr.querySelector(`[data-role="${role}"]`);
     return {
-      sessionType: get("type").value,
-      dayOfWeekend: Number(get("day").value),
+      sessionType: pickedValue(get("type")), // undefined is left out of the JSON
+      dayOfWeekend: pickedValue(get("day")),
       hourOfDay: Number(get("hour").value),
       sessionDurationMinutes: Number(get("dur").value),
       timeMultiplier: Number(get("mul").value),
@@ -541,7 +581,7 @@ function renderEntryListEditor(wrap, data) {
 
   wrap.appendChild(el("div", { id: "entrylist-entries" }));
   const entriesContainer = wrap.querySelector("#entrylist-entries");
-  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [{}];
+  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [undefined]; // one new card
   for (const e of entries) addEntryCard(entriesContainer, e);
   wrap.appendChild(el("div", { style: "margin-top:10px" },
     el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add car entry")));
@@ -549,7 +589,7 @@ function renderEntryListEditor(wrap, data) {
     "Each card is one car. Add several drivers to a card for endurance teams — the first to join takes the car, the others wait as spectators until a swap. Steam64 ID = the player's Steam ID with an “S” in front. Entries bypass rating requirements."));
 }
 
-function addEntryCard(container, e = {}) {
+function addEntryCard(container, e = { forcedCarModel: -1 }) {
   const card = el("div", { class: "panel", style: "margin-bottom:12px" });
 
   const row = el("div", { class: "form-grid" });
@@ -564,12 +604,7 @@ function addEntryCard(container, e = {}) {
   };
   const raceNumber = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null && e.raceNumber !== -1 ? e.raceNumber : "", placeholder: "auto" });
   raceNumber.dataset.role = "raceNumber";
-  const car = el("select"); car.dataset.role = "car";
-  for (const [v, label] of CARS) {
-    const o = el("option", { value: v }, label);
-    if (Number(e.forcedCarModel) === v) o.selected = true;
-    car.appendChild(o);
-  }
+  const car = pickList(CARS, e.forcedCarModel, { "data-role": "car" });
   const ballast = el("input", { type: "number", min: 0, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 });
   ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 });
@@ -611,11 +646,11 @@ function addEntryCard(container, e = {}) {
     el("button", { class: "small danger", onclick: () => card.remove() }, "Remove this car")));
 
   container.appendChild(card);
-  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [{}];
+  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [undefined]; // one new row
   for (const d of drivers) addDriverRow(dtable, d);
 }
 
-function addDriverRow(table, d = {}) {
+function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const tbody = table.querySelector("tbody");
   const tr = el("tr");
   const pid = el("input", { type: "text", value: d.playerID || "", placeholder: "S765611…" });
@@ -626,13 +661,7 @@ function addDriverRow(table, d = {}) {
   last.dataset.role = "lastName";
   const short = el("input", { type: "text", value: d.shortName || "" });
   short.dataset.role = "shortName";
-  const cat = el("select");
-  cat.dataset.role = "category";
-  for (const [v, label] of DRIVER_CATEGORIES) {
-    const o = el("option", { value: v }, label);
-    if (Number(d.driverCategory) === v) o.selected = true;
-    cat.appendChild(o);
-  }
+  const cat = pickList(DRIVER_CATEGORIES, d.driverCategory, { "data-role": "category" });
   const del = el("td");
   del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
@@ -655,21 +684,10 @@ function renderBoPEditor(wrap, data) {
   if (!entries.length) addBoPRow(tbody);
 }
 
-function addBoPRow(tbody, e = {}) {
+function addBoPRow(tbody, e = { track: TRACKS[0], carModel: BOP_CARS[0][0] }) {
   const tr = el("tr");
-  const track = el("select");
-  for (const t of TRACKS) {
-    const o = el("option", { value: t }, prettyName(t));
-    if (e.track === t) o.selected = true;
-    track.appendChild(o);
-  }
-  track.dataset.role = "track";
-  const car = el("select"); car.dataset.role = "car";
-  for (const [v, label] of CARS.filter(([v]) => v >= 0)) {
-    const o = el("option", { value: v }, label);
-    if (Number(e.carModel) === v) o.selected = true;
-    car.appendChild(o);
-  }
+  const track = pickList(TRACKS.map((t) => [t, prettyName(t)]), e.track, { "data-role": "track" });
+  const car = pickList(BOP_CARS, e.carModel, { "data-role": "car" });
   const ballast = el("input", { type: "number", min: 0, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 }); restrictor.dataset.role = "restrictor";
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
@@ -693,12 +711,12 @@ function collectForm(name, data) {
             drv.firstName = g("firstName").value;
             drv.lastName = g("lastName").value;
             drv.shortName = g("shortName").value;
-            drv.driverCategory = Number(g("category").value);
+            drv.driverCategory = pickedValue(g("category"));
           }
           return drv;
         }).filter((drv) => drv.playerID),
         raceNumber: q("raceNumber").value ? Number(q("raceNumber").value) : -1,
-        forcedCarModel: Number(q("car").value),
+        forcedCarModel: pickedValue(q("car")),
         overrideDriverInfo: 0,
         isServerAdmin: q("admin").checked ? 1 : 0,
       };
@@ -714,7 +732,7 @@ function collectForm(name, data) {
   if (name === "bop") {
     out.entries = $$("#bop-table tbody tr").map((tr) => {
       const get = (role) => tr.querySelector(`[data-role="${role}"]`);
-      return { track: get("track").value, carModel: Number(get("car").value), ballastKg: Number(get("ballast").value), restrictor: Number(get("restrictor").value) };
+      return { track: pickedValue(get("track")), carModel: pickedValue(get("car")), ballastKg: Number(get("ballast").value), restrictor: Number(get("restrictor").value) };
     });
     return out;
   }
@@ -723,9 +741,9 @@ function collectForm(name, data) {
     if (!node) continue;
     if (f.type === "toggle") out[f.key] = node.checked ? 1 : 0;
     else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
-    else if (node.tagName === "SELECT" && node.value !== "" && !Number.isNaN(Number(node.value))) out[f.key] = Number(node.value);
+    else if (f.type === "select") out[f.key] = pickedValue(node);
     else out[f.key] = node.value;
-    if (out[f.key] === null) delete out[f.key];
+    if (out[f.key] == null) delete out[f.key];
   }
   if (name === "event") out.sessions = collectSessions();
   // clean nulls
@@ -847,7 +865,7 @@ function renderClients(live) {
   }
   box.className = "";
   const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => Number(v) === Number(n)) || [])[1];
-  const carName = (n) => (CARS.find(([v]) => Number(v) === Number(n)) || [])[1];
+  const carName = (n) => (CARS.find(([v]) => v === listValue(CARS, n)) || [])[1] || `Car ${notInList(n, true)}`;
   for (const { entry, driver } of rows) {
     const row = el("div", { class: "client-row" });
     if (driver) {
@@ -863,7 +881,7 @@ function renderClients(live) {
     if (entry.raceNumber != null && Number(entry.raceNumber) > 0) {
       row.appendChild(el("span", { class: "chip" }, `#${entry.raceNumber}`));
     }
-    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0 && carName(entry.forcedCarModel)) {
+    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0) {
       row.appendChild(el("span", { class: "chip" }, carName(entry.forcedCarModel)));
     }
     if (entry.isServerAdmin === 1) {
