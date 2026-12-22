@@ -43,6 +43,9 @@ t "A2 no new dependencies" "" "$(git diff <commit> -- requirements.txt)"
 
 Read the diff: only the expected files changed.
 
+<!-- Do not repeat values the Python tests already cover. Below: forms, the running server,
+     damaged files, and one check per path that the rule is connected. -->
+
 ### B. <Area>
 
 ```sh
@@ -66,4 +69,4 @@ Only what the command line cannot show: layout, focus, messages, keyboard, 375px
 
 ## 6. Report
 
-Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are …
+Report in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Put longer notes in `.claude/run/qa.md`, because `clean` deletes `.qa/`. Do not record results in this plan. Blockers are …

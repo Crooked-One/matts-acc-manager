@@ -28,6 +28,12 @@ That means what data leaves the server, what gets overwritten, what restarts it,
 
 For everything else, choose a sensible default and list it in your report.
 
+## Test once
+
+- Other stages test too. Run what your brief and the skill ask for, and do not add another stage's testing to be safe.
+- Do not plant bugs in the code to see whether the checks catch them. A check that fails on the app as it was has shown that already.
+- Counts and test results go in your report, not in the documents, where the next change makes them wrong.
+
 ## Before you return
 
 - Wait for every command you started. If your turn ends while tests are running, the lead takes the stage as finished.

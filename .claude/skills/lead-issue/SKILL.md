@@ -1,6 +1,6 @@
 ---
 name: lead-issue
-description: Take a GitHub issue from open to merged through one lead agent in one conversation. The lead runs design, test plan, implementation, QA and fixes as subagents, each with its own context, and stops only where the user decides. Use when the user asks to lead, drive, coordinate or work through an issue ("lead issue 5", "coordinate the work on #8", "take the next issue through to a merge"), to pick up such a run where it stopped, or describes a coordinator that hands tasks to sub-sessions. Not for one small edit, for reading or filing an issue, or for a single stage such as only a design or only QA (use plan-feature for those).
+description: Take a GitHub issue from open to merged through one lead agent in one conversation. The lead runs design, build, QA and fixes as subagents, each with its own context, and stops only where the user decides. Use when the user asks to lead, drive, coordinate or work through an issue ("lead issue 5", "coordinate the work on #8", "take the next issue through to a merge"), to pick up such a run where it stopped, or describes a coordinator that hands tasks to sub-sessions. Not for one small edit, for reading or filing an issue, or for a single stage such as only a design or only QA (use plan-feature for those).
 argument-hint: "[issue number] [optional: where to stop or how far to go]"
 ---
 
@@ -20,8 +20,7 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 | Start | you | **Stop** if there is something to choose: issue, route, parent sync |
 | Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into main? |
 | Design | worker | **Stop:** its questions, if any, then approval |
-| Test plan | worker | carry on |
-| Implementation | worker | carry on |
+| Build: test plan, then the code | new worker | carry on |
 | QA | new worker | **Stop:** the verdict, and fix, file or leave each problem. If nothing needs fixing, ask about merging in the same message |
 | Fix | new worker | carry on to a QA recheck by another new worker |
 | Merge | you | **Stop** before it: merge, push, close the issue? |
@@ -29,6 +28,16 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 | Parent PR, only when the user asks | worker, then you | **Stop:** show the exact text, then open it |
 
 Approving the design covers everything up to the QA result, so do not ask for a "go" between those stages. Post a line or two when one ends and the next begins.
+
+**Each kind of testing has one place**, so do not add it to another stage's brief:
+
+| Testing | Where |
+| --- | --- |
+| The risky parts of the design, and what it breaks in older plans | Design, on the prototype |
+| The new checks on the app as it was, where they must fail | Build |
+| Every command-line check of every plan | Build, and again in QA: it takes about a minute, and QA must not rest on the builder's word |
+| The browser | QA |
+| Cases no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
 **Small route:** for a few lines with one obvious approach, skip the design and test plan. Say what you would change in a sentence or two and ask for the go-ahead at the start, since there will be no design to approve.
 
@@ -54,7 +63,7 @@ Approving the design covers everything up to the QA result, so do not ask for a 
 2. Start it with the Agent tool: type `general-purpose`, and a description such as "Design #5". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
 3. Tell the user what is running and what comes next, then end your turn. Its report will wake you, so do not poll.
 4. The user may write while a worker runs. Answer, or do what they ask, such as filing an issue. Leave the worktree's files alone until the worker is done. If they change something about the running stage, pass it on with SendMessage.
-5. When the report comes, check it, because it is a claim: new commits, a clean tree, and only the expected files changed. Read the whole design, since you have to describe it faithfully. Read the diff of `app/` after an implementation or a fix. QA must not have made commits. Rerun a check only if something does not add up.
+5. When the report comes, check it, because it is a claim: new commits, a clean tree, and only the expected files changed. Read the whole design, since you have to describe it faithfully. Read the diff of `app/` after a build or a fix. QA must not have made commits. Rerun a check only if something does not add up.
 6. **NEEDS ANSWERS:** put the worker's questions to the user with AskUserQuestion, each one complete in itself because the picker hides the text above it, then send the answers to that same worker with SendMessage. It still has its context.
 7. **Unfinished:** send it back once with what is missing. If that fails too, tell the user.
 
@@ -65,7 +74,7 @@ The user answers in short lines, often with two orders in one. Carry out each pa
 | They write | Do |
 | --- | --- |
 | "Merge and start design" | Both. Do not ask again in between. |
-| "Approve the design and raise the X mismatch as a new issue" | File the issue, then start the test plan. |
+| "Approve the design and raise the X mismatch as a new issue" | File the issue, then start the build. |
 | "File both issues" | File them now, even while a worker runs. Do not fix them. |
 | "Merge and push" | Those two. Closing the issue, deleting branches and opening PRs were not mentioned, so leave them. |
 | "Commit" | Commit. Not push. |
