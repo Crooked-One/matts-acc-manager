@@ -12,22 +12,35 @@ const TRACKS = [
   "barcelona", "brands_hatch", "cota", "donington", "hungaroring", "imola",
   "indianapolis", "kyalami", "laguna_seca", "misano", "monza",
   "mount_panorama", "nurburgring", "nurburgring_24h", "oulton_park",
-  "paul_ricard", "silverstone", "snetterton", "spa", "suzuka", "valencia",
-  "watkins_glen", "zandvoort", "zolder",
+  "paul_ricard", "red_bull_ring", "silverstone", "snetterton", "spa",
+  "suzuka", "valencia", "watkins_glen", "zandvoort", "zolder",
 ];
 const CARS = [
-  [-1, "Any (driver chooses)"], [12, "Aston Martin V12 Vantage GT3"],
-  [3, "Audi R8 LMS"], [11, "Bentley Continental GT3 2016"],
-  [8, "Bentley Continental GT3 2018"], [7, "BMW M6 GT3"], [2, "Ferrari 488 GT3"],
-  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [13, "Lamborghini Gallardo R-EX"],
-  [16, "Lamborghini Huracan Evo (2019)"], [4, "Lamborghini Huracan GT3"],
-  [15, "Lexus RC F GT3"], [5, "McLaren 650S GT3"], [1, "Mercedes-AMG GT3"],
-  [10, "Nissan GT-R Nismo GT3 2017"], [6, "Nissan GT-R Nismo GT3 2018"],
-  [0, "Porsche 991 GT3 R"], [9, "Porsche 991II GT3 Cup"],
+  [-1, "Any (driver chooses)"], [50, "Alpine A110 GT4"], [20, "AMR V8 Vantage (2019)"],
+  [51, "AMR V8 Vantage GT4"], [12, "Aston Martin V12 Vantage GT3"], [3, "Audi R8 LMS"],
+  [19, "Audi R8 LMS Evo (2019)"], [80, "Audi R8 LMS GT2"], [31, "Audi R8 LMS GT3 evo II"],
+  [52, "Audi R8 LMS GT4"], [11, "Bentley Continental GT3 2016"],
+  [8, "Bentley Continental GT3 2018"], [27, "BMW M2 CS Racing"], [30, "BMW M4 GT3"],
+  [53, "BMW M4 GT4"], [7, "BMW M6 GT3"], [55, "Chevrolet Camaro GT4"], [32, "Ferrari 296 GT3"],
+  [26, "Ferrari 488 Challenge Evo"], [2, "Ferrari 488 GT3"], [24, "Ferrari 488 GT3 Evo 2020"],
+  [36, "Ford Mustang GT3"], [56, "Ginetta G55 GT4"], [21, "Honda NSX Evo (2019)"],
+  [17, "Honda NSX GT3"], [14, "Jaguar G3"], [57, "KTM X-Bow GT4"], [82, "KTM XBOW GT2"],
+  [13, "Lamborghini Gallardo R-EX"], [16, "Lamborghini Huracan Evo (2019)"],
+  [33, "Lamborghini Huracan Evo2"], [4, "Lamborghini Huracan GT3"],
+  [29, "Lamborghini Huracán Super Trofeo EVO2"], [18, "Lamborghini Huracan SuperTrofeo"],
+  [15, "Lexus RC F GT3"], [58, "Maserati MC GT4"], [83, "Maserati MC20 GT2"],
+  [59, "McLaren 570S GT4"], [5, "McLaren 650S GT3"], [22, "McLaren 720S GT3 (2019)"],
+  [35, "McLaren 720S GT3 Evo 2023"], [84, "Mercedes AMG GT2"], [1, "Mercedes-AMG GT3"],
+  [25, "Mercedes-AMG GT3 2020"], [60, "Mercedes-AMG GT4"], [10, "Nissan GT-R Nismo GT3 2017"],
+  [6, "Nissan GT-R Nismo GT3 2018"], [61, "Porsche 718 Cayman GT4"],
+  [85, "Porsche 911 GT2 RS CS Evo"], [28, "Porsche 911 GT3 Cup (Type 992)"],
+  [23, "Porsche 911II GT3 R (2019)"], [86, "Porsche 935"], [0, "Porsche 991 GT3 R"],
+  [9, "Porsche 991II GT3 Cup"], [34, "Porsche 992 GT3 R"],
 ];
+const BOP_CARS = CARS.filter(([v]) => v >= 0); // a BoP row needs one car, not "Any"
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
-const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Platinum"]];
+const DRIVER_CATEGORIES = [[0, "Bronze"], [1, "Silver"], [2, "Gold"], [3, "Platinum"]];
 const CLOUD_LEVELS = [
   [0, "Clear"], [0.1, "Mostly Clear"], [0.2, "Fair"], [0.3, "Light Clouds"],
   [0.4, "Scattered Clouds"], [0.5, "Partly Cloudy"], [0.6, "Broken Clouds"],
@@ -133,12 +146,91 @@ function toast(msg, kind = "ok") {
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
 
+/* A failure the user must not miss: unlike a toast, it stays until dismissed. */
+function notice(msg) {
+  let box = $("#notices");
+  if (!box) { box = el("div", { id: "notices" }); document.body.appendChild(box); }
+  const n = el("div", { class: "notice", role: "alert" }, el("span", {}, msg),
+    el("button", { type: "button", class: "small", onclick: () => n.remove() }, "Dismiss"));
+  box.appendChild(n);
+}
+
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
   const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(body.detail || body.error || `HTTP ${r.status}`);
+  if (!r.ok) throw apiError(r.status, body);
   return body;
+}
+
+/* Turn an error answer into an Error. A detail object carries a problem list or an unreadable file. */
+function apiError(status, body) {
+  const d = body.detail;
+  const obj = d && typeof d === "object" && !Array.isArray(d) ? d : null;
+  const msg = obj ? obj.message : Array.isArray(d) ? "The request was not valid" : d;
+  const err = new Error(msg || body.error || `HTTP ${status}`);
+  err.status = status;
+  err.problems = obj?.problems || null;
+  err.count = obj?.count || 0;
+  err.unreadable = obj?.unreadable || null;
+  return err;
+}
+
+/* Label of a config file's tab, e.g. "configuration" -> "Network". */
+function configLabel(file) {
+  const tab = CONFIG_TABS.find((t) => t.file === file);
+  return tab ? tab.label : file;
+}
+
+/* One line per problem: "<tab> — <setting>: <message>". `count` can be larger than the list. */
+function problemList(problems, count, label = sectionLabel) {
+  const list = el("ul", { class: "problem-list" });
+  for (const p of problems) {
+    list.appendChild(el("li", {}, el("strong", {}, label(p.section)),
+      p.setting ? ` — ${p.setting}: ${p.message}` : `: ${p.message}`));
+  }
+  if (count > problems.length) list.appendChild(el("li", { class: "muted" }, `…and ${count - problems.length} more`));
+  return list;
+}
+
+/* Modal dialog listing the problems of a refused request. Removes itself when closed. */
+function showProblems(title, err, footer = "", label = sectionLabel) {
+  const closeBtn = el("button", { type: "button", class: "primary", onclick: () => dialog.close() }, "Close");
+  const dialog = el("dialog", { class: "import-dialog problems-dialog", "aria-labelledby": "problems-title" },
+    el("h2", { id: "problems-title" }, title),
+    el("p", {}, err.message),
+    problemList(err.problems || [], err.count || 0, label),
+    footer ? el("p", { class: "muted" }, footer) : null,
+    el("div", { class: "dialog-actions" }, closeBtn));
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  closeBtn.focus();
+}
+
+/* Select one line (from 1) of a textarea and scroll to it. The textarea must be visible. */
+function selectLine(ta, line) {
+  const lines = ta.value.split("\n");
+  const n = Math.min(Math.max(line, 1), lines.length);
+  const start = lines.slice(0, n - 1).reduce((sum, l) => sum + l.length + 1, 0);
+  ta.focus();
+  ta.setSelectionRange(start, start + lines[n - 1].length);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 18;
+  ta.scrollTop = Math.max(0, (n - 1) * lh - ta.clientHeight / 3);
+}
+
+/* The line a JSON.parse error points at, or null when the browser does not say. */
+function jsonErrorLine(text, message) {
+  let m = /line (\d+) column \d+/.exec(message);
+  if (m) return Number(m[1]);
+  m = /position (\d+)/.exec(message);
+  return m ? text.slice(0, Number(m[1])).split("\n").length : null;
+}
+
+/* Top-level keys of `before` that `after` no longer has. */
+function removedKeys(before, after) {
+  if (!before || typeof before !== "object" || !after || typeof after !== "object" || Array.isArray(after)) return [];
+  return Object.keys(before).filter((k) => !(k in after));
 }
 
 /* Pretty display name for list values: "mount_panorama" -> "Mount Panorama".
@@ -180,6 +272,45 @@ function el(tag, attrs = {}, ...children) {
   return e;
 }
 
+/* `value` as a list with these options reads it. In a list of numbers, a number written as
+   text is that number; null counts as missing. Everything else stays as it is. */
+function listValue(options, value) {
+  if (value === null) return undefined;
+  const numeric = typeof options[0][0] === "number";
+  return numeric && typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : value;
+}
+
+/* Label of a value that no option has, e.g. "red_bull_ring (not in list)". Text that would be
+   unclear on its own ("", " spa") and other types are shown as JSON. */
+function notInList(value, numeric) {
+  const plain = !numeric && typeof value === "string" && value !== "" && value === value.trim();
+  const text = plain ? value : JSON.stringify(value);
+  return `${text.length > 40 ? text.slice(0, 39) + "…" : text} (not in list)`;
+}
+
+/* A <select> for [[value, label], …] that never changes the value it was given: a value that is
+   not in the list, or is missing, gets its own option at the end. Read it with pickedValue(). */
+function pickList(options, value, attrs = {}) {
+  const sel = el("select", attrs);
+  const current = listValue(options, value);
+  const add = (v, label) => {
+    const o = el("option", { value: v === undefined ? "" : String(v) }, label);
+    o._value = v;
+    sel.appendChild(o);
+    if (v === current) o.selected = true;
+  };
+  for (const [v, label] of options) add(v, label);
+  if (!options.some(([v]) => v === current)) {
+    add(current, current === undefined ? "(not set)" : notInList(current, typeof options[0][0] === "number"));
+  }
+  return sel;
+}
+
+/* The chosen value with its own type. undefined means "(not set)": leave the key out. */
+function pickedValue(sel) {
+  return sel.selectedOptions[0]?._value;
+}
+
 /* Small "i" icon with a hover/focus tooltip. */
 function tipIcon(text) {
   return el("span", { class: "tip-wrap", tabindex: "0" },
@@ -219,7 +350,8 @@ function showTab(id) {
   if (location.hash.replace("#", "") !== id) location.hash = id;
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
-  if (tab.file && !(tab.file in loadedData)) loadConfig(tab.file, tab.id);
+  // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
+  if (tab.file && !(tab.file in loadedData) && !$("#body-" + id).inert) loadConfig(tab.file, tab.id);
   if (id === "presets") loadPresets();
   if (id === "results") loadResults();
   if (id === "account") loadAccount();
@@ -232,14 +364,26 @@ async function loadConfig(name, tabId) {
   const body = $("#body-" + tabId);
   body.innerHTML = '<p class="muted">loading…</p>';
   let data;
+  let problems = null;
   try {
-    data = await api("/api/config/" + name);
+    // The problems request only adds a warning, so its own failure is ignored.
+    const [values, check] = await Promise.all([
+      api("/api/config/" + name),
+      api(`/api/config/${name}/problems`).catch(() => null),
+    ]);
+    data = values;
+    if (check && check.count) problems = check;
   } catch (e) {
+    if (e.unreadable) {
+      // Not cached in loadedData, so opening the tab again reads the file again.
+      renderEditor(name, tabId, {}, { message: e.message, ...e.unreadable });
+      return;
+    }
     data = name === "entrylist" || name === "bop" ? defaultFor(name) : {};
     body.innerHTML = `<p class="muted">⚠ ${e.message} — showing defaults</p>`;
   }
   loadedData[name] = data;
-  renderEditor(name, tabId, data);
+  renderEditor(name, tabId, data, null, problems);
 }
 
 function defaultFor(name) {
@@ -248,9 +392,23 @@ function defaultFor(name) {
   return {};
 }
 
-function renderEditor(name, tabId, data) {
+/* `unreadable` ({message, line, column, text}) opens repair mode for a file that is not
+   valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
+   At most one of the two is set. */
+function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
+
+  if (unreadable) {
+    const how = unreadable.text == null
+      ? "The file is too large to show here. Saving replaces it; a copy is kept in cfg-backups."
+      : "Fix the text below and save. Saving keeps a copy of the current file in cfg-backups.";
+    body.appendChild(el("div", { class: "repair-warning", role: "alert" }, `${unreadable.message}. ${how}`));
+  } else if (problems) {
+    body.appendChild(el("div", { class: "repair-warning", role: "alert" },
+      el("p", {}, "This file has settings the server may not accept. Fix them and save:"),
+      problemList(problems.problems, problems.count, configLabel)));
+  }
 
   const mode = el("div", { class: "row", style: "margin-bottom:14px" });
   const formBtn = el("button", { class: "primary small" }, "Form");
@@ -260,40 +418,87 @@ function renderEditor(name, tabId, data) {
   const formWrap = el("div");
   const jsonWrap = el("div", { class: "hidden" });
   const ta = el("textarea", { class: "editor", spellcheck: "false" });
-  ta.value = JSON.stringify(data, null, 2);
+  ta.value = unreadable ? unreadable.text ?? "" : JSON.stringify(data, null, 2);
   jsonWrap.appendChild(ta);
 
-  if (name === "entrylist") renderEntryListEditor(formWrap, data);
-  else if (name === "bop") renderBoPEditor(formWrap, data);
-  else renderFormEditor(formWrap, name, data);
+  const buildForm = () => {
+    formWrap.innerHTML = "";
+    if (name === "entrylist") renderEntryListEditor(formWrap, data);
+    else if (name === "bop") renderBoPEditor(formWrap, data);
+    else renderFormEditor(formWrap, name, data);
+  };
+  if (unreadable) formWrap.classList.add("hidden"); // no form until the text is fixed and saved
+  else buildForm();
 
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "💾 Save");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     let out;
-    if (jsonWrap.classList.contains("hidden")) {
+    const inJson = !jsonWrap.classList.contains("hidden");
+    if (!inJson) {
       out = collectForm(name, data);
     } else {
-      try { out = JSON.parse(ta.value); } catch (e) { toast("Invalid JSON: " + e.message, "err"); return; }
+      try { out = JSON.parse(ta.value); } catch (e) {
+        toast("Invalid JSON: " + e.message, "err");
+        const line = jsonErrorLine(ta.value, e.message);
+        if (line) selectLine(ta, line);
+        return;
+      }
+      // Advanced JSON replaces the whole file, so say what would disappear.
+      const gone = unreadable ? [] : removedKeys(loadedData[name] || data, out);
+      if (gone.length) {
+        const names = gone.slice(0, 10).join(", ") + (gone.length > 10 ? ` and ${gone.length - 10} more` : "");
+        const what = `${gone.length} setting${gone.length === 1 ? "" : "s"}`;
+        if (!confirm(`Saving removes ${what} from this file: ${names}. Save anyway?`)) return;
+      }
     }
     state.textContent = "saving…";
+    // Lock the whole tab until the answer is in. The code below replaces the other view, or
+    // the whole tab, and must not overwrite anything typed or saved in the meantime.
+    body.inert = true;
+    const unlock = () => {
+      body.inert = false;
+      if (document.activeElement === document.body) saveBtn.focus({ preventScroll: true }); // the lock took it away
+    };
     try {
-      const res = await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) });
+      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) }).finally(unlock);
+      const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
       loadedData[name] = out;
       state.textContent = "saved ✓";
       toast(name + " saved", "ok");
+      if (outdated || problems) loadConfig(name, tabId); // drop the warning, show the normal form
+      else {
+        // Bring the other view up to date, so that saving it does not undo this save.
+        data = out;
+        if (inJson) buildForm();
+        else ta.value = JSON.stringify(out, null, 2);
+      }
     } catch (e) {
-      state.textContent = "⚠ " + e.message;
-      toast("Save failed: " + e.message, "err");
+      if (e.problems) {
+        state.textContent = "⚠ not saved";
+        showProblems("Not saved", e,
+          inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
+      } else {
+        state.textContent = "⚠ " + e.message;
+        toast("Save failed: " + e.message, "err");
+      }
     }
   };
   saveBar.append(saveBtn, state);
 
+  const showJson = () => { jsonWrap.classList.remove("hidden"); formWrap.classList.add("hidden"); jsonBtn.classList.add("primary"); formBtn.classList.remove("primary"); };
   formBtn.onclick = () => { formWrap.classList.remove("hidden"); jsonWrap.classList.add("hidden"); formBtn.classList.add("primary"); jsonBtn.classList.remove("primary"); };
-  jsonBtn.onclick = () => { jsonWrap.classList.remove("hidden"); formWrap.classList.add("hidden"); jsonBtn.classList.add("primary"); formBtn.classList.remove("primary"); };
+  jsonBtn.onclick = showJson;
 
   body.append(mode, formWrap, jsonWrap, saveBar);
+
+  if (unreadable) {
+    formBtn.disabled = true;
+    formBtn.title = "Fix the JSON first";
+    showJson();
+    if (unreadable.text != null) selectLine(ta, unreadable.line); // after the editor is shown and in the page
+  }
 }
 
 function renderFormEditor(wrap, name, data) {
@@ -309,21 +514,8 @@ function renderFormEditor(wrap, name, data) {
     field.appendChild(flabel);
     let input;
     if (f.type === "select") {
-      input = el("select", { "data-key": f.key });
       const opts = f.options.map((opt) => (Array.isArray(opt) ? opt : [opt, prettyName(opt)]));
-      const num = val == null || val === "" ? NaN : Number(val);
-      let exact = false;
-      let best = null;
-      for (const [v, label] of opts) {
-        const o = el("option", { value: v }, label);
-        if (String(val) === String(v)) { o.selected = true; exact = true; }
-        else if (!Number.isNaN(num) && typeof v === "number") {
-          if (best == null || Math.abs(v - num) < Math.abs(best[0] - num)) best = [v, o];
-        }
-        input.appendChild(o);
-      }
-      // Stored value that matches no option (e.g. 0.37): fall back to the nearest numeric level
-      if (!exact && best) best[1].selected = true;
+      input = pickList(opts, val, { "data-key": f.key });
     } else if (f.type === "toggle") {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
@@ -353,7 +545,7 @@ function renderFormEditor(wrap, name, data) {
     wrap.appendChild(table);
     const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
-      el("button", { class: "small", onclick: () => addSessionRow(tbody) }, "+ Add session")));
+      el("button", { class: "small", onclick: () => addSessionRow(tbody) }, "+ Add Session")));
     wrap.appendChild(el("p", { class: "hint muted" }, "At least one non-race session is required, or the server will not start."));
     const sessions = Array.isArray(data.sessions) ? data.sessions : [];
     sessions.forEach((s) => addSessionRow(tbody, s));
@@ -361,19 +553,10 @@ function renderFormEditor(wrap, name, data) {
   }
 }
 
-function addSessionRow(tbody, s = {}) {
+function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
   const tr = el("tr");
-  const mk = (opts, val) => {
-    const sel = el("select", { class: "sess-field" });
-    for (const [v, label] of opts) {
-      const o = el("option", { value: v }, label);
-      if (String(val) === String(v)) o.selected = true;
-      sel.appendChild(o);
-    }
-    return sel;
-  };
-  const tdType = el("td"); tdType.appendChild(mk(SESSION_TYPES, s.sessionType || "P")); tdType.firstChild.dataset.role = "type";
-  const tdDay = el("td"); tdDay.appendChild(mk(SESSION_DAYS, s.dayOfWeekend || 1)); tdDay.firstChild.dataset.role = "day";
+  const tdType = el("td", {}, pickList(SESSION_TYPES, s.sessionType, { class: "sess-field", "data-role": "type" }));
+  const tdDay = el("td", {}, pickList(SESSION_DAYS, s.dayOfWeekend, { class: "sess-field", "data-role": "day" }));
   const tdHour = el("td"); const h = el("input", { type: "number", min: 0, max: 23, value: s.hourOfDay != null ? s.hourOfDay : 17 }); h.dataset.role = "hour"; tdHour.appendChild(h);
   const tdDur = el("td"); const d = el("input", { type: "number", min: 1, value: s.sessionDurationMinutes != null ? s.sessionDurationMinutes : 20 }); d.dataset.role = "dur"; tdDur.appendChild(d);
   const tdMul = el("td"); const m = el("input", { type: "number", min: 0, max: 24, value: s.timeMultiplier != null ? s.timeMultiplier : 1 }); m.dataset.role = "mul"; tdMul.appendChild(m);
@@ -386,8 +569,8 @@ function collectSessions() {
   return $$("#sessions-table tbody tr").map((tr) => {
     const get = (role) => tr.querySelector(`[data-role="${role}"]`);
     return {
-      sessionType: get("type").value,
-      dayOfWeekend: Number(get("day").value),
+      sessionType: pickedValue(get("type")), // undefined is left out of the JSON
+      dayOfWeekend: pickedValue(get("day")),
       hourOfDay: Number(get("hour").value),
       sessionDurationMinutes: Number(get("dur").value),
       timeMultiplier: Number(get("mul").value),
@@ -407,15 +590,15 @@ function renderEntryListEditor(wrap, data) {
 
   wrap.appendChild(el("div", { id: "entrylist-entries" }));
   const entriesContainer = wrap.querySelector("#entrylist-entries");
-  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [{}];
+  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [undefined]; // one new card
   for (const e of entries) addEntryCard(entriesContainer, e);
   wrap.appendChild(el("div", { style: "margin-top:10px" },
-    el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add car entry")));
+    el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add Car Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each card is one car. Add several drivers to a card for endurance teams — the first to join takes the car, the others wait as spectators until a swap. Steam64 ID = the player's Steam ID with an “S” in front. Entries bypass rating requirements."));
 }
 
-function addEntryCard(container, e = {}) {
+function addEntryCard(container, e = { forcedCarModel: -1 }) {
   const card = el("div", { class: "panel", style: "margin-bottom:12px" });
 
   const row = el("div", { class: "form-grid" });
@@ -430,12 +613,7 @@ function addEntryCard(container, e = {}) {
   };
   const raceNumber = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null && e.raceNumber !== -1 ? e.raceNumber : "", placeholder: "auto" });
   raceNumber.dataset.role = "raceNumber";
-  const car = el("select"); car.dataset.role = "car";
-  for (const [v, label] of CARS) {
-    const o = el("option", { value: v }, label);
-    if (Number(e.forcedCarModel) === v) o.selected = true;
-    car.appendChild(o);
-  }
+  const car = pickList(CARS, e.forcedCarModel, { "data-role": "car" });
   const ballast = el("input", { type: "number", min: 0, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 });
   ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 });
@@ -470,18 +648,18 @@ function addEntryCard(container, e = {}) {
   dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
-    el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add driver")));
+    el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add Driver")));
   card.appendChild(driversWrap);
 
   card.appendChild(el("div", { style: "margin-top:10px;text-align:right" },
-    el("button", { class: "small danger", onclick: () => card.remove() }, "Remove this car")));
+    el("button", { class: "small danger", onclick: () => card.remove() }, "Remove This Car")));
 
   container.appendChild(card);
-  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [{}];
+  const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [undefined]; // one new row
   for (const d of drivers) addDriverRow(dtable, d);
 }
 
-function addDriverRow(table, d = {}) {
+function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const tbody = table.querySelector("tbody");
   const tr = el("tr");
   const pid = el("input", { type: "text", value: d.playerID || "", placeholder: "S765611…" });
@@ -492,13 +670,7 @@ function addDriverRow(table, d = {}) {
   last.dataset.role = "lastName";
   const short = el("input", { type: "text", value: d.shortName || "" });
   short.dataset.role = "shortName";
-  const cat = el("select");
-  cat.dataset.role = "category";
-  for (const [v, label] of DRIVER_CATEGORIES) {
-    const o = el("option", { value: v }, label);
-    if (Number(d.driverCategory) === v) o.selected = true;
-    cat.appendChild(o);
-  }
+  const cat = pickList(DRIVER_CATEGORIES, d.driverCategory, { "data-role": "category" });
   const del = el("td");
   del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
@@ -513,7 +685,7 @@ function renderBoPEditor(wrap, data) {
   wrap.appendChild(table);
   const tbody = table.querySelector("tbody");
   wrap.appendChild(el("div", { style: "margin-top:8px" },
-    el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP entry")));
+    el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each row applies ballast/restrictor when both the track and car match. Values are additive on top of the entry list."));
   const entries = Array.isArray(data.entries) ? data.entries : [];
@@ -521,21 +693,10 @@ function renderBoPEditor(wrap, data) {
   if (!entries.length) addBoPRow(tbody);
 }
 
-function addBoPRow(tbody, e = {}) {
+function addBoPRow(tbody, e = { track: TRACKS[0], carModel: BOP_CARS[0][0] }) {
   const tr = el("tr");
-  const track = el("select");
-  for (const t of TRACKS) {
-    const o = el("option", { value: t }, prettyName(t));
-    if (e.track === t) o.selected = true;
-    track.appendChild(o);
-  }
-  track.dataset.role = "track";
-  const car = el("select"); car.dataset.role = "car";
-  for (const [v, label] of CARS.filter(([v]) => v >= 0)) {
-    const o = el("option", { value: v }, label);
-    if (Number(e.carModel) === v) o.selected = true;
-    car.appendChild(o);
-  }
+  const track = pickList(TRACKS.map((t) => [t, prettyName(t)]), e.track, { "data-role": "track" });
+  const car = pickList(BOP_CARS, e.carModel, { "data-role": "car" });
   const ballast = el("input", { type: "number", min: 0, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 }); restrictor.dataset.role = "restrictor";
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
@@ -559,12 +720,12 @@ function collectForm(name, data) {
             drv.firstName = g("firstName").value;
             drv.lastName = g("lastName").value;
             drv.shortName = g("shortName").value;
-            drv.driverCategory = Number(g("category").value);
+            drv.driverCategory = pickedValue(g("category"));
           }
           return drv;
         }).filter((drv) => drv.playerID),
         raceNumber: q("raceNumber").value ? Number(q("raceNumber").value) : -1,
-        forcedCarModel: Number(q("car").value),
+        forcedCarModel: pickedValue(q("car")),
         overrideDriverInfo: 0,
         isServerAdmin: q("admin").checked ? 1 : 0,
       };
@@ -580,7 +741,7 @@ function collectForm(name, data) {
   if (name === "bop") {
     out.entries = $$("#bop-table tbody tr").map((tr) => {
       const get = (role) => tr.querySelector(`[data-role="${role}"]`);
-      return { track: get("track").value, carModel: Number(get("car").value), ballastKg: Number(get("ballast").value), restrictor: Number(get("restrictor").value) };
+      return { track: pickedValue(get("track")), carModel: pickedValue(get("car")), ballastKg: Number(get("ballast").value), restrictor: Number(get("restrictor").value) };
     });
     return out;
   }
@@ -589,9 +750,9 @@ function collectForm(name, data) {
     if (!node) continue;
     if (f.type === "toggle") out[f.key] = node.checked ? 1 : 0;
     else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
-    else if (node.tagName === "SELECT" && node.value !== "" && !Number.isNaN(Number(node.value))) out[f.key] = Number(node.value);
+    else if (f.type === "select") out[f.key] = pickedValue(node);
     else out[f.key] = node.value;
-    if (out[f.key] === null) delete out[f.key];
+    if (out[f.key] == null) delete out[f.key];
   }
   if (name === "event") out.sessions = collectSessions();
   // clean nulls
@@ -712,8 +873,8 @@ function renderClients(live) {
     return;
   }
   box.className = "";
-  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => Number(v) === Number(n)) || [])[1];
-  const carName = (n) => (CARS.find(([v]) => Number(v) === Number(n)) || [])[1];
+  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => v === listValue(DRIVER_CATEGORIES, n)) || [])[1];
+  const carName = (n) => (CARS.find(([v]) => v === listValue(CARS, n)) || [])[1] || `Car ${notInList(n, true)}`;
   for (const { entry, driver } of rows) {
     const row = el("div", { class: "client-row" });
     if (driver) {
@@ -721,7 +882,7 @@ function renderClients(live) {
         || driver.shortName
         || (driver.playerID ? `Driver ${driver.playerID}` : "Unnamed driver");
       row.appendChild(el("span", { class: "client-name" }, name));
-      const cat = driver.driverCategory ? catName(driver.driverCategory) : null;
+      const cat = catName(driver.driverCategory);
       if (cat) row.appendChild(el("span", { class: "chip cat-" + cat.toLowerCase() }, cat));
     } else {
       row.appendChild(el("span", { class: "client-name muted" }, "Open car slot"));
@@ -729,7 +890,7 @@ function renderClients(live) {
     if (entry.raceNumber != null && Number(entry.raceNumber) > 0) {
       row.appendChild(el("span", { class: "chip" }, `#${entry.raceNumber}`));
     }
-    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0 && carName(entry.forcedCarModel)) {
+    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0) {
       row.appendChild(el("span", { class: "chip" }, carName(entry.forcedCarModel)));
     }
     if (entry.isServerAdmin === 1) {
@@ -782,7 +943,7 @@ async function loadDockerStatus() {
       box.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>${s.container}: <strong>${s.status}</strong>`;
       if (side) side.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>server ${s.running ? "running" : "stopped"}`;
     } else {
-      box.innerHTML = `<span class="dot warn"></span>${s.error}${s.hint ? " — " + s.hint : ""}`;
+      box.replaceChildren(el("span", { class: "dot warn" }), `${s.error}${s.hint ? " — " + s.hint : ""}`);
       if (side) side.innerHTML = `<span class="dot warn"></span>status unknown`;
     }
   } catch (e) {
@@ -799,6 +960,17 @@ function presetSlug(name) {
   return name.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "preset";
 }
 
+/* A saved preset's buttons act on its real file, p.file from GET /api/presets.
+   Its slug may differ: a file may have no name, or a stem that is not a slug. */
+function presetUrl(p) {
+  return `/api/presets/${encodeURIComponent(p.file)}`;
+}
+
+/* What a card and its messages call a preset: label, name, else the file name. */
+function presetTitle(p) {
+  return [p.label, p.name].find((v) => typeof v === "string" && v.trim()) || p.file;
+}
+
 /* "Dec 18, 1:38 PM" from an ISO timestamp; "" when absent or unparseable. */
 function fmtStamp(iso) {
   if (!iso) return "";
@@ -810,8 +982,8 @@ function fmtStamp(iso) {
 
 /* Friendly section name (from the tab list) for a config file key. */
 function sectionLabel(file) {
-  const tab = CONFIG_TABS.find((t) => t.file === file);
-  return tab ? tab.label : file;
+  if (file === "settings") return "Race Options"; // presets leave out the server values of that tab
+  return configLabel(file);
 }
 
 async function loadPresets() {
@@ -820,7 +992,7 @@ async function loadPresets() {
 
   let existing = [];
   try { existing = (await api("/api/presets")).presets || []; } catch (e) { /* hints still work without the list */ }
-  const existingSlugs = new Set(existing.map((p) => presetSlug(p.name || p.label || "")));
+  const existingSlugs = new Set(existing.map((p) => p.file)); // the files that saving may replace
 
   body.innerHTML = "";
 
@@ -828,7 +1000,7 @@ async function loadPresets() {
   const savePanel = el("div", { class: "panel" });
   savePanel.appendChild(el("h2", {}, "Save a preset"));
   savePanel.appendChild(el("p", { class: "hint muted", style: "margin:0 0 14px" },
-    "Snapshots the server's current config files. Applying a preset merges its sections into the live config."));
+    "Saves the current race settings: race weekend, rules, assists, entry list, balance of performance and race options. Server name, passwords, car slots and network settings stay with the server."));
 
   const mkField = (label, tip, input) => {
     const f = el("div", { class: "field" });
@@ -839,8 +1011,8 @@ async function loadPresets() {
     return f;
   };
 
-  const nameInput = el("input", { type: "text", placeholder: "preset name, e.g. league-night" });
-  const labelInput = el("input", { type: "text", placeholder: "display label, e.g. League Night" });
+  const nameInput = el("input", { type: "text", maxlength: "64", placeholder: "preset name, e.g. league-night" });
+  const labelInput = el("input", { type: "text", maxlength: "100", placeholder: "display label, e.g. League Night" });
   const nameHint = el("p", { class: "preset-hint" });
   const overwriteHint = el("p", { class: "preset-hint warn hidden" });
 
@@ -849,7 +1021,7 @@ async function loadPresets() {
   hintBox.append(nameHint, overwriteHint);
   nameField.append(hintBox);
   const labelField = mkField("Display Label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
-  const saveBtn = el("button", { class: "primary" }, "💾 Save current server config as preset");
+  const saveBtn = el("button", { class: "primary" }, "💾 Save Current Race Settings as Preset");
 
   const refreshHints = () => {
     const raw = nameInput.value.trim();
@@ -875,7 +1047,8 @@ async function loadPresets() {
       refreshHints();
       loadPresets();
     } catch (e) {
-      toast("Save failed: " + e.message, "err");
+      if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
+      else toast("Save failed: " + e.message, "err");
     } finally {
       saveBtn.disabled = false;
     }
@@ -889,25 +1062,46 @@ async function loadPresets() {
 
   /* ---- saved presets ---- */
   const listPanel = el("div", { class: "panel" });
-  listPanel.appendChild(el("h2", {}, "Saved presets"));
+  listPanel.appendChild(el("div", { class: "panel-head" },
+    el("h2", {}, "Saved presets"),
+    el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import Preset")));
   if (!existing.length) {
     listPanel.appendChild(el("p", { class: "muted" }, "No presets yet — save your first one above."));
   }
   for (const p of existing) {
     const card = el("div", { class: "preset-card" });
     const info = el("div");
-    info.appendChild(el("strong", {}, p.label || p.name));
+    info.appendChild(el("strong", {}, presetTitle(p)));
     const sections = p.configs ? Object.keys(p.configs) : [];
     const bits = [];
     if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
+    else if (!p._error) bits.push("no race settings");
     const stamp = fmtStamp(p.updated_at || p.created_at);
     if (stamp) bits.push(`updated ${stamp}`);
-    if (bits.length) info.appendChild(el("div", { class: "preset-meta" }, bits.join(" · ")));
+    if (bits.length || p.problems) {
+      const meta = el("div", { class: "preset-meta" }, bits.join(" · "));
+      if (p.problems) {
+        // Counted by the server with the same check Apply and Export use.
+        if (bits.length) meta.appendChild(document.createTextNode(" · "));
+        meta.appendChild(el("span", {
+          class: "needs-fixing",
+          title: "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings.",
+        }, `⚠ needs fixing (${p.problems} problem${p.problems === 1 ? "" : "s"})`));
+      }
+      info.appendChild(meta);
+    }
     if (sections.length) {
       info.appendChild(el("div", { class: "chips" }, ...sections.map((s) => el("span", { class: "chip" }, sectionLabel(s)))));
     }
     const actions = el("div", { class: "preset-actions" });
     actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
+    if (sections.length && !p._error) {
+      actions.appendChild(el("button", {
+        class: "small",
+        title: "Downloads race settings only. Includes driver names and Steam IDs from the entry list.",
+        onclick: () => exportPreset(p),
+      }, "Export"));
+    }
     actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p) }, "Apply"));
     actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
     card.append(info, actions);
@@ -916,20 +1110,270 @@ async function loadPresets() {
   body.appendChild(listPanel);
 }
 
+/* Forget cached config tabs after the live config changed, and refresh the open one. */
+function reloadConfigTabs() {
+  for (const k of Object.keys(loadedData)) delete loadedData[k];
+  const active = $(".tab.active");
+  if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
+}
+
 async function applyPreset(p) {
   try {
-    const res = await api(`/api/presets/${encodeURIComponent(p.name)}/apply`, { method: "POST" });
-    toast(`Applied “${p.label || p.name}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
-    for (const k of Object.keys(loadedData)) delete loadedData[k];
-    const active = $(".tab.active");
-    if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
-  } catch (e) { toast("Apply failed: " + e.message, "err"); }
+    const res = await api(`${presetUrl(p)}/apply`, { method: "POST" });
+    toast(`Applied “${presetTitle(p)}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
+    reloadConfigTabs();
+  } catch (e) {
+    // A refusal with problems wrote nothing, so the tabs need no reload.
+    if (e.problems) showProblems("Preset not applied", e);
+    else toast("Apply failed: " + e.message, "err");
+  }
+}
+
+/* Download a preset as a portable file. Uses fetch rather than a plain link so
+   errors become a message and an expired session goes to the login page. */
+async function exportPreset(p) {
+  try {
+    const r = await fetch(`${presetUrl(p)}/export`);
+    if (r.status === 401) { window.location.href = "/login"; return; }
+    if (!r.ok) {
+      const body = await r.json().catch(() => ({}));
+      throw apiError(r.status, body);
+    }
+    const url = URL.createObjectURL(await r.blob());
+    const a = el("a", { href: url, download: `${presetSlug(p.file)}.accpreset.json` });
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast(`Exported “${presetTitle(p)}”`, "ok");
+  } catch (e) {
+    if (e.problems) showProblems("Preset not exported", e);
+    else toast("Export failed: " + e.message, "err");
+  }
+}
+
+/* ---- import dialog ---- */
+const MAX_IMPORT_BYTES = 1024 * 1024; // same limit as preset_transfer.py
+
+/* Step 1: choose a file and name it. A 409 adds the slug to existingSlugs. */
+function openImportDialog(existingSlugs) {
+  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "import-title" });
+
+  // Without this, a file dropped outside the drop zone replaces the whole app.
+  const blockDrop = (e) => e.preventDefault();
+  window.addEventListener("dragover", blockDrop);
+  window.addEventListener("drop", blockDrop);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("dragover", blockDrop);
+    window.removeEventListener("drop", blockDrop);
+    dialog.remove();
+  });
+
+  let file = null;
+  let uploading = false;
+
+  const fileInput = el("input", { type: "file", accept: ".json,application/json", class: "hidden" });
+  const chooseBtn = el("button", { type: "button", onclick: () => fileInput.click() }, "Choose File");
+  const fileName = el("p", { class: "import-file muted" }, "No file chosen");
+  const dropZone = el("div", { class: "drop-zone" },
+    el("p", {}, "Drag a preset file here, or choose a file"), chooseBtn, fileInput, fileName);
+
+  const nameInput = el("input", { type: "text", id: "import-name", maxlength: "64", placeholder: "preset name, e.g. league-night" });
+  const nameHint = el("p", { class: "preset-hint" });
+  const labelInput = el("input", { type: "text", id: "import-label", maxlength: "100", placeholder: "display label, e.g. League Night" });
+
+  const replaceText = el("p", { class: "preset-hint warn" });
+  const replaceBox = el("input", { type: "checkbox", id: "import-replace" });
+  const replaceWarning = el("div", { class: "replace-warning hidden" }, replaceText,
+    el("div", { class: "toggle-row" }, replaceBox, el("label", { for: "import-replace" }, "Replace existing preset")));
+
+  const errorLine = el("p", { class: "dialog-error hidden", role: "alert" });
+  const problemsBox = el("div");
+  const importBtn = el("button", { type: "button", class: "primary" }, "Import");
+  const cancelBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Cancel");
+  const fields = el("fieldset", {}, dropZone,
+    el("div", { class: "field" }, el("label", { for: "import-name" }, "Preset Name"), nameInput, nameHint),
+    el("div", { class: "field" }, el("label", { for: "import-label" }, "Display Label (optional)"), labelInput),
+    replaceWarning);
+
+  /* `err` with a problem list adds the list under the message. */
+  const showError = (msg, err = null) => {
+    errorLine.textContent = msg;
+    errorLine.classList.toggle("hidden", !msg);
+    problemsBox.replaceChildren(...(msg && err?.problems ? [problemList(err.problems, err.count)] : []));
+  };
+  const refresh = () => {
+    const name = nameInput.value.trim();
+    const slug = presetSlug(name);
+    const clash = Boolean(name) && existingSlugs.has(slug);
+    nameHint.textContent = name ? `Saved as presets/${slug}.json` : "";
+    replaceText.textContent = clash ? `⚠ A preset named “${slug}” already exists` : "";
+    replaceWarning.classList.toggle("hidden", !clash);
+    fileName.textContent = file ? file.name : "No file chosen";
+    fields.disabled = uploading;
+    importBtn.disabled = uploading || !file || !name || (clash && !replaceBox.checked);
+    importBtn.textContent = uploading ? "Importing…" : "Import";
+  };
+  const nameChanged = () => { replaceBox.checked = false; refresh(); };
+
+  const typed = new Set(); // fields the user filled in; choosing a file never changes these
+  const prefill = (info) => {
+    for (const [input, value] of [[nameInput, info?.name], [labelInput, info?.label]]) {
+      if (!typed.has(input)) input.value = typeof value === "string" ? value.trim().slice(0, input.maxLength) : "";
+    }
+  };
+
+  const selectFile = async (picked) => {
+    let problem = "";
+    if (!picked.name.toLowerCase().endsWith(".json")) problem = "Choose a preset file with a name ending in .json";
+    else if (picked.size > MAX_IMPORT_BYTES) problem = "The file is too large (limit 1 MB)";
+    file = problem ? null : picked;
+    replaceBox.checked = false; // the user agreed to it for the previous file
+    if (!problem) prefill(null); // forget what the previous file filled in
+    showError(problem);
+    refresh();
+    if (problem) return;
+
+    let text;
+    try {
+      text = await picked.text();
+    } catch (e) { // e.g. a folder, or a file deleted since it was chosen
+      if (file !== picked) return;
+      file = null;
+      showError("The file could not be read");
+      refresh();
+      return;
+    }
+    if (file !== picked) return; // another file was chosen meanwhile
+    let info;
+    try { info = JSON.parse(text)?.preset; } catch (e) { /* the server gives the final answer */ }
+    prefill(info);
+    refresh();
+  };
+
+  fileInput.addEventListener("change", () => {
+    const picked = fileInput.files[0];
+    if (picked) selectFile(picked);
+    fileInput.value = ""; // so that choosing the same file again fires "change"
+  });
+  dropZone.addEventListener("dragover", () => dropZone.classList.toggle("dragging", !uploading));
+  dropZone.addEventListener("dragleave", (e) => {
+    if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove("dragging");
+  });
+  dropZone.addEventListener("drop", (e) => {
+    dropZone.classList.remove("dragging");
+    const dropped = e.dataTransfer.files;
+    if (uploading || !dropped.length) return;
+    if (dropped.length > 1) showError("Choose one file at a time");
+    else selectFile(dropped[0]);
+  });
+  nameInput.addEventListener("input", nameChanged);
+  replaceBox.addEventListener("change", refresh);
+  for (const input of [nameInput, labelInput]) {
+    input.addEventListener("input", () => { if (input.value.trim()) typed.add(input); else typed.delete(input); });
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); importBtn.click(); } });
+  }
+
+  importBtn.onclick = async () => {
+    const name = nameInput.value.trim();
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("name", name);
+    fd.append("label", labelInput.value.trim() || titleCase(name));
+    fd.append("overwrite", String(replaceBox.checked));
+    uploading = true;
+    showError("");
+    refresh();
+    try {
+      // Empty headers: the browser must set the multipart boundary itself.
+      const res = await api("/api/presets/import", { method: "POST", body: fd, headers: {} });
+      loadPresets();
+      if (dialog.open) showImportResult(dialog, res);
+      else toast(`Preset “${res.label}” imported`, "ok");
+    } catch (e) {
+      uploading = false;
+      if (e.status === 409) { existingSlugs.add(presetSlug(name)); replaceBox.checked = false; }
+      refresh();
+      showError("Import failed: " + e.message, e);
+      if (!dialog.open) { loadPresets(); notice("Import failed: " + e.message); }
+    }
+  };
+
+  dialog.append(
+    el("h2", { id: "import-title" }, "Import preset"),
+    el("p", { class: "hint muted" }, "Saves the file as a new preset. Your live configuration does not change."),
+    fields, errorLine, problemsBox,
+    el("div", { class: "dialog-actions" }, cancelBtn, importBtn));
+  refresh();
+  document.body.appendChild(dialog);
+  dialog.showModal();
+}
+
+/* Step 2: the preset is saved; offer to make it active. */
+function showImportResult(dialog, res) {
+  const title = el("h2", { id: "import-title" }, "Preset imported");
+  const status = el("p", { class: "muted", role: "status" });
+  const noBtn = el("button", { type: "button", onclick: () => dialog.close() }, "No");
+  const yesBtn = el("button", { type: "button", class: "primary" }, "Yes, Apply and Restart");
+
+  yesBtn.onclick = async () => {
+    noBtn.disabled = yesBtn.disabled = true;
+    status.textContent = "Applying and restarting…";
+    const problem = await activatePreset(res.slug);
+    // Closing the dialog did not cancel the work, so always report the outcome.
+    if (!problem || !dialog.open) {
+      dialog.close();
+      if (problem) notice(problem.text);
+      else toast(`“${res.label}” is now active. The server is restarting.`, "ok");
+      return;
+    }
+    const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
+    const list = problem.err ? [problemList(problem.err.problems, problem.err.count)] : [];
+    dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, problem.text), ...list,
+      el("div", { class: "dialog-actions" }, closeBtn));
+    closeBtn.focus();
+  };
+
+  dialog.replaceChildren(
+    title,
+    el("p", {}, `“${res.label}” ${res.replaced ? "replaced the existing preset" : "was saved to your presets"}.`),
+    el("p", {}, "Would you like to make it the active configuration?"),
+    el("p", { class: "dialog-warning" },
+      "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
+    // Only an entries list replaces the live one, so forceEntryList alone gets no warning.
+    ...(res.has_entries ? [el("p", { class: "dialog-warning" },
+      "⚠ This preset has an entry list. It will replace your current one, and all Server Admin ticks will be cleared. To restore them, tick your admins again in the Entry List tab and restart.")] : []),
+    status, el("div", { class: "dialog-actions" }, noBtn, yesBtn));
+  noBtn.focus(); // so that pressing Enter by accident does not restart the server
+}
+
+/* Step 3: apply, then restart. Returns "" on success, otherwise what went wrong. */
+async function activatePreset(slug) {
+  try {
+    await api(`/api/presets/${slug}/apply`, { method: "POST" });
+  } catch (e) {
+    // A refusal with problems wrote nothing. Any other failure, such as a disk
+    // error, can stop between two writes.
+    if (e.problems) {
+      return { text: "The preset was imported, but it was not applied. No changes were made and the server was not restarted.", err: e };
+    }
+    reloadConfigTabs();
+    return { text: `The preset was imported, but applying it failed: ${e.message}. Some settings may already have changed. The server was not restarted.` };
+  }
+  reloadConfigTabs();
+  let reason = "";
+  try {
+    const res = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "restart" }) });
+    if (!res.ok) reason = res.error || "no response from Docker"; // a timeout has an empty error
+  } catch (e) { reason = e.message; }
+  setTimeout(loadDockerStatus, 1500);
+  return reason ? { text: `The preset is now the active configuration, but the restart was not confirmed: ${reason}. Check the server status on the Dashboard.` } : null;
 }
 
 async function deletePreset(p) {
-  if (!confirm(`Delete preset “${p.label || p.name}”? This cannot be undone.`)) return;
+  if (!confirm(`Delete preset “${presetTitle(p)}”? This cannot be undone.`)) return;
   try {
-    await api(`/api/presets/${encodeURIComponent(p.name)}`, { method: "DELETE" });
+    await api(presetUrl(p), { method: "DELETE" });
     toast("Preset deleted", "ok");
     loadPresets();
   } catch (e) { toast("Delete failed: " + e.message, "err"); }
@@ -969,8 +1413,16 @@ async function togglePreview(p, card, btn) {
     const current = await api("/api/config");
     box.innerHTML = "";
     let changes = 0;
+    let unreadable = 0;
     for (const [section, values] of Object.entries(p.configs || {})) {
       const cur = current[section] || {};
+      if (cur && typeof cur === "object" && "_error" in cur) { // the live file is not valid JSON
+        unreadable++;
+        box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
+        box.appendChild(el("div", { class: "dialog-warning" },
+          `Current ${sectionLabel(section)}: ${cur._error}. Applying this preset will be refused until the file is fixed.`));
+        continue;
+      }
       const rows = [];
       for (const [key, val] of Object.entries(values || {})) {
         if (!(key in cur)) rows.push(diffRow(key, null, val));
@@ -981,11 +1433,11 @@ async function togglePreview(p, card, btn) {
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
       for (const r of rows) box.appendChild(r);
     }
-    if (!changes) {
-      box.appendChild(el("div", { class: "muted" }, "No changes — the preset matches the current config."));
-    } else {
+    if (changes) {
       box.appendChild(el("div", { class: "diff-note muted" },
         `${changes} change${changes === 1 ? "" : "s"} — everything else stays as it is.`));
+    } else if (!unreadable) {
+      box.appendChild(el("div", { class: "muted" }, "No changes — the preset matches the current config."));
     }
   } catch (e) {
     box.innerHTML = "";
@@ -1129,7 +1581,7 @@ async function loadAccount() {
   panel.appendChild(form);
 
   const saveBar = el("div", { class: "save-bar" });
-  const saveBtn = el("button", { class: "primary" }, "Change password");
+  const saveBtn = el("button", { class: "primary" }, "Change Password");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     state.textContent = "saving…";
@@ -1155,7 +1607,7 @@ async function loadAccount() {
   sessionPanel.appendChild(el("p", { class: "muted" },
     `App version ${me.version ? "v" + me.version : "?"}. A session lasts 30 days and survives container restarts — signing out asks you to sign in again.`));
   sessionPanel.appendChild(el("div", { class: "row" },
-    el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign out")));
+    el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign Out")));
   body.appendChild(sessionPanel);
 }
 
