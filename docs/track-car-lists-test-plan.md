@@ -596,6 +596,113 @@ t("F14 deleted in the text, then set in the form: no question", [[], true], [con
 JS
 ```
 
+A form save never drops or replaces a value its field cannot show ([issue #8](https://github.com/Crooked-One/matts-acc-manager/issues/8)), and asks about settings that were deleted in the text even when the form fills them in again ([issue #44](https://github.com/Crooked-One/matts-acc-manager/issues/44)).
+
+```sh
+python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const body = (tab) => document.querySelector("#body-" + tab);
+const view = (tab, name) => button(body(tab), name).click();
+const area = (tab) => body(tab).querySelector("textarea");
+const inJson = (tab) => !area(tab).parentNode.classList.contains("hidden");
+const retype = (tab, change) => { const d = JSON.parse(area(tab).value); change(d); area(tab).value = JSON.stringify(d); };
+const field = (tab, k) => body(tab).querySelector(`[data-key="${k}"]`);
+const tick = (box, on) => { box.checked = on; box.dispatchEvent({ type: "input", bubbles: true }); };
+const puts = () => requests.filter((r) => r.startsWith("PUT")).length;
+const files = Object.fromEntries(["event", "configuration", "eventRules", "entrylist"].map((n) => [n, cfg(n)]));
+const fresh = async (tab, change = () => {}) => { const d = structuredClone(files[tab]); change(d); setCfg(tab, d); await open(tab); confirms.length = 0; return d; };
+const structuredClone = (v) => JSON.parse(JSON.stringify(v));
+
+// F16: values that a field cannot show.
+for (const bad of ["hot", "", true, [5], { a: 1 }]) {
+  const file = await fresh("event", (d) => { d.ambientTemp = bad; });
+  const state = await save("event"), said = dialog();
+  t(`F16 number holding ${JSON.stringify(bad)}: refused and named`, ["⚠ not saved", true, []], [state, said.includes("ambientTemp"), diff(file, cfg("event"))]);
+}
+edit(field("event", "ambientTemp"), "21");
+t("F16 a typed number replaces it", ["", 21], [await save("event"), cfg("event").ambientTemp]);
+await fresh("event", (d) => { d.ambientTemp = "hot"; });
+edit(field("event", "ambientTemp"), "2"); edit(field("event", "ambientTemp"), "");
+// A tab that opened with a warning is loaded again after a save, so "saved ✓" is gone.
+t("F16 typed and emptied again: removed", ["", false], [await save("event"), "ambientTemp" in cfg("event")]);
+await fresh("event", (d) => { d.ambientTemp = "24"; });
+t("F16 a number stored as text is still corrected", ["", 24], [await save("event"), cfg("event").ambientTemp]);
+await fresh("event", (d) => { d.metaData = { a: 1 }; });
+const metaState = await save("event"), metaSaid = dialog();
+t("F16 text setting holding an object: refused and named", ["⚠ not saved", true, { a: 1 }], [metaState, metaSaid.includes("metaData"), cfg("event").metaData]);
+
+for (const bad of ["1", 2, "yes", []]) {
+  const file = await fresh("configuration", (d) => { d.registerToLobby = bad; });
+  const state = await save("configuration"), said = dialog();
+  t(`F16 tick box holding ${JSON.stringify(bad)}: refused and named`, ["⚠ not saved", true, []], [state, said.includes("registerToLobby"), diff(file, cfg("configuration"))]);
+}
+tick(field("configuration", "registerToLobby"), true);
+t("F16 ticked: saved as 1", ["", 1], [await save("configuration"), cfg("configuration").registerToLobby]);
+await fresh("configuration", (d) => { d.registerToLobby = "1"; });
+tick(field("configuration", "registerToLobby"), true); tick(field("configuration", "registerToLobby"), false);
+t("F16 ticked and cleared: saved as 0", ["", 0], [await save("configuration"), cfg("configuration").registerToLobby]);
+await fresh("configuration", (d) => { d.registerToLobby = true; d.lanDiscovery = null; });
+t("F16 true and null still save as 1 and 0", ["", 1, 0], [await save("configuration"), cfg("configuration").registerToLobby, cfg("configuration").lanDiscovery]);
+await fresh("entrylist", (d) => { d.forceEntryList = "1"; });
+const forceState = await save("entrylist"), forceSaid = dialog();
+t("F16 Force Entry List holding text: refused and named", ["⚠ not saved", true, "1"], [forceState, forceSaid.includes("forceEntryList"), cfg("entrylist").forceEntryList]);
+
+await fresh("configuration");
+view("configuration", "Advanced JSON"); retype("configuration", (d) => { d.registerToLobby = "1"; d.maxConnections = "abc"; }); view("configuration", "Form");
+const carriedState = await save("configuration"), carriedSaid = dialog();
+t("F16 typed in Advanced JSON, saved in the form: both named", ["⚠ not saved", true, true, []],
+  [carriedState, carriedSaid.includes("registerToLobby"), carriedSaid.includes("maxConnections"), diff(files.configuration, cfg("configuration"))]);
+
+// F17: input that is no number. The browser reports such a field as empty.
+const digits = "9".repeat(320);
+await fresh("event");
+let n = puts();
+edit(field("event", "ambientTemp"), "1e"); edit(body("event").querySelectorAll('[data-role="hour"]')[1], digits);
+const badState = await save("event"), badSaid = dialog();
+t("F17 not sent, and every such field is named", ["⚠ not saved", n, true, true], [badState, puts(), badSaid.includes("ambientTemp"), badSaid.includes("Session 2 › hourOfDay")]);
+view("event", "Advanced JSON"); const switchSaid = dialog();
+t("F17 switching to Advanced JSON is refused too", [false, true], [inJson("event"), switchSaid.includes("ambientTemp")]);
+edit(field("event", "ambientTemp"), "20"); edit(body("event").querySelectorAll('[data-role="hour"]')[1], "12");
+t("F17 corrected: saved", ["saved ✓", 20, 12], [await save("event"), cfg("event").ambientTemp, cfg("event").sessions[1].hourOfDay]);
+await fresh("entrylist");
+edit(body("entrylist").querySelectorAll('[data-role="raceNumber"]')[1], digits); await save("entrylist");
+t("F17 race number of an entry", [true, []], [dialog().includes("Entry 2 › raceNumber"), diff(files.entrylist, cfg("entrylist"))]);
+
+// F18: deleted in the text, filled in again by the form.
+const without = (...keys) => (d) => { for (const k of keys) delete d[k]; };
+await fresh("entrylist", (d) => { d.forceEntryList = 1; });
+view("entrylist", "Advanced JSON"); retype("entrylist", without("entries", "forceEntryList")); view("entrylist", "Form");
+n = puts(); window.confirmAnswer = false; await save("entrylist");
+t("F18 entries and a tick box: asks, and no sends nothing", [1, true, true, n], [confirms.length, /\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0]), puts()]);
+tick(document.querySelector("#forceEntryList"), true); confirms.length = 0; await save("entrylist");
+t("F18 set again in the form: no longer named", [true, false], [/\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0])]);
+view("entrylist", "Advanced JSON"); confirms.length = 0; await save("entrylist");
+t("F18 the filled-in text asks as well", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
+retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); confirms.length = 0; await save("entrylist");
+t("F18 still asked after more switching with changes", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
+window.confirmAnswer = true; confirms.length = 0;
+t("F18 yes saves", ["saved ✓", []], [await save("entrylist"), cfg("entrylist").entries]);
+confirms.length = 0; await save("entrylist");
+t("F18 not asked again after the save", [], confirms);
+
+await fresh("entrylist");
+view("entrylist", "Advanced JSON"); retype("entrylist", without("entries")); view("entrylist", "Form");
+view("entrylist", "Advanced JSON"); retype("entrylist", (d) => { d.entries = files.entrylist.entries; }); view("entrylist", "Form"); await save("entrylist");
+t("F18 put back in the text: no question", [[], []], [confirms, diff(files.entrylist.entries, cfg("entrylist").entries)]);
+
+window.confirmAnswer = false;
+await fresh("configuration", (d) => { d.registerToLobby = 1; });
+view("configuration", "Advanced JSON"); retype("configuration", without("registerToLobby", "udpPort")); view("configuration", "Form"); await save("configuration");
+t("F18 a removed and a filled-in setting: one question names both", [1, true, true], [confirms.length, /udpPort/.test(confirms[0]), /registerToLobby/.test(confirms[0])]);
+await fresh("event");
+view("event", "Advanced JSON"); retype("event", without("sessions", "metaData")); view("event", "Form"); await save("event");
+t("F18 sessions", [1, true], [confirms.length, /sessions/.test(confirms[0])]);
+await fresh("eventRules", (d) => { d.isRefuellingTimeFixed = false; });
+view("eventRules", "Advanced JSON"); retype("eventRules", without("isRefuellingTimeFixed")); view("eventRules", "Form"); await save("eventRules");
+t("F18 filled in with the value the file has: nothing to ask", [[], 0], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
+JS
+```
+
 ### G. Dashboard
 
 ```sh

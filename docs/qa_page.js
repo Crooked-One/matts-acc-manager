@@ -124,9 +124,12 @@ class Element {
     if (this.localName === "select") return this.selectedOptions[0]?.value ?? "";
     if (this.localName === "option") return this.getAttribute("value") ?? this.textContent;
     const v = this._value ?? this.getAttribute("value") ?? "";
-    return this.getAttribute("type") === "number" && !/^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) ? "" : v;
+    return this.getAttribute("type") === "number" && !(/^-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(v) && Number.isFinite(Number(v))) ? "" : v;
   }
+  /* Only typing leaves bad input behind: a value set by the page that is no number just empties the field. */
+  get validity() { return { badInput: Boolean(this._typed) && this.getAttribute("type") === "number" && this._value !== "" && this.value === "" }; }
   set value(v) {
+    this._typed = false;
     if (this.localName === "option") { this.setAttribute("value", v); return; }
     if (this.localName !== "select") { this._value = String(v); return; }
     for (const o of this.options) o._selected = false;
@@ -241,6 +244,7 @@ const helpers = {
   edit(field, value) {
     for (let e = field; e; e = e.parentNode) if (e.inert || e.disabled || e._classes?.().includes("hidden")) return false;
     field.value = value;
+    field._typed = true;
     field.dispatchEvent({ type: "input", bubbles: true });
     return true;
   },
