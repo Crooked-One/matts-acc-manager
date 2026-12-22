@@ -22,9 +22,34 @@ Some checks in older test plans only fit the change they were written for, such 
 - Run the command-line checks of the existing test plans, and load the config forms and presets in a browser.
 - **Done:** the merge is committed, there are no conflict markers, and each conflict is explained.
 
+## User experience
+
+What the user sees and can do, and what the app promises. Not how it is built: no mechanism, API, functions or data formats. Where the experience needs something technical, it is a requirement ("the app must be able to tell that ...").
+
+- Give what is known about the problem, and say which parts are an idea and not a decision, such as an approach that the issue suggests.
+- Look at the running copy first (`docs/qa_server.py`, in the browser), so that the proposal fits the app's dialogs, colours and wording. See the problem happen once, if possible.
+- The document, `docs/<name>-ux.md`, has:
+  1. the problem from the user's side, and when it really happens
+  2. today and in future, step by step for the main situations
+  3. every new or changed screen, message, button and state, with exact wording and a text wireframe; also focus, keyboard, screen reader and phone width
+  4. every place where it can come up, each with its behaviour or the reason to leave it alone
+  5. what must not change: a numbered regression list (R1, R2, ...) with the source of each item, from the code and the older designs
+  6. two or three approaches, what each costs the user, and a recommendation
+  7. decisions, with who made each, and at most four open questions with options, written as if the recommendation were accepted
+  8. numbered requirements for the design (UX-1, UX-2, ...), each one visible to a user or a test, and what is out of scope
+- What the user needs in order to decide comes first and takes at most five minutes to read. The rest is marked as reference. Leave out sections that a small change does not need.
+- A mock-up in `.claude/run/ux-mockup.html`: one self-contained page with the app's real styles that shows each new state at desktop width and at 375 px. The worker looks at every state in full.
+- Open questions go into the proposal and the report, not into NEEDS ANSWERS, so that the user decides on everything at once.
+- No app code, technical design, prototype or test plan.
+- **Done:** the document is committed as a proposal, the mock-up exists, and the report has the experience in five lines and the open questions.
+
+Send the user's changes to the same worker. When the user approves, record it yourself: the status and the decisions in the document, in a commit of its own.
+
 ## Design
 
 - Read the issue with `gh issue view`. Use the `plan-feature` skill, job "Write a design", sized to the change.
+- If there is an approved `docs/<name>-ux.md`, name it and its commit. It is the specification: the design does not reopen it or add visible behaviour. If something in it cannot be built, contradicts itself or costs far more than it is worth, the worker returns NEEDS ANSWERS with evidence and options.
+- The design maps every UX requirement to the section that delivers it and how it is tested, and says for each item of the regression list whether it is at risk and why it still holds.
 - Restate the outcomes the issue asks for, and name the nearby code and documents it must fit in with.
 - List what must be looked up rather than remembered, such as game data. It needs a source, and disagreements between sources are flagged.
 - The worker returns its questions for the user before writing, as `plan-feature` step 1 says.
@@ -38,7 +63,7 @@ Some checks in older test plans only fit the change they were written for, such 
 One new worker writes the test plan and then puts the code in. The design already holds most of the code, so this is still someone else's work being tested.
 
 - Use `plan-feature`, job "Build a design". Name the design and its commit, and quote the words with which the user approved it. Without them, do not start this stage.
-- List what the test plan must cover, starting with the central check, and any test problems the design stage reported.
+- List what the test plan must cover, starting with the central check, and any test problems the design stage reported. With a user experience document, that includes its exact texts and its regression list.
 - Say which files in `app/` are expected to change.
 - The order matters: write the plan and correct older checks the design contradicts, run the new checks on the app as it is now, commit, and only then apply the design. A check written after the code tends to repeat what the code does.
 - Read the diff afterwards as a reviewer would, including how it meets the code around it.
@@ -54,7 +79,7 @@ On the small route there is no design: describe the approved change exactly, quo
 Always a new worker, never the one that built it.
 
 - Say so: "You did not write this code. Do not treat earlier passing results as evidence."
-- Give the commit to test, the commit before the change, and the test plan. It stands alone.
+- Give the commit to test, the commit before the change, and the test plan. It stands alone. Give the user experience document too, if there is one: QA compares the app with it, because a test plan can repeat a mistake of the design.
 - Run every command-line check in every plan in `docs/`, then every browser check of this feature's plan.
 - Then the browser checks of older plans that you name, by plan and ID: at most ten, chosen from the build report for touching the changed code. If one fails, the worker may run others near it. The rest are reported in one line as not run.
 - Try up to ten cases the plan does not cover. Suggest some that suit the change: saving twice quickly, switching tabs or views during a save, a refused save followed by a corrected one, an expired login, damaged files, phone width.

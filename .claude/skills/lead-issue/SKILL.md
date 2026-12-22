@@ -1,6 +1,6 @@
 ---
 name: lead-issue
-description: Take a GitHub issue from open to merged through one lead agent in one conversation. The lead runs design, build, QA and fixes as subagents, each with its own context, and stops only where the user decides. Use when the user asks to lead, drive, coordinate or work through an issue ("lead issue 5", "coordinate the work on #8", "take the next issue through to a merge"), to pick up such a run where it stopped, or describes a coordinator that hands tasks to sub-sessions. Not for one small edit, for reading or filing an issue, or for a single stage such as only a design or only QA (use plan-feature for those).
+description: Take a GitHub issue from open to merged through one lead agent in one conversation. The lead runs user experience, design, build, QA and fixes as subagents, each with its own context, and stops only where the user decides. Use when the user asks to lead, drive, coordinate or work through an issue ("lead issue 5", "coordinate the work on #8", "take the next issue through to a merge"), to pick up such a run where it stopped, or describes a coordinator that hands tasks to sub-sessions. Not for one small edit, for reading or filing an issue, or for a single stage such as only a design or only QA (use plan-feature for those).
 argument-hint: "[issue number] [optional: where to stop or how far to go]"
 ---
 
@@ -19,7 +19,8 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 | --- | --- | --- |
 | Start | you | **Stop** if there is something to choose: issue, route, parent sync. On the small route, **always stop:** approval of the change |
 | Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into main? |
-| Design | worker | **Stop, always:** its questions, if any, then explain the design and ask for approval |
+| User experience, if anything the user sees or does changes | worker | **Stop, always:** show the mock-up, explain what changes, ask its open questions and ask for approval |
+| Design | new worker | **Stop, always:** its questions, if any, then explain the design and ask for approval |
 | Build: test plan, then the code | new worker | carry on |
 | QA | new worker | **Stop:** the verdict, and fix, file or leave each problem. If nothing needs fixing, ask about merging in the same message |
 | Fix | new worker | carry on to a QA recheck by another new worker |
@@ -27,7 +28,9 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 | Hand over | you | **Stop:** clean up? |
 | Parent PR, only when the user asks | worker, then you | **Stop:** show the exact text, then open it |
 
-**No build starts before the user has approved the technical design**, on either route. Approval is their answer to a message that explained the design and asked for it. These are not approval: "lead #17", "start #8", picking an issue or a route, answering a worker's questions, or a fix that was only mentioned while recommending an issue. Never write "approved" or "go-ahead given" into this skill's arguments, the state file or a brief unless you can quote that answer beside it.
+**What the user sees comes first, the code second.** The user wants the interface and the behaviour settled before anyone thinks about architecture, because that prevents regressions. The approved user experience is then the specification for the design, the build and QA. Leave the stage out only if nothing visible changes, such as a refactoring or a fix that restores what was always meant to happen, and say so when you name the route.
+
+**No build starts before the user has approved the technical design**, on either route. Approving the user experience starts the design; it does not approve it. Approval is their answer to a message that explained the design and asked for it. These are not approval: "lead #17", "start #8", picking an issue or a route, answering a worker's questions, or a fix that was only mentioned while recommending an issue. Never write "approved" or "go-ahead given" into this skill's arguments, the state file or a brief unless you can quote that answer beside it.
 
 Approving the design covers everything up to the QA result, so do not ask for a "go" between those stages. Post a line or two when one ends and the next begins.
 
@@ -35,13 +38,14 @@ Approving the design covers everything up to the QA result, so do not ask for a 
 
 | Testing | Where |
 | --- | --- |
+| How the app looks and behaves today, and the mock-up | User experience, in the browser |
 | The risky parts of the design, and what it breaks in older plans | Design, on the prototype |
 | The new checks on the app as it was, where they must fail | Build |
 | Every command-line check of every plan | Build, and again in QA: it takes about a minute, and QA must not rest on the builder's word |
-| The browser | QA |
+| The finished change in the browser | QA |
 | Cases no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
-**Small route:** for a few lines with one obvious approach, skip the design and test plan. There is no design document, so explain the design in the conversation: the cause, what changes in which functions, what the user will see, and what you decided against. Then ask for approval and end your turn. Do this even if the user has just told you to lead the issue. If you are unsure which route fits, take the full one.
+**Small route:** for a few lines with one obvious approach, skip the user experience stage, the design and the test plan. There are no documents, so explain the change in the conversation: first what the user will see, then the cause, what changes in which functions, and what you decided against. Then ask for approval and end your turn. Do this even if the user has just told you to lead the issue. If you are unsure which route fits, take the full one.
 
 **The user can move the stops.** "Stop after each stage" adds them; "if QA passes, merge and push" removes them. Design approval is removed only if the user says so outright, such as "build it without showing me the design". Write it in the state file and follow it for this issue only. A PR to the parent project always needs its own yes, because other people see it.
 
@@ -52,6 +56,7 @@ Give every worker both a `model` and an `effort` when you start it. Without them
 | Worker | Model | Effort | Raise the effort to high when |
 | --- | --- | --- | --- |
 | Sync | opus | medium | the trial merge conflicts in `app/` |
+| User experience | opus | medium | never |
 | Design | opus | medium | the change touches passwords, uploads or restarts |
 | Build | opus | medium | the design describes much of the frontend instead of giving its code: this worker then writes both that code and its checks |
 | QA | opus | medium | the change has several parts, or touches passwords, uploads, live config or restarts |
@@ -96,6 +101,8 @@ The user answers in short lines, often with two orders in one. Carry out each pa
 | --- | --- |
 | "Lead #17", "Start #8 and #44" | Begin the run. It does not approve a design, even one you described when recommending the issue. |
 | "Merge and start design" | Both. Do not ask again in between. |
+| "Update the proposal" | Send the changes to the same worker, then show the result and ask for approval. This is not the approval. |
+| "Can we also add X?" while a proposal is open | Work out what X means for the proposal and say so, with its risks. If it is a separate change, file it so that this issue does not grow. |
 | "Approve the design and raise the X mismatch as a new issue" | File the issue, then start the build. |
 | "File both issues" | File them now, even while a worker runs. Do not fix them. |
 | "Merge and push" | Those two. Closing the issue, deleting branches and opening PRs were not mentioned, so leave them. |
@@ -119,7 +126,9 @@ At a stop the user should be able to decide from your message alone, without ope
 - separate bugs found, not fixed
 - one question, on the last line, naming everything a yes would do
 
-**After Design** the message explains the design itself, not only that it is ready: how it works from start to finish, which parts of the app change and how, the main decisions with the alternative to each, and what it leaves out. Link the document. It may run to about 30 lines.
+**After User experience** the message is about what the user will see and do, without code: the main example from start to finish, what each new button or choice does, what was decided without asking, and the open questions with your recommendation for each. Look at the mock-up yourself, then send it with SendUserFile if you have that tool, and link the document. Explain a question with a concrete example, because one that is clear to you may not be clear to someone who has not read the document.
+
+**After Design** the message explains the design itself, not only that it is ready: how it works from start to finish, which parts of the app change and how, the main decisions with the alternative to each, anything that differs from the approved user experience, and what it leaves out. Link the document. It may run to about 30 lines.
 
 Keep what a worker reported apart from what you checked yourself.
 
@@ -140,7 +149,7 @@ Before asking, confirm that the branch is ahead of `main` with nothing missing (
 
 If `main` has moved, do not force it. Have a worker merge `main` into the branch and rerun the checks, then ask again.
 
-A sync is merged the same way, before design. Then go back into the worktree with EnterWorktree and its `path`.
+A sync is merged the same way, before the user experience stage. Then go back into the worktree with EnterWorktree and its `path`.
 
 ## Hand over
 
