@@ -635,7 +635,7 @@ On the prototype (`qa_run.py proto`), 2026-12-21:
 
 | Check | Result |
 | --- | --- |
-| Both automated test files, with 6.1 | 28 and 31 tests pass. They include every limit of section 3.2, on it and just outside it, on all five paths |
+| Both automated test files, with 6.1 | 28 and 31 tests pass. They include every limit of section 3.2, on it and just outside it, on all five paths. `maxConnections` and `maxCarSlots` are only tested when a tab is saved, because presets never hold them |
 | The same new tests on the unchanged app | 134 failures, so they do test the change |
 | The app's defaults for all seven files | No problems |
 | 174 public config files, before and after | The only new refusals are two entry lists with race number 999, both test data of accd. Files refused before for other reasons are still refused |
