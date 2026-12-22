@@ -349,6 +349,37 @@ class ConfigRulesTest(unittest.TestCase):
                 self.assert_refused(self.put("assistRules", {"disableAutosteer": value}), "disableAutosteer")
         self.assert_refused(self.put("assistRules", {"stabilityControlLevelMax": True}), "stabilityControlLevelMax")
 
+    def test_custom_car_override_accepts_minus_1(self):
+        """Entry lists in use hold -1 (#27). It passes every path unchanged; the other flags refuse it."""
+        def entrylist(**more):
+            return {"forceEntryList": 0, "entries": [{"drivers": [{"playerID": "S1"}], **more}]}
+
+        def upload(content):
+            return self.client.post("/api/presets/import", data={"name": "in"},
+                                    files={"file": ("x.accpreset.json", content, "application/json")})
+
+        name = "overrideCarModelForCustomCar"
+        for value in (-1, 0, 1, True, False):
+            with self.subTest(value):
+                self.assertEqual(check("entrylist", entrylist(**{name: value})), [])
+        for value in (2, -2, 0.5, "-1", None, [-1]):
+            with self.subTest(value):
+                self.assertEqual([p["message"] for p in check("entrylist", entrylist(**{name: value}))],
+                                 ["must be -1, 0 or 1 (or true or false)"])
+        for other in ("overrideDriverInfo", "isServerAdmin"):
+            with self.subTest(other):
+                self.assert_refused(self.put("entrylist", entrylist(**{other: -1})), f"Entry 1 › {other}")
+
+        data = entrylist(**{name: -1, "isServerAdmin": 0})
+        self.assertEqual(self.put("entrylist", data).status_code, 200)
+        saved = self.client.post("/api/presets", json={"name": "minus", "configs": {"entrylist": data}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        r = upload(self.client.get("/api/presets/minus/export").content)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.put("entrylist", entrylist()).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets/in/apply").status_code, 200)
+        self.assertEqual(self.client.get("/api/config/entrylist").json(), data)
+
     def test_race_weekend_needs_a_practice_or_qualifying_session(self):
         detail = self.assert_refused(
             self.put("event", {"track": "spa", "sessions": [{"sessionType": "R"}, {"sessionType": "R"}]}), "sessions")

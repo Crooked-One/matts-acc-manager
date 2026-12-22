@@ -18,10 +18,12 @@ import math
 from typing import Any, NamedTuple
 
 TEXT, NUMBER, FLAG, PORT, SESSION_TYPE = "text", "number", "flag", "port", "session type"
+FLAG_OR_MINUS_1 = "flag or -1"
 EXPECTED = {
     TEXT: "must be text",
     NUMBER: "must be a number",
     FLAG: "must be 0 or 1 (or true or false)",
+    FLAG_OR_MINUS_1: "must be -1, 0 or 1 (or true or false)",
     PORT: "must be a whole number from 1 to 65535",
     SESSION_TYPE: "must be P, Q or R",
 }
@@ -124,8 +126,10 @@ ROWS: dict[str, dict[str, str | Limits]] = {
         **_kinds(
             text=("customCar",),
             number=("forcedCarModel",),
-            flag=("overrideDriverInfo", "isServerAdmin", "overrideCarModelForCustomCar"),
+            flag=("overrideDriverInfo", "isServerAdmin"),
         ),
+        # The handbook has 0 and 1. Entry lists in use also hold -1.
+        "overrideCarModelForCustomCar": FLAG_OR_MINUS_1,
         "raceNumber": Limits(1, 998, whole=True, also=-1),  # -1: the driver chooses
         "defaultGridPosition": Limits(-1),  # below 1: no fixed position
         "ballastKg": BALLAST,
@@ -205,6 +209,8 @@ def _ok(kind: str | Limits, value: Any) -> bool:
         return number
     if kind == FLAG:
         return (number or isinstance(value, bool)) and value in (0, 1)
+    if kind == FLAG_OR_MINUS_1:
+        return _ok(FLAG, value) or (number and value == -1)
     if kind == PORT:
         return type(value) is int and 1 <= value <= 65535
     return value in ("P", "Q", "R")  # SESSION_TYPE
