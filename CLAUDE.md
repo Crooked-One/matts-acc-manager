@@ -4,14 +4,21 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 
 ## Find code without reading everything
 
-`app/static/app.js` is about 60 KB. Grep for the function you need and read that range.
+`app/static/app.js` is too large to read whole. List its sections and functions with line numbers, then read the range you need:
+
+```bash
+grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
+```
 
 | Where | What |
 | --- | --- |
 | `app/main.py` | All routes, grouped under `# ---------- name ----------`, and the login middleware |
 | `app/config_store.py` | Reads, validates and writes the seven `cfg/*.json` files; defaults; backups |
+| `app/config_rules.py` | The one set of rules for config values: types, limits and the checks used by config saves and presets |
 | `app/preset_store.py` | Presets in `<data>/presets/<slug>.json` |
+| `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |
 | `app/live_store.py` | Dashboard data from the server's log, results and `cfg/current/` |
+| `app/acc_api.py` | Client for the game server's own HTTP API: live monitoring and race control |
 | `app/docker_ctl.py` | Start, stop and restart the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per tab: `loadPresets`, `loadDashboard`, … |
