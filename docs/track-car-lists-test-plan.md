@@ -430,8 +430,9 @@ const file = cfg("event"), puts = () => requests.filter((r) => r.startsWith("PUT
 view("event", "Advanced JSON");
 text("event").value = JSON.stringify({ ...file, track: 7 }); const state = await save("event"), said = dialog();
 t("F5 refused JSON save: text kept, file unchanged", ["⚠ not saved", true, 7, []], [state, said.includes("track: must be text"), JSON.parse(text("event").value).track, diff(file, cfg("event"))]);
-view("event", "Form"); await save("event");
-t("F5 the form still has the saved values", [], diff(file, cfg("event")));
+view("event", "Form");
+const carried = shown(lists("event", "track")[0]), again = await save("event"); dialog();
+t("F5 the form takes the text over: a form save is refused too", ["7 (Custom Value)", "⚠ not saved", []], [carried, again, diff(file, cfg("event"))]);
 view("event", "Advanced JSON"); text("event").value = '{"track": }'; const n = puts(); await save("event");
 t("F6 invalid JSON is not sent", [n, []], [puts(), diff(file, cfg("event"))]);
 
@@ -454,6 +455,144 @@ t("F7 and forms keep them", [], Object.keys(applied).flatMap((k) => diff(applied
 await apply("Listed"); await go("event");
 t("F8 after a preset with listed values no extra option is left", ["Spa", "Light Clouds", false], [shown(lists("event", "track")[0]), shown(lists("event", "cloudLevel")[0]),
   ["track", "cloudLevel"].some((k) => labels(lists("event", k)[0]).some((l) => /Custom Value/.test(l)))]);
+JS
+```
+
+Switching views carries unsaved changes to the other view ([issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43)). Only a view the user changed is carried over: the form normalises what it writes, so looking at the text must not change it, and looking at the form must not rebuild it.
+
+```sh
+python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const body = (tab) => document.querySelector("#body-" + tab);
+const view = (tab, name) => button(body(tab), name).click();
+const area = (tab) => body(tab).querySelector("textarea");
+const inJson = (tab) => !area(tab).parentNode.classList.contains("hidden");
+const retype = (tab, change) => { const d = JSON.parse(area(tab).value); change(d); area(tab).value = JSON.stringify(d); };
+const puts = () => requests.filter((r) => r.startsWith("PUT")).length;
+const toastText = () => document.querySelector("#toast").textContent;
+
+// For each tab: a list to change in the form, and a change made in the text that the list shows.
+const CASES = {
+  event: { list: () => lists("event", "track")[0], pick: "Zolder", picked: (d) => d.track, value: "zolder",
+    type: (d) => { d.track = "monza"; }, typed: "Monza" },
+  entrylist: { list: () => lists("entrylist", "car")[1], pick: "Ferrari 296 GT3", picked: (d) => d.entries[1].forcedCarModel, value: 32,
+    type: (d) => { d.entries[1].forcedCarModel = 36; }, typed: "Ford Mustang GT3" },
+  bop: { list: () => lists("bop", "car")[0], pick: "Ford Mustang GT3", picked: (d) => d.entries[0].carModel, value: 36,
+    type: (d) => { d.entries[0].carModel = 32; }, typed: "Ferrari 296 GT3" },
+};
+for (const [tab, c] of Object.entries(CASES)) {
+  await open(tab);
+  const loaded = area(tab).value, list = c.list();
+  view(tab, "Advanced JSON"); const first = area(tab).value; view(tab, "Form"); view(tab, "Advanced JSON");
+  t(`F9 ${tab}: looking at the text changes nothing`, [true, true, true], [first === loaded, area(tab).value === loaded, c.list() === list]);
+  const compact = JSON.stringify(JSON.parse(loaded));
+  area(tab).value = compact; view(tab, "Form"); view(tab, "Advanced JSON");
+  t(`F9 ${tab}: an untouched form leaves typed text byte for byte`, compact, area(tab).value);
+
+  await open(tab);
+  pick(c.list(), c.pick); view(tab, "Advanced JSON");
+  const now = JSON.parse(area(tab).value);
+  t(`F10 ${tab}: the text shows the unsaved form change`, [c.value, true], [c.picked(now), area(tab).value === JSON.stringify(now, null, 2)]);
+  retype(tab, (d) => { d.futureText = 1; }); await save(tab);
+  t(`F10 ${tab}: a JSON save keeps the form change`, [c.value, 1], [c.picked(cfg(tab)), cfg(tab).futureText]);
+
+  await open(tab);
+  view(tab, "Advanced JSON"); retype(tab, c.type); view(tab, "Form");
+  t(`F11 ${tab}: the form shows the unsaved text`, [c.typed, false], [shown(c.list()), inJson(tab)]);
+  pick(c.list(), c.pick); view(tab, "Advanced JSON");
+  t(`F11 ${tab}: and back, after a change in the form`, c.value, c.picked(JSON.parse(area(tab).value)));
+  retype(tab, c.type); view(tab, "Form");
+  t(`F11 ${tab}: and once more`, c.typed, shown(c.list()));
+  const want = cfg(tab); c.type(want); await save(tab);
+  t(`F11 ${tab}: a form save writes what is shown`, c.picked(want), c.picked(cfg(tab)));
+  view(tab, "Advanced JSON");
+  t(`F11 ${tab}: after the save the text is what was saved`, [], diff(cfg(tab), JSON.parse(area(tab).value)));
+}
+
+// The button of the view on screen does nothing.
+await open("event");
+pick(lists("event", "track")[0], "Zolder"); const list = lists("event", "track")[0]; view("event", "Form");
+t("F12 Form while in Form", [true, "Zolder"], [lists("event", "track")[0] === list, shown(lists("event", "track")[0])]);
+view("event", "Advanced JSON"); area("event").value = "{ typed"; view("event", "Advanced JSON");
+t("F12 Advanced JSON while in Advanced JSON", ["{ typed", true], [area("event").value, inJson("event")]);
+
+// Text that cannot be carried over.
+await open("event");
+view("event", "Advanced JSON");
+const form = lists("event", "track")[0], before = shown(form), n = puts();
+const broken = '{\n  "track": "monza",,\n  "x": 1\n}';
+area("event").value = broken; view("event", "Form");
+t("F13 invalid JSON: stays in the text, nothing lost", [true, broken, true, before], [inJson("event"), area("event").value, lists("event", "track")[0] === form, shown(form)]);
+t("F13 and says why, with the bad line selected", [true, '  "track": "monza",,'], [/^Invalid JSON: ./.test(toastText()), broken.slice(area("event").selectionStart, area("event").selectionEnd)]);
+for (const other of ["null", "[1]", "5", '"spa"', "true"]) {
+  document.querySelector("#toast").textContent = "";
+  area("event").value = other; view("event", "Form");
+  t(`F13 ${other} is not an object: stays in the text`, [true, other, true, true], [inJson("event"), area("event").value, lists("event", "track")[0] === form, /object/.test(toastText())]);
+}
+t("F13 nothing was sent", n, puts());
+
+// A refused save keeps the edits, and switching still carries them.
+await open("event");
+const file = cfg("event"), hour = () => document.querySelector("#sessions-table").querySelector('[data-role="hour"]');
+hour().value = "99"; const state = await save("event"); dialog();
+view("event", "Advanced JSON");
+t("F15 refused form save, then the text", ["⚠ not saved", 99, []], [state, JSON.parse(area("event").value).sessions[0].hourOfDay, diff(file, cfg("event"))]);
+retype("event", (d) => { d.track = 7; }); const state2 = await save("event"); dialog();
+view("event", "Form");
+t("F15 refused JSON save, then the form", ["⚠ not saved", "7 (Custom Value)", "99", []], [state2, shown(lists("event", "track")[0]), hour().value, diff(file, cfg("event"))]);
+pick(lists("event", "track")[0], "Spa"); hour().value = "12";
+t("F15 and the corrected form saves", ["saved ✓", "spa", 12], [await save("event"), cfg("event").track, cfg("event").sessions[0].hourOfDay]);
+JS
+python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const body = () => document.querySelector("#body-event");
+const view = (name) => button(body(), name).click();
+const area = () => body().querySelector("textarea");
+const retype = (change) => { const d = JSON.parse(area().value); change(d); area().value = JSON.stringify(d); };
+const puts = () => requests.filter((r) => r.startsWith("PUT")).length;
+const names = () => confirms.map((q) => (/: (.*)\. Save anyway\?$/.exec(q)?.[1] || q).split(", ").sort().join(" "));
+const field = (k) => body().querySelector(`[data-key="${k}"]`);
+const without = (...keys) => (d) => { for (const k of keys) delete d[k]; };
+
+await open("event");
+const file = cfg("event"), n = puts();
+t("F14 the test data has the settings used here", [true, true, true], ["cloudLevel", "futureKey", "ambientTemp"].map((k) => k in file));
+view("Advanced JSON"); retype(without("cloudLevel", "futureKey")); view("Form");
+view("Advanced JSON"); view("Form"); // there and back again, with nothing changed
+window.confirmAnswer = false; confirms.length = 0; await save("event");
+t("F14 a form save asks about settings deleted in the text", ["cloudLevel futureKey"], names());
+t("F14 answering no sends nothing", [n, []], [puts(), diff(file, cfg("event"))]);
+field("ambientTemp").value = "21"; view("Advanced JSON");
+retype((d) => { d.rain = 0.1; }); view("Form"); confirms.length = 0; await save("event");
+t("F14 still asked after more switching with changes", ["cloudLevel futureKey"], names());
+window.confirmAnswer = true; confirms.length = 0;
+const state = await save("event");
+t("F14 answering yes saves without them", [1, "saved ✓", false, false, 21], [confirms.length, state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
+confirms.length = 0; await save("event");
+t("F14 not asked again after the save", [], confirms);
+
+setCfg("event", file); await open("event");
+field("ambientTemp").value = ""; confirms.length = 0; await save("event");
+t("F14 a field emptied in the form: no question", [[], false], [confirms, "ambientTemp" in cfg("event")]);
+
+setCfg("event", file); await open("event");
+field("ambientTemp").value = ""; view("Advanced JSON"); retype((d) => { d.rain = 0.1; }); view("Form");
+confirms.length = 0; await save("event");
+t("F14 emptied in the form, then switched both ways: no question", [[], false, 0.1], [confirms, "ambientTemp" in cfg("event"), cfg("event").rain]);
+
+setCfg("event", file); await open("event");
+field("ambientTemp").value = ""; view("Advanced JSON"); retype(without("futureKey")); view("Form");
+window.confirmAnswer = false; confirms.length = 0; await save("event");
+t("F14 one emptied, one deleted in the text: asks about the deleted one only", ["futureKey"], names());
+view("Advanced JSON"); retype((d) => { d.futureKey = file.futureKey; }); view("Form");
+window.confirmAnswer = true; confirms.length = 0; await save("event");
+t("F14 put back in the text: no question", [[], file.futureKey], [confirms, cfg("event").futureKey]);
+
+setCfg("event", file); await open("event");
+view("Advanced JSON"); retype(without("cloudLevel")); view("Form");
+pick(lists("event", "cloudLevel")[0], lists("event", "cloudLevel")[0].options[1].textContent);
+confirms.length = 0; await save("event");
+t("F14 deleted in the text, then set in the form: no question", [[], true], [confirms, "cloudLevel" in cfg("event")]);
 JS
 ```
 
