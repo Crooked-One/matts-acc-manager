@@ -501,9 +501,15 @@ Only what the command line cannot show. Run `reset entry_list_settings` first an
 | W7 | Show the tips of Override Custom Car Model, Override Driver Info and the Nationality header | Each can be read at full width. On a phone they may be cut off, which is #29 |
 | W8 | At about 800 px wide, then at 375 px: car 1 and car 2 | The page does not scroll sideways: `document.documentElement.scrollWidth` is not larger than `clientWidth`. At 375 px the driver table is at least 790 wide and scrolls inside the page. The fields, the triangle and its tooltip can be read; the tooltip in the first row is not cut off |
 | W9 | Race Weekend: look at session 1. Type 12 as its hour, Save, reload | Hour, duration and multiplier were empty and said "not set". Now the hour is 12 and the other two still say "not set" |
-| W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › nationality`, 14 → 2. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines wrap |
+| W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › nationality`, 14 → 2. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines, old values included, wrap inside the box: snippet 2 gives 0 for Many Changes at 375 px |
 | W11 | Export One Change, import the file as `copy`, choose Yes, Apply and Restart. Open Entry List | The download holds `"nationality": 2`. Car 1, driver 1 shows Germany; car 2 still shows `-1 (Custom Value)`; the ticks of Server Admin are off |
 | W12 | Read the console messages | No errors |
+
+Snippet 2, with the preview of Many Changes open. How many pixels its text sticks out of the box:
+
+```js
+(() => { const box = document.querySelector(".preset-diff"); return box.scrollWidth - box.clientWidth; })()
+```
 
 ## 5. What this plan cannot cover
 

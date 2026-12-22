@@ -765,7 +765,7 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
 
 ### 5.5 Commit 5: the preview names what changes in a list
 
-Lists are compared by position, because Apply replaces them whole. An entry removed at the top therefore shows changes in all the following ones. Names use the same form as the problem lists: `Entry 1 › Driver 2 › nationality`, 2 → 14. Setting names and codes stay raw, like `carModel` today; friendly names belong to #35. Text inside rows is shown as stored, in quotes, because the preview otherwise writes "max" as "Max". A row that only one side has is one line.
+Lists are compared by position, because Apply replaces them whole. An entry removed at the top therefore shows changes in all the following ones. Names use the same form as the problem lists: `Entry 1 › Driver 2 › nationality`, 2 → 14. Setting names and codes stay raw, like `carModel` today; friendly names belong to #35. Text inside rows is shown as stored, in quotes, because the preview otherwise writes "max" as "Max". A row that only one side has is one line. Old values wrap like new ones: a removed row is a long line, and on a phone it ran out of the box.
 
 The test in this block guards the preset round trip. It passes on the app as it is, because the backend already works.
 
@@ -879,6 +879,14 @@ async function togglePreview(p, card, btn) {
             self.assertEqual(main.store.read(section)[key], body["configs"][section][key])
 
     # ---------- presets hold race settings only ----------
+>>>>>>>
+```
+
+```css file=app/static/styles.css
+<<<<<<<
+.diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; }
+=======
+.diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
 >>>>>>>
 ```
 

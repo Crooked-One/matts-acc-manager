@@ -174,7 +174,7 @@ textarea.editor {
 .diff-row { display: flex; gap: 10px; padding: 3px 0; align-items: baseline; flex-wrap: wrap; }
 .diff-key { font-family: Consolas, monospace; font-size: .8rem; color: var(--text); flex: 0 0 230px; }
 .diff-vals { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
-.diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; }
+.diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
 .diff-arrow { color: var(--muted); }
 .diff-new { color: var(--ok); font-weight: 600; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
 .diff-tag {
