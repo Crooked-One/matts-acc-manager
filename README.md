@@ -28,7 +28,8 @@ hand-editing JSON config files.
   preview/diff of what will change). The server name, passwords, car slots and
   network settings belong to the server and are never part of a preset. Presets
   can be **exported** to a file and **imported** on another server. Exported
-  files contain the driver names and Steam IDs from the entry list.
+  files contain the driver names, nationalities and Steam IDs from the entry
+  list.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
 

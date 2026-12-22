@@ -325,6 +325,7 @@ textarea.editor {
   table.editor input, table.editor select { font-size: 1rem; }
   /* Wide editor tables get a minimum width and scroll inside main */
   table.editor { min-width: 520px; }
+  table.editor.drivers { min-width: 790px; }
   /* Bigger, easier-to-tap checkboxes */
   .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
     width: 18px; height: 18px; accent-color: var(--accent);

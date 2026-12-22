@@ -41,6 +41,27 @@ const BOP_CARS = CARS.filter(([v]) => v >= 0); // a BoP row needs one car, not "
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
 const DRIVER_CATEGORIES = [[0, "Bronze"], [1, "Silver"], [2, "Gold"], [3, "Platinum"]];
+/* NationalityEnum of the Kunos broadcasting SDK. */
+const NATIONALITIES = [
+  [0, "Any"], [49, "Andorra"], [14, "Argentina"], [28, "Armenia"], [41, "Australia"],
+  [9, "Austria"], [50, "Azerbaijan"], [79, "Bahrain"], [7, "Belgium"], [17, "Brazil"],
+  [51, "Bulgaria"], [34, "Canada"], [82, "Chile"], [35, "China"], [81, "Chinese Taipei"],
+  [47, "Colombia"], [33, "Croatia"], [52, "Cuba"], [53, "Czech Republic"], [32, "Denmark"],
+  [54, "Estonia"], [31, "Finland"], [3, "France"], [55, "Georgia"], [2, "Germany"],
+  [5, "Great Britain"], [22, "Greece"], [46, "Hong Kong"], [6, "Hungary"], [56, "India"],
+  [38, "Indonesia"], [78, "Iran"], [16, "Ireland"], [57, "Israel"], [1, "Italy"], [58, "Jamaica"],
+  [48, "Japan"], [45, "Kuwait"], [59, "Latvia"], [27, "Lebanon"], [60, "Lithuania"],
+  [44, "Luxembourg"], [61, "Macau"], [84, "Madagascar"], [62, "Malaysia"], [29, "Mexico"],
+  [15, "Monaco"], [63, "Nepal"], [12, "Netherlands"], [64, "New Caledonia"], [40, "New Zealand"],
+  [65, "Nigeria"], [66, "Northern Ireland"], [24, "Norway"], [21, "Oman"],
+  [67, "Papua New Guinea"], [68, "Philippines"], [13, "Poland"], [36, "Portugal"],
+  [19, "Puerto Rico"], [69, "Qatar"], [70, "Romania"], [10, "Russia"], [42, "San Marino"],
+  [23, "Saudi Arabia"], [71, "Scotland"], [72, "Serbia"], [37, "Singapore"], [20, "Slovakia"],
+  [73, "Slovenia"], [18, "South Africa"], [26, "South Korea"], [4, "Spain"], [30, "Sweden"],
+  [8, "Switzerland"], [74, "Taiwan"], [11, "Thailand"], [25, "Turkey"], [75, "Ukraine"],
+  [43, "United Arab Emirates"], [83, "Uruguay"], [39, "USA"], [76, "Venezuela"], [77, "Wales"],
+  [80, "Zimbabwe"],
+];
 const CLOUD_LEVELS = [
   [0, "Clear"], [0.1, "Mostly Clear"], [0.2, "Fair"], [0.3, "Light Clouds"],
   [0.4, "Scattered Clouds"], [0.5, "Partly Cloudy"], [0.6, "Broken Clouds"],
@@ -648,6 +669,15 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   adminLabel.appendChild(tipIcon("Automatically elevated to server admin when this driver joins"));
   adminWrap.append(admin, adminLabel);
 
+  const customModel = pickList([[1, "On"], [0, "Off"], [undefined, "Default (On)"]],
+    typeof e.overrideCarModelForCustomCar === "boolean" ? Number(e.overrideCarModelForCustomCar) : e.overrideCarModelForCustomCar,
+    { "data-role": "customModel" });
+  const overrideWrap = el("div", { class: "toggle-row" });
+  const override = el("input", { type: "checkbox", "data-role": "overrideInfo" });
+  override.checked = e.overrideDriverInfo === 1 || e.overrideDriverInfo === true;
+  overrideWrap.append(override, el("label", {}, "Override Driver Info",
+    tipIcon("Use the names and category below instead of the player's own")));
+
   row.append(
     mkField("Race Number", raceNumber, "1–998, blank = driver picks"),
     mkField("Car", car),
@@ -655,6 +685,8 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
     mkField("Restrictor (%)", restrictor, "0–20"),
     mkField("Grid Position", gridPos, "blank = auto without qualy"),
     mkField("Custom Car", customCar, "livery file in cfg/cars/"),
+    mkField("Override Custom Car Model", customModel, "Only used with a Custom Car. On: everyone drives the car model in that file. Off: the driver picks the car, and only the team name and livery are applied."),
+    overrideWrap,
     adminWrap,
   );
   card.appendChild(row);
@@ -667,17 +699,26 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
     ["ballastKg", ballast, (i) => Number(i.value) || undefined],
     ["restrictor", restrictor, (i) => Number(i.value) || undefined],
     ["customCar", customCar, (i) => i.value.trim() || undefined],
+    ["overrideDriverInfo", override, (i) => (i.checked ? 1 : 0)],
+    ["overrideCarModelForCustomCar", customModel, pickedValue],
   ]);
 
   const driversWrap = el("div", { style: "margin-top:12px" });
   driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
-  const dtable = el("table", { class: "editor" });
+  const unusedHint = el("p", { class: "hint muted", "data-role": "unusedHint" },
+    "Override Driver Info is off, so the server uses each player's own name and category, not the ones below.");
+  const refreshHint = () => unusedHint.classList.toggle("hidden", override.checked);
+  override.addEventListener("input", refreshHint);
+  refreshHint();
+  driversWrap.appendChild(unusedHint);
+  const dtable = el("table", { class: "editor drivers" });
   dtable.innerHTML = `<thead><tr>
     <th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th>
     <th>First Name ${tipHtml("Used when overriding driver info")}</th>
     <th>Last Name ${tipHtml("Used when overriding driver info")}</th>
     <th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th>
     <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
+    <th>Nationality ${tipHtml("Not in the Kunos handbook, so the game may ignore it")}</th>
     <th></th>
     </tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
@@ -705,12 +746,14 @@ function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const short = el("input", { type: "text", value: d.shortName || "" });
   short.dataset.role = "shortName";
   const cat = pickList(DRIVER_CATEGORIES, d.driverCategory, { "data-role": "category" });
+  const nation = pickList(NATIONALITIES, d.nationality, { "data-role": "nationality" });
   const del = el("td");
   del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
     el("td", {}, pid),
     el("td", {}, first), el("td", {}, last), el("td", {}, short),
     el("td", {}, cat),
+    el("td", {}, nation),
     del,
   );
   rowFields(tr, [
@@ -719,6 +762,7 @@ function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
     ["lastName", last, (i) => i.value],
     ["shortName", short, (i) => i.value],
     ["driverCategory", cat, pickedValue],
+    ["nationality", nation, pickedValue],
   ]);
   tbody.appendChild(tr);
 }
@@ -1129,7 +1173,7 @@ async function loadPresets() {
     if (sections.length && !p._error) {
       actions.appendChild(el("button", {
         class: "small",
-        title: "Downloads race settings only. Includes driver names and Steam IDs from the entry list.",
+        title: "Downloads race settings only. Includes driver names, nationalities and Steam IDs from the entry list.",
         onclick: () => exportPreset(p),
       }, "Export"));
     }
