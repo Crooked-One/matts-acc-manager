@@ -21,7 +21,7 @@ python3 docs/qa_server.py stop
 | `docker ok\|fail\|missing\|slow\|none` | Choose how the fake Docker answers. `slow` makes the app wait 15 seconds. |
 | `clean` | Stop and delete `.qa/` |
 
-[qa_server.py](qa_server.py) runs this checkout's code, but all data lives in `.qa/`, which git ignores. Docker is a fake that logs restart requests to `.qa/docker.log`, so clicking **Yes, apply and restart** is safe here.
+[qa_server.py](qa_server.py) runs this checkout's code, but all data lives in `.qa/`, which git ignores. Docker is a fake that logs restart requests to `.qa/docker.log`, so clicking **Yes, Apply and Restart** is safe here.
 
 **Rules**
 
@@ -330,7 +330,7 @@ Click and type with the normal browser tools for everything else.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| F1 | Look at the Presets tab | **Import preset** is in the "Saved presets" header. Every card has **Export** between Preview and Apply, except `unreadable` and Network Only, which have none. (changed) Network Only says "no race settings", and no card has a Network or Server chip. Source Preset has a "Race Options" chip. The tooltip mentions driver names and Steam IDs. |
+| F1 | Look at the Presets tab | **Import Preset** is in the "Saved presets" header. Every card has **Export** between Preview and Apply, except `unreadable` and Network Only, which have none. (changed) Network Only says "no race settings", and no card has a Network or Server chip. Source Preset has a "Race Options" chip. The tooltip mentions driver names and Steam IDs. |
 | F2 | Run the export snippet below, then click **Export** on Source Preset and Cup A/B. Run `await fetch("/api/presets/bop-error", {method: "DELETE"})` and click **Export** on BoP Error. | Source: `source.accpreset.json`, no `SECRET-`, success toast. Cup A/B: `cup-a-b.accpreset.json`. BoP Error: error toast, no download. |
 | F3 | Open Import. Use Tab and Shift+Tab, then Esc. | Focus stays in the dialog and Esc closes it. The `<dialog>` is gone from the page. |
 | F4 | `qaPick(["league.accpreset (1).json", qaDoc("league-night","League Night")])` | File name shown, both fields prefilled, slug hint shown, Import enabled |
@@ -340,7 +340,7 @@ Click and type with the normal browser tools for everything else.
 | F8 | Pick a file named `source`. Tick **Replace existing preset**, then edit the name and change it back. | Warning shown and Import disabled until ticked. The box is unticked again after the edit. |
 | F9 | Pick `["bad.json","hello"]`, enter a name, Import. Then pick a good file. | "Import failed: the file is not valid JSON" in the dialog, with your input kept. The good file then imports. |
 | F10 | Import a preset and look at the result step. Press Enter. | Wording matches §6.3, including the restart warning. **No** has focus. Enter closes the dialog, the live config is unchanged and `.qa/docker.log` has no new line. The new card is listed. |
-| F11 | Open the Race Weekend tab, return, import, click **Yes, apply and restart** | Buttons disabled, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
+| F11 | Open the Race Weekend tab, return, import, click **Yes, Apply and Restart** | Buttons disabled, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
 | F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | (changed by issue #3) "The preset was imported, but it was not applied. No changes were made and the server was not restarted.", below it "Entry List: entrylist.json is not valid JSON…", and one **Close** button. No new line in `.qa/docker.log`. The other live files are unchanged, and the Race Weekend tab still shows the live track (R4). Run `reset` afterwards. |
 | F13 | Set `docker slow`, import, click Yes, press Esc while it is working | The dialog closes, the work carries on, and the "restart was not confirmed" message appears at the top of the page. (changed, Q6) It is still there after 10 seconds, survives a later toast and closes with **Dismiss** (R5). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
 | F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. (changed, Q7) The reasons are "Docker reported an error (HTTP 500): QA: simulated Docker failure", "container “qa-fake-acc-server” not found", "docker socket not found at …" and "no response from Docker within 15 seconds". No web links. The Dashboard shows the same text for `missing`. The config **was** applied. Set `docker ok` afterwards. |
@@ -351,7 +351,7 @@ Click and type with the normal browser tools for everything else.
 | F19 | Import with the name `Night 1/2`, then click Yes | Applies correctly, because the slug is used |
 | F20 | With the page open, run `fetch("/logout")`, then click Export. Sign in and repeat with an import. | Both go to the login page |
 | F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, buttons stacked, no sideways scrolling. Reset the viewport afterwards. |
-| F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import preset** is still shown when the list is empty. |
+| F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import Preset** is still shown when the list is empty. |
 | F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
 | F24 | (new, Q1) Pick `["mon.json", qaDoc("monday","Monday")]`, then `["fri.json", qaDoc("friday","Friday")]`. Then type the name `mine` and pick the first file again. Then empty the name and pick the second file. Last, pick `["none.json", "{}"]`. | friday / Friday. Then mine / Monday. Then friday / Friday. Then both empty. |
 | F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | (changed, N3) The warning depends on `entries`, not on the section: see F30. The first result step says the entry list will be replaced and Server Admin ticks cleared. The second does not. **No** has focus in both. |

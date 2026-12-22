@@ -265,7 +265,7 @@ Only what the command line cannot show. Run `reset config_validation` first, sig
 | F13 | `reset`, then set `ambientTemp` to `"hot"` in `cfg/event.json` (as in C5), open Race Weekend | A warning above the form lists "Race Weekend — ambientTemp: must be a number". The form works. After fixing the temperature in the form and saving, the tab reloads without the warning. |
 | F14 | `reset`, Presets tab | The cards `Race Only` and `Bad Types` say "⚠ needs fixing (1 problem)" and "(2 problems)"; the other cards do not. |
 | F15 | Corrupt `bop.json`, Preview on `With BoP` | The BoP part says the current file cannot be read and that applying will be refused. The Race Weekend part still lists its changes. |
-| F16 | Corrupt `bop.json`, import an export of `With BoP` and choose "Yes, apply and restart" | The dialog says the preset was imported but not applied, no changes were made and the server was not restarted, and lists the bop problem. Race Weekend still shows Monza. |
+| F16 | Corrupt `bop.json`, import an export of `With BoP` and choose "Yes, Apply and Restart" | The dialog says the preset was imported but not applied, no changes were made and the server was not restarted, and lists the bop problem. Race Weekend still shows Monza. |
 | F17 | In F7's dialog | The race-only message explains that the server does not start without a practice or qualifying session and says to add one. |
 
 To select a file for F8 without a file picker, copy the `js` block for choosing files from section 4 of [preset-import-export-test-plan.md](preset-import-export-test-plan.md).

@@ -545,7 +545,7 @@ function renderFormEditor(wrap, name, data) {
     wrap.appendChild(table);
     const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
-      el("button", { class: "small", onclick: () => addSessionRow(tbody) }, "+ Add session")));
+      el("button", { class: "small", onclick: () => addSessionRow(tbody) }, "+ Add Session")));
     wrap.appendChild(el("p", { class: "hint muted" }, "At least one non-race session is required, or the server will not start."));
     const sessions = Array.isArray(data.sessions) ? data.sessions : [];
     sessions.forEach((s) => addSessionRow(tbody, s));
@@ -593,7 +593,7 @@ function renderEntryListEditor(wrap, data) {
   const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [undefined]; // one new card
   for (const e of entries) addEntryCard(entriesContainer, e);
   wrap.appendChild(el("div", { style: "margin-top:10px" },
-    el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add car entry")));
+    el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add Car Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each card is one car. Add several drivers to a card for endurance teams — the first to join takes the car, the others wait as spectators until a swap. Steam64 ID = the player's Steam ID with an “S” in front. Entries bypass rating requirements."));
 }
@@ -648,11 +648,11 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
-    el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add driver")));
+    el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add Driver")));
   card.appendChild(driversWrap);
 
   card.appendChild(el("div", { style: "margin-top:10px;text-align:right" },
-    el("button", { class: "small danger", onclick: () => card.remove() }, "Remove this car")));
+    el("button", { class: "small danger", onclick: () => card.remove() }, "Remove This Car")));
 
   container.appendChild(card);
   const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [undefined]; // one new row
@@ -685,7 +685,7 @@ function renderBoPEditor(wrap, data) {
   wrap.appendChild(table);
   const tbody = table.querySelector("tbody");
   wrap.appendChild(el("div", { style: "margin-top:8px" },
-    el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP entry")));
+    el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each row applies ballast/restrictor when both the track and car match. Values are additive on top of the entry list."));
   const entries = Array.isArray(data.entries) ? data.entries : [];
@@ -1021,7 +1021,7 @@ async function loadPresets() {
   hintBox.append(nameHint, overwriteHint);
   nameField.append(hintBox);
   const labelField = mkField("Display Label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
-  const saveBtn = el("button", { class: "primary" }, "💾 Save current race settings as preset");
+  const saveBtn = el("button", { class: "primary" }, "💾 Save Current Race Settings as Preset");
 
   const refreshHints = () => {
     const raw = nameInput.value.trim();
@@ -1064,7 +1064,7 @@ async function loadPresets() {
   const listPanel = el("div", { class: "panel" });
   listPanel.appendChild(el("div", { class: "panel-head" },
     el("h2", {}, "Saved presets"),
-    el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import preset")));
+    el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import Preset")));
   if (!existing.length) {
     listPanel.appendChild(el("p", { class: "muted" }, "No presets yet — save your first one above."));
   }
@@ -1173,7 +1173,7 @@ function openImportDialog(existingSlugs) {
   let uploading = false;
 
   const fileInput = el("input", { type: "file", accept: ".json,application/json", class: "hidden" });
-  const chooseBtn = el("button", { type: "button", onclick: () => fileInput.click() }, "Choose file");
+  const chooseBtn = el("button", { type: "button", onclick: () => fileInput.click() }, "Choose File");
   const fileName = el("p", { class: "import-file muted" }, "No file chosen");
   const dropZone = el("div", { class: "drop-zone" },
     el("p", {}, "Drag a preset file here, or choose a file"), chooseBtn, fileInput, fileName);
@@ -1314,7 +1314,7 @@ function showImportResult(dialog, res) {
   const title = el("h2", { id: "import-title" }, "Preset imported");
   const status = el("p", { class: "muted", role: "status" });
   const noBtn = el("button", { type: "button", onclick: () => dialog.close() }, "No");
-  const yesBtn = el("button", { type: "button", class: "primary" }, "Yes, apply and restart");
+  const yesBtn = el("button", { type: "button", class: "primary" }, "Yes, Apply and Restart");
 
   yesBtn.onclick = async () => {
     noBtn.disabled = yesBtn.disabled = true;
@@ -1581,7 +1581,7 @@ async function loadAccount() {
   panel.appendChild(form);
 
   const saveBar = el("div", { class: "save-bar" });
-  const saveBtn = el("button", { class: "primary" }, "Change password");
+  const saveBtn = el("button", { class: "primary" }, "Change Password");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     state.textContent = "saving…";
@@ -1607,7 +1607,7 @@ async function loadAccount() {
   sessionPanel.appendChild(el("p", { class: "muted" },
     `App version ${me.version ? "v" + me.version : "?"}. A session lasts 30 days and survives container restarts — signing out asks you to sign in again.`));
   sessionPanel.appendChild(el("div", { class: "row" },
-    el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign out")));
+    el("button", { onclick: () => { window.location.href = "/logout"; } }, "Sign Out")));
   body.appendChild(sessionPanel);
 }
 

@@ -8,7 +8,7 @@ Changed after QA: [preset-import-export-changes.md](preset-import-export-changes
 
 ## 1. Summary
 
-Add an **Export** button to each saved preset and an **Import preset** button to the Presets tab.
+Add an **Export** button to each saved preset and an **Import Preset** button to the Presets tab.
 
 - Export downloads one JSON file holding the race-related parts of a preset.
 - Import saves such a file as a new preset. It never changes the live configuration by itself.
@@ -406,7 +406,7 @@ Use the slug in the URL, not the raw name. A name containing `/` returns 404 eve
 
 ### 6.3 Import dialog
 
-Put an **Import preset** button in the header of the "Saved presets" panel, using the existing `panel-head` class. Show it even when there are no presets. It opens `openImportDialog(existingSlugs)`.
+Put an **Import Preset** button in the header of the "Saved presets" panel, using the existing `panel-head` class. Show it even when there are no presets. It opens `openImportDialog(existingSlugs)`.
 
 Use a native `<dialog>` appended to `document.body` and opened with `showModal()`. This provides focus trapping, Esc to close and a backdrop. Remove the element on its `close` event.
 
@@ -415,7 +415,7 @@ Use a native `<dialog>` appended to `document.body` and opened with `showModal()
 | Element | Behaviour |
 | --- | --- |
 | Drop zone | Accepts a dropped file, and highlights while a file is over it. Text: "Drag a preset file here, or choose a file". |
-| Choose file | A real button that opens a hidden `<input type="file" accept=".json,application/json">`. Show the chosen file name afterwards. |
+| Choose File | A real button that opens a hidden `<input type="file" accept=".json,application/json">`. Show the chosen file name afterwards. |
 | Preset Name | Required, `maxlength` 64. Reuse the `presets/<slug>.json` hint from the save form. |
 | Display Label | Optional, `maxlength` 100. If blank, send `titleCase(name)`, as the save form does. |
 | Replace warning | Shown only when the slug exists: "⚠ A preset named “{slug}” already exists", with an unticked **Replace existing preset** box. Untick it whenever the name changes. |
@@ -443,7 +443,7 @@ On success, call `loadPresets()` and replace the dialog content with:
 >
 > ⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end.
 >
-> [ No ] [ Yes, apply and restart ]
+> [ No ] [ Yes, Apply and Restart ]
 
 - Give **No** the initial focus, so pressing Enter by accident does not restart the server.
 - Closing the dialog any other way counts as No, until Yes is pressed.
