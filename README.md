@@ -1,6 +1,6 @@
 # Matt's ACC Manager
 
-**Version 0.2.8** — a web dashboard for managing an **Assetto Corsa
+**Version 0.3.0** — a web dashboard for managing an **Assetto Corsa
 Competizione** dedicated server running in Docker on Unraid, so you can stop
 hand-editing JSON config files.
 
