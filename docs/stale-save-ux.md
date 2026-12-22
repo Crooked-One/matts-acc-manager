@@ -118,7 +118,7 @@ Track [Spa]          Ambient Temperature (°C) [18]
 
 After Load Newer Settings it says: "Newer settings loaded. Your changes were not saved. Enter them again if you still need them:"
 
-- Each line shows the value you started from and yours, as in the dialog.
+- Each line shows the value you started from and yours, as in the dialog. Text that was typed freely is shown exactly as typed: `gold_cup`, not "Gold Cup". Otherwise the user could enter the wrong text again.
 - The box lists every edit in full. Nothing is cut or counted as "more", because this is the only place that still holds it. A car that you added is listed setting by setting.
 - With list rows it adds: "Row numbers are those of your list before the newer settings were loaded."
 - It stays while the user types and saves. It goes with Dismiss, or when the tab is loaded again.
@@ -253,6 +253,7 @@ The first version of this document rejected B because it makes combinations that
 | Edits when loading the newer settings | Listed in the box, to be entered again | User |
 | Detail of the comparison | Old and new values with the form's labels, also in Preview | User |
 | Values as the form shows them | Yes, in the dialog, the box and Preview: "Car: Ferrari 296 GT3 → BMW M4 GT3", "Auto Disqualify: On → Off" | User |
+| Freely typed text in the box | Exactly as typed. The dialog and Preview beautify it, as Preview does today | User |
 | When the user is told | Only on Save | User |
 | Save Anyway | Yes | User |
 | A restart question after a save | Not here. It is [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52) | User |
@@ -283,7 +284,7 @@ The first version of this document rejected B because it makes combinations that
 | UX-16 | After Save Unconflicted Changes, the tab shows what the file holds, in both views, and the next save counts from there |
 | UX-17 | If a change was not saved, the app never says "saved ✓" for that save |
 | UX-18 | Save Unconflicted Changes is offered only if it would save something, and never in the cases marked "Not offered" in 3.4 |
-| UX-19 | The dialog, the box and Preview show the same name and value for the same change, taken from the form's own labels and lists, so that they cannot drift apart |
+| UX-19 | The dialog, the box and Preview show the same name and value for the same change, taken from the form's own labels and lists, so that they cannot drift apart. The one exception is freely typed text in the box, which is shown exactly as typed (UX-9) |
 | UX-20 | Everything in section 5 still holds |
 
 **For the design to cover as well:** the README describes what a save does and needs a line about this. A page that was open before the app was updated, or a script, does not know about this check. This proposal accepts that its save works as it does today, until the page is reloaded.

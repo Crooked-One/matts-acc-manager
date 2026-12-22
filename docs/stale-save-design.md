@@ -1,6 +1,6 @@
 # Saving over newer settings: technical design
 
-Status: draft, not approved yet. Written against commit `4b7ab18` on 2026-12-22. Covers [#49](https://github.com/Crooked-One/matts-acc-manager/issues/49).
+Status: approved by the user on 2026-12-22. Written against commit `4b7ab18` on 2026-12-22. Covers [#49](https://github.com/Crooked-One/matts-acc-manager/issues/49).
 
 It delivers [stale-save-ux.md](stale-save-ux.md), which is approved and which this document calls "the UX". Texts, buttons, groups and the requirements UX-1 to UX-20 and R1 to R21 are defined there and are not repeated here. Test plan: `stale-save-test-plan.md`, still to be written.
 
@@ -37,11 +37,11 @@ What never happens:
 | Tab after Save Unconflicted Changes | Read again from the server | The answer holds the settings. That is a second way to fill a tab, and an answer about a conflict that holds passwords | Design |
 | Labels | Lists of fields for the rows of tables and cards, beside `FIELDS`. The forms take their labels from them | A second table of names for the dialog. It would drift apart from the forms | Design |
 
-### To confirm with this design
+### Settled with this design
 
-The UX leaves these open, or contradicts itself in the first one. The code below follows the recommendation.
+The UX left these open. The user decided the first one and approved the others with this design.
 
-| # | Question | Built as | Otherwise |
+| # | Question | Built as | Alternative |
 | --- | --- | --- | --- |
 | 1 | Free text in the box. Preview beautifies text: `gold_cup` is shown as "Gold Cup", and `cfg/list.json` as "Cfg/List.Json". UX-19 wants the same value in the box. UX-9 wants the edit in full, because the box holds the only copy, and a beautified text cannot be entered again correctly | **The box shows free text exactly as typed.** The dialog and Preview stay as Preview is today | Beautified in the box too: leave `full ? v :` out of `fmtVal()` |
 | 2 | Text emptied in the form is stored as `""`, not removed. Preview shows it as nothing at all. The UX example shows "League → — [removed]" | "—" in all three places, with the tag "removed" in the dialog and the box | — |
@@ -1942,7 +1942,7 @@ if __name__ == "__main__":
 | UX-16 | 5.4: the tab is read again | Page: both views, next save |
 | UX-17 | 5.4: "⚠ partly saved", red toast | Page |
 | UX-18 | 5.5: `offered`; the server refuses it as well | Page. Python: "nothing to combine" |
-| UX-19 | 5.1, except question 1 in section 2 | Page: the same change in all three |
+| UX-19 | 5.1 | Page: the same change in all three |
 | UX-20 | Next table | Older test plans |
 
 **What must not change.** R9, R10, R16, R17, R20 and R21 are not touched beyond moving code. At risk:
