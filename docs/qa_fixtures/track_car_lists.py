@@ -29,7 +29,7 @@ def seed(qa):
         "isRefuellingTimeFixed": 0, "isMandatoryPitstopRefuellingRequired": 0,
         "isMandatoryPitstopTyreChangeRequired": 0, "isMandatoryPitstopSwapDriverRequired": 0}
     live["entrylist"]["entries"] = [
-        entry(1, driver(1, driverCategory=0), forcedCarModel=99),                    # both unlisted
+        entry(1, driver(1, driverCategory=0), forcedCarModel=99),                    # unlisted car
         entry(2, driver(2, driverCategory=4), forcedCarModel=36),                    # listed by this design
         entry(3, driver(3)),                                                         # both absent
         entry(4, driver(4, driverCategory=7), driver(5, driverCategory=2), forcedCarModel=-1),

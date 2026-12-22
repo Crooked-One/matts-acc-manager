@@ -40,7 +40,7 @@ const CARS = [
 const BOP_CARS = CARS.filter(([v]) => v >= 0); // a BoP row needs one car, not "Any"
 const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 const SESSION_TYPES = [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]];
-const DRIVER_CATEGORIES = [[1, "Bronze"], [2, "Silver"], [3, "Gold"], [4, "Platinum"]];
+const DRIVER_CATEGORIES = [[0, "Bronze"], [1, "Silver"], [2, "Gold"], [3, "Platinum"]];
 const CLOUD_LEVELS = [
   [0, "Clear"], [0.1, "Mostly Clear"], [0.2, "Fair"], [0.3, "Light Clouds"],
   [0.4, "Scattered Clouds"], [0.5, "Partly Cloudy"], [0.6, "Broken Clouds"],
@@ -873,7 +873,7 @@ function renderClients(live) {
     return;
   }
   box.className = "";
-  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => Number(v) === Number(n)) || [])[1];
+  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => v === listValue(DRIVER_CATEGORIES, n)) || [])[1];
   const carName = (n) => (CARS.find(([v]) => v === listValue(CARS, n)) || [])[1] || `Car ${notInList(n, true)}`;
   for (const { entry, driver } of rows) {
     const row = el("div", { class: "client-row" });
@@ -882,7 +882,7 @@ function renderClients(live) {
         || driver.shortName
         || (driver.playerID ? `Driver ${driver.playerID}` : "Unnamed driver");
       row.appendChild(el("span", { class: "client-name" }, name));
-      const cat = driver.driverCategory ? catName(driver.driverCategory) : null;
+      const cat = catName(driver.driverCategory);
       if (cat) row.appendChild(el("span", { class: "chip cat-" + cat.toLowerCase() }, cat));
     } else {
       row.appendChild(el("span", { class: "client-name muted" }, "Open car slot"));
