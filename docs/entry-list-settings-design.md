@@ -84,7 +84,7 @@ An *existing* row came from the file when the form was built. A *new* row was ad
 | Valid value | The value | The same, with its type: `true` stays `true`, 0 kg stays 0 | What the field shows |
 | Missing | `(not set)` in lists, "not set" or blank in number fields, 0 for ballast and restrictor, off for tick boxes, **Default (On)** for Override Custom Car Model | Nothing; it stays missing | What the field shows |
 | `null` | As missing | Treated as missing, as decided for #4, since the save check refuses `null`. The key is removed | What the field shows |
-| Number stored as text, or text stored as a number | The value | The right type, as today: `"5"` becomes 5 | What the field shows |
+| Number stored as text, or text stored as a number | The value | The right type, as today: `"5"` becomes 5. A `"0"` for ballast or restrictor of a car is removed, which means the same | What the field shows |
 | Any other wrong value, such as `"abc"` or a flag of 2 | Lists: the value with "(Custom Value)". Number field: empty. Tick box: off | The same value. The save check refuses it and names the setting | What the field shows, so changing it and back repairs it |
 | No field for it | Not shown | The same value | |
 
@@ -415,8 +415,8 @@ const NATIONALITIES = [
   [19, "Puerto Rico"], [69, "Qatar"], [70, "Romania"], [10, "Russia"], [42, "San Marino"],
   [23, "Saudi Arabia"], [71, "Scotland"], [72, "Serbia"], [37, "Singapore"], [20, "Slovakia"],
   [73, "Slovenia"], [18, "South Africa"], [26, "South Korea"], [4, "Spain"], [30, "Sweden"],
-  [8, "Switzerland"], [74, "Taiwan"], [11, "Thailand"], [25, "Turkey"], [39, "USA"],
-  [75, "Ukraine"], [43, "United Arab Emirates"], [83, "Uruguay"], [76, "Venezuela"], [77, "Wales"],
+  [8, "Switzerland"], [74, "Taiwan"], [11, "Thailand"], [25, "Turkey"], [75, "Ukraine"],
+  [43, "United Arab Emirates"], [83, "Uruguay"], [39, "USA"], [76, "Venezuela"], [77, "Wales"],
   [80, "Zimbabwe"],
 ];
 >>>>>>>
