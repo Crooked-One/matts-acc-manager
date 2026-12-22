@@ -1,6 +1,6 @@
 # Entry list settings the form drops: technical design
 
-Status: draft, waiting for approval. Written against commit `5c64444` on 2026-12-22. Solves [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16), with the scope added in its comment and import/export added by the user.
+Status: approved by the user, ready to implement. Written against commit `5c64444` on 2026-12-22. Solves [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16), with the scope added in its comment, and [issue #27](https://github.com/Crooked-One/matts-acc-manager/issues/27). The user added import/export.
 
 Test plan: [entry-list-settings-test-plan.md](entry-list-settings-test-plan.md), written with the build.
 
@@ -8,12 +8,13 @@ Test plan: [entry-list-settings-test-plan.md](entry-list-settings-test-plan.md),
 
 - Saving Entry List, Balance of Performance or Race Weekend changes only the fields the user changed. Everything else in a row stays: unknown keys, settings without a field, and names of a driver without a first name.
 - Each car gets **Override Driver Info** and **Override Custom Car Model**. Each driver gets **Nationality**.
-- A driver without a Steam ID is kept, with a note on the row.
+- A driver without a Steam ID is kept, with a yellow warning triangle at the left of the row.
+- `overrideCarModelForCustomCar: -1` is accepted wherever config is checked (#27).
 - Presets already carry all of this through save, export, import and apply. The preset preview now says which setting of which row changes.
 
-**Worth knowing: a saved -1 in `overrideCarModelForCustomCar` now blocks the form save.** Today the form deletes it without a word, so the save works. The form will show `-1 (Custom Value)` and keep it, and the save check then refuses it by name, because it allows only 0 and 1. The user must pick another value. Public entry lists do hold -1 (section 3.1). Fixing [#27](https://github.com/Crooked-One/matts-acc-manager/issues/27) first, or in the same release, avoids this.
+**Worth knowing: whether the real game accepts -1 is not confirmed.** The handbook names only 0 and 1. The user knows this and approved accepting -1, because entry lists in use hold it (section 3.1). Without that, this change would make a list with -1 impossible to save in the form: today the form deletes the -1 without a word, and from now on it keeps it.
 
-**Out of scope:** #8, #17, #18, #20, #22, #27, #35 and #36. Section 7 says how they touch this.
+**Out of scope:** #8, #17, #18, #20, #22, #29, #35 and #36. Section 7 says how they touch this.
 
 ## 2. Decisions
 
@@ -21,10 +22,11 @@ Test plan: [entry-list-settings-test-plan.md](entry-list-settings-test-plan.md),
 | --- | --- | --- |
 | Hidden settings | Kept as they are, and the three known ones get fields | User |
 | Nationality | A list per driver with codes 0 to 84, and a tip that the Kunos handbook does not have the setting. Any other code is kept as a custom value | User |
-| Driver without a Steam ID | Kept, with a note on the row | User |
+| Driver without a Steam ID | Kept. A yellow triangle with an exclamation point at the left of the row, with a tooltip. It never blocks a save | User |
+| -1 for `overrideCarModelForCustomCar` | Accepted. Only for this setting; the other on/off settings stay 0, 1, `true` or `false` | User (#27) |
 | Import and export | Must carry the new fields | User |
 
-**Not yet approved by the user:**
+**Proposed by the design, approved by the user:**
 
 | Topic | Decision |
 | --- | --- |
@@ -33,12 +35,12 @@ Test plan: [entry-list-settings-test-plan.md](entry-list-settings-test-plan.md),
 | What a save writes | Only fields the user changed. Two exceptions: `null` in a field the form shows, and a number stored as text or the reverse, are corrected as today (section 3.3) |
 | Clearing a name | Removes the setting. Today it writes `""` |
 | New driver with some names empty | The empty names are left out. Today they are written as `""` |
-| Existing driver with all fields cleared | Kept, with the note. Only ✕ removes an existing driver. Today clearing the Steam ID removes it |
+| Existing driver with all fields cleared | Kept, with the triangle. Only ✕ removes an existing driver. Today clearing the Steam ID removes it |
 | Missing session hour, duration or multiplier | The field is empty and says "not set", like the lists. Today it shows 17, 20 or 1 and writes that |
 | `true` in Server Admin and Force Entry List | Shown as ticked. Today it is shown as off |
 | Preview of lists | One line per changed setting, at most 50 per section |
 | Nationality in exports | Included. Exports already hold names and Steam IDs, and already hold a nationality if the file has one. The Export tooltip and the README now say so |
-| Commits | Four instead of two: a preparation without a change in behaviour, the fields, keeping settings, and the preview (section 5) |
+| Commits | Five: accepting -1, a preparation without a change in behaviour, the fields, keeping settings, and the preview (section 5) |
 
 ## 3. Data
 
@@ -51,7 +53,7 @@ Test plan: [entry-list-settings-test-plan.md](entry-list-settings-test-plan.md),
 | `nationality` (driver) | Country code. Effect in the game not confirmed | accd uses 0 | **Not in the handbook**, which says that undocumented fields "aren't supported or implemented yet". accweb offers it; public files hold it |
 
 - **Handbook:** Kunos *ACC Server Admin Handbook* 1.10.2, a hosting company's [copy](https://cdn.g-portal.com/ServerAdminHandbook_v8.pdf).
-- **accd:** [a third-party rewrite of the server](https://github.com/renaudallard/assettocorsa_competizione_server), `accd/entrylist.c` at `260e43a`. Second-hand. Its comments say that the game stores "0 < value" for `overrideCarModelForCustomCar`, so that -1 would act as 0. That is useful for #27, but not tested.
+- **accd:** [a third-party rewrite of the server](https://github.com/renaudallard/assettocorsa_competizione_server), `accd/entrylist.c` at `260e43a`. Second-hand. Its comments say that the game stores "0 < value" for `overrideCarModelForCustomCar`, so that -1 would act as 0. Not tested, so the form does not say it.
 - **accweb:** [another server manager](https://github.com/assetto-corsa-web/accweb) at `c4e4f37`.
 - **Public files:** seven entry lists on GitHub, some of them copies of each other. Six hold country codes; in two from what looks like an Argentine league, 25 of 38 drivers have 14, Argentina. The seventh holds -1 for every driver. Three hold -1 for `overrideCarModelForCustomCar`.
 
@@ -71,7 +73,7 @@ The codes are `NationalityEnum` in Kunos's broadcasting SDK, read in public copi
 
 No two of them give a code to different countries. They probably share one origin, so agreement is not independent proof. accweb alone has 85 Malta, 86 England and 88 Morocco; these are left out and show as custom values. Names differ only in form: accweb has "-- Other --" for 0, "Macao" for 61.
 
-The complete list, 85 codes, is `NATIONALITIES` in section 5.2. "Any" is first, the rest is in alphabetical order. `Chinese Taipei` (81) and `Taiwan` (74) are both in the SDK.
+The complete list, 85 codes, is `NATIONALITIES` in section 5.3. "Any" is first, the rest is in alphabetical order. `Chinese Taipei` (81) and `Taiwan` (74) are both in the SDK.
 
 ### 3.3 What a form save writes
 
@@ -90,6 +92,8 @@ A field that was **changed and changed back** by the user is written as shown. T
 
 **Cleared fields** write what they write today, except for names: race number -1; grid position, ballast, restrictor and custom car are removed; session and BoP numbers 0; Steam ID `""`; names are removed.
 
+**-1 for `overrideCarModelForCustomCar`** is a valid value: the list shows `-1 (Custom Value)` and an untouched save writes -1. It cannot be chosen where it was not in the file.
+
 **New rows** write every field, as today, but leave out empty names and settings at `(not set)` or Default (On). They hold nothing else, so nothing passes over from a deleted row.
 
 **Blank driver rows.** A row is blank, and left out, only if it is new **and** every field shows what it showed when it was added: four empty text fields, category Bronze, nationality `(not set)`. Spaces alone count as empty. A new row with only a nationality or only another category is kept. An existing row is never blank, so hidden or unknown settings are never lost this way.
@@ -104,23 +108,23 @@ A field that was **changed and changed back** by the user is written as shown. T
 | --- | --- | --- |
 | Save a preset | `race_configs()` copies `entrylist`, `bop` and `event` whole. `check_all()` lets unknown keys pass | None |
 | Export | `portable_configs()` copies them whole; its allowlist is only for `settings`. It sets `isServerAdmin` to 0 on every entry | None in code. The Export tooltip and the README now name nationalities |
-| Import | The same function and checks. Any number passes as nationality; the two override settings must be 0, 1, `true` or `false` | None |
-| Preview | Compares each top-level key. `entries` is one line, cut at 60 characters, so a changed nationality is not visible | **Yes**, section 5.4 |
+| Import | The same function and checks. Any number passes as nationality; `overrideDriverInfo` must be 0, 1, `true` or `false`; `overrideCarModelForCustomCar` may also be -1 | Section 5.1 |
+| Preview | Compares each top-level key. `entries` is one line, cut at 60 characters, so a changed nationality is not visible | **Yes**, section 5.5 |
 | Apply | Replaces `entries` and `sessions` whole | None |
 
 - **Missing values** stay missing on every step. **Custom values** such as nationality 86 or -1 are carried.
 - **A driver without a Steam ID** is carried. `playerID` must be text if present, and `""` is.
 - **Personal data.** An export holds driver names and Steam IDs today; the README, the tooltip and the preset design say so. A nationality in the file is exported today too, and so is any unknown key. The new field makes that more common, so the texts now mention it.
-- **-1 for `overrideCarModelForCustomCar`** is refused on import, export, save and apply, with the message "Entry List — Entry 1 › overrideCarModelForCustomCar: must be 0 or 1 (or true or false)". Nothing is saved or changed. This is unchanged and belongs to #27.
-- **Preset files need no new format version.** Older versions of the app import these settings, but their form drops them on the next save.
+- **-1 for `overrideCarModelForCustomCar`** passes a tab save, preset save, export, import and apply unchanged, because all of them use the same check. A preset holding it no longer shows "needs fixing". Any other value, such as 2, is refused on all five with "Entry List — Entry 1 › overrideCarModelForCustomCar: must be -1, 0 or 1 (or true or false)", and nothing is written.
+- **Preset files need no new format version.** Older versions of the app import these settings, but their form drops them on the next save. They refuse a file that holds -1.
 
 ## 4. Backend
 
-No change. `app/config_rules.py` already knows the three settings.
+Only the rule for -1, in section 5.1. `app/config_rules.py` already knows the three settings, and nothing in the preset code changes.
 
-## 5. Frontend
+## 5. The changes, commit by commit
 
-Four commits, in this order. Each is applied alone:
+Five commits, in this order. Each is applied alone:
 
 ```bash
 mkdir -p .qa
@@ -128,15 +132,91 @@ part() { awk -v s="### 5.$1 " '/^##+ /{on=index($0,s)==1} on' docs/entry-list-se
 part 1   # check and commit, then part 2, and so on
 ```
 
-`qa_run.py apply` on the whole document applies all four at once.
+`qa_run.py apply` on the whole document applies all five at once.
 
-**Order and undoing.** The fields come before keeping settings, as the user asked. Both need one shared way to describe a row, so a preparation commit comes first. Without it, the second of the two would rewrite the lines of the first. With it, commits 2, 3 and 4 can each be undone alone with `git revert`, without conflicts, and the form works in every one of these states. Commit 1 stays; it cannot be undone while 2 or 3 is in.
+**Order and undoing.** Accepting -1 comes first, because commits 3 and 4 make the form keep it. The fields come before keeping settings, as the user asked. Both need one shared way to describe a row, so a preparation commit comes before them. Without it, the second of the two would rewrite the lines of the first. With it, commits 1, 3, 4 and 5 can each be undone alone with `git revert`, without conflicts, and the form works in every one of these states. Commit 2 stays; it cannot be undone while 3 or 4 is in.
 
-If commit 3 is undone, the new fields still save, but unknown keys are lost again. If commit 2 is undone, the three settings lose their fields but are still kept.
+If commit 1 is undone, a list with -1 cannot be saved in the form until the user picks another value. If commit 4 is undone, the new fields still save, but unknown keys are lost again. If commit 3 is undone, the three settings lose their fields but are still kept.
 
-### 5.1 Commit 1: rows describe their own fields
+### 5.1 Commit 1: accept -1 for `overrideCarModelForCustomCar`
 
-No change in behaviour. `rowFields()` lists what each control of a row saves, and `collectRow()` reads the list.
+A new kind of value beside `FLAG`, used by this one key. The test also sends -1 through a tab save, preset save, export, import and apply.
+
+```python file=app/config_rules.py
+<<<<<<<
+TEXT, NUMBER, FLAG, PORT, SESSION_TYPE = "text", "number", "flag", "port", "session type"
+=======
+TEXT, NUMBER, FLAG, PORT, SESSION_TYPE = "text", "number", "flag", "port", "session type"
+FLAG_OR_MINUS_1 = "flag or -1"
+>>>>>>>
+<<<<<<<
+    FLAG: "must be 0 or 1 (or true or false)",
+=======
+    FLAG: "must be 0 or 1 (or true or false)",
+    FLAG_OR_MINUS_1: "must be -1, 0 or 1 (or true or false)",
+>>>>>>>
+<<<<<<<
+            flag=("overrideDriverInfo", "isServerAdmin", "overrideCarModelForCustomCar"),
+        ),
+=======
+            flag=("overrideDriverInfo", "isServerAdmin"),
+        ),
+        # The handbook has 0 and 1. Entry lists in use also hold -1.
+        "overrideCarModelForCustomCar": FLAG_OR_MINUS_1,
+>>>>>>>
+<<<<<<<
+        return (number or isinstance(value, bool)) and value in (0, 1)
+=======
+        return (number or isinstance(value, bool)) and value in (0, 1)
+    if kind == FLAG_OR_MINUS_1:
+        return _ok(FLAG, value) or (number and value == -1)
+>>>>>>>
+```
+
+```python file=test_config_rules.py
+<<<<<<<
+
+    def test_race_weekend_needs_a_practice_or_qualifying_session(self):
+=======
+
+    def test_custom_car_override_accepts_minus_1(self):
+        """Entry lists in use hold -1 (#27). It passes every path unchanged; the other flags refuse it."""
+        def entrylist(**more):
+            return {"forceEntryList": 0, "entries": [{"drivers": [{"playerID": "S1"}], **more}]}
+
+        def upload(content):
+            return self.client.post("/api/presets/import", data={"name": "in"},
+                                    files={"file": ("x.accpreset.json", content, "application/json")})
+
+        name = "overrideCarModelForCustomCar"
+        for value in (-1, 0, 1, True, False):
+            with self.subTest(value):
+                self.assertEqual(check("entrylist", entrylist(**{name: value})), [])
+        for value in (2, -2, 0.5, "-1", None, [-1]):
+            with self.subTest(value):
+                self.assertEqual([p["message"] for p in check("entrylist", entrylist(**{name: value}))],
+                                 ["must be -1, 0 or 1 (or true or false)"])
+        for other in ("overrideDriverInfo", "isServerAdmin"):
+            with self.subTest(other):
+                self.assert_refused(self.put("entrylist", entrylist(**{other: -1})), f"Entry 1 › {other}")
+
+        data = entrylist(**{name: -1, "isServerAdmin": 0})
+        self.assertEqual(self.put("entrylist", data).status_code, 200)
+        saved = self.client.post("/api/presets", json={"name": "minus", "configs": {"entrylist": data}})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        r = upload(self.client.get("/api/presets/minus/export").content)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.put("entrylist", entrylist()).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets/in/apply").status_code, 200)
+        self.assertEqual(self.client.get("/api/config/entrylist").json(), data)
+
+    def test_race_weekend_needs_a_practice_or_qualifying_session(self):
+>>>>>>>
+```
+
+### 5.2 Commit 2: rows describe their own fields
+
+No change in behaviour. `rowFields()` lists what each control of a row saves, and `collectRow()` reads the list. The header of the driver table is split over several lines, so that commits 3 and 4 change different ones.
 
 ```js file=app/static/app.js
 <<<<<<<
@@ -194,6 +274,9 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
 <<<<<<<
 
   const driversWrap = el("div", { style: "margin-top:12px" });
+  driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
+  const dtable = el("table", { class: "editor" });
+  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
 =======
 
   rowFields(card, [
@@ -207,6 +290,16 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
   ]);
 
   const driversWrap = el("div", { style: "margin-top:12px" });
+  driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
+  const dtable = el("table", { class: "editor" });
+  dtable.innerHTML = `<thead><tr>
+    <th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th>
+    <th>First Name ${tipHtml("Used when overriding driver info")}</th>
+    <th>Last Name ${tipHtml("Used when overriding driver info")}</th>
+    <th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th>
+    <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
+    <th></th>
+    </tr></thead><tbody></tbody>`;
 >>>>>>>
 <<<<<<<
     el("td", {}, pid), el("td", {}, first), el("td", {}, last), el("td", {}, short), el("td", {}, cat), del,
@@ -281,7 +374,7 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
 >>>>>>>
 ```
 
-### 5.2 Commit 2: the new fields
+### 5.3 Commit 3: the new fields
 
 | Element | Behaviour |
 | --- | --- |
@@ -289,7 +382,7 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
 | Override Driver Info | Tick box before Server Admin |
 | Line above the drivers | "Override Driver Info is off, so the server uses each player's own name and category, not the ones below." Shown only while the box is off; follows the box at once |
 | Nationality | Last column of the drivers. The tip is on the column header |
-| Phone | The driver table is at least 760px wide below 760px, and scrolls sideways inside the page as today, when the minimum was 520px |
+| Phone | The driver table is at least 790px wide on screens up to 760px, including the triangle's column from commit 4, and scrolls sideways inside the page as today, when the minimum was 520px |
 
 ```md file=README.md
 <<<<<<<
@@ -359,7 +452,6 @@ const NATIONALITIES = [
 >>>>>>>
 <<<<<<<
   const dtable = el("table", { class: "editor" });
-  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
 =======
   const unusedHint = el("p", { class: "hint muted", "data-role": "unusedHint" },
     "Override Driver Info is off, so the server uses each player's own name and category, not the ones below.");
@@ -368,7 +460,12 @@ const NATIONALITIES = [
   refreshHint();
   driversWrap.appendChild(unusedHint);
   const dtable = el("table", { class: "editor drivers" });
-  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th>Nationality ${tipHtml("Not in the Kunos handbook, so the game may ignore it")}</th><th></th></tr></thead><tbody></tbody>`;
+>>>>>>>
+<<<<<<<
+    <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
+=======
+    <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
+    <th>Nationality ${tipHtml("Not in the Kunos handbook, so the game may ignore it")}</th>
 >>>>>>>
 <<<<<<<
   const cat = pickList(DRIVER_CATEGORIES, d.driverCategory, { "data-role": "category" });
@@ -400,11 +497,11 @@ const NATIONALITIES = [
   table.editor { min-width: 520px; }
 =======
   table.editor { min-width: 520px; }
-  table.editor.drivers { min-width: 760px; }
+  table.editor.drivers { min-width: 790px; }
 >>>>>>>
 ```
 
-### 5.3 Commit 3: rows keep what the form does not show
+### 5.4 Commit 4: rows keep what the form does not show
 
 **The remembered original.** Each row element holds `_saved`, the row as it was when the form was built, and what each control showed then. Neither is ever updated. A save starts from `_saved` and writes the changed fields over it, so it always gives the full result, however many saves came before:
 
@@ -415,16 +512,42 @@ const NATIONALITIES = [
 
 Rows are found by their own element, not by position, so deleting one cannot shift settings to another.
 
-**The note.** "No Steam ID: the server cannot recognize this driver." under the Steam ID field, on every row without one that is not blank. It follows typing at once. It does not stop the save.
+**The missing Steam ID.** `warnIcon()` draws a yellow triangle with an exclamation point, in CSS.
+
+| Point | Behaviour |
+| --- | --- |
+| Place | A narrow first column, left of Steam64 ID. It is always there and always 18px plus padding, so fields do not shift when the icon comes and goes |
+| When | On every row without a Steam ID that is not blank (section 3.3). It goes as soon as an ID is typed and returns when it is cleared. Spaces do not count as an ID |
+| Tooltip | "No Steam ID: the server cannot recognize this driver." On hover, keyboard focus and a tap, like `tipIcon()` |
+| Position | It starts at the icon and opens to the right. The other hints are centred on their icon and would be cut off here. They stay as they are; that is #29. In the first row it covers the table header while it is open |
+| Screen readers | The icon is an image named with the same text. The header cell is named "Warnings" |
+| Hidden | `display: none`, so it cannot be focused and is not read |
+| Saving | Never blocked by it |
 
 **Traps:**
 
 - Do not update `_saved` after a save. A field changed back to its first value would then be written from the wrong original.
 - `touched` is needed beside the comparison. Without it, a tick box that shows off for a flag of 2 could not be repaired by ticking and unticking it.
+- `.warn-wrap.hidden` needs its own rule. `.tip-wrap` sets `display` later in the file than `.hidden` and would keep the icon visible. `qa_page.js` has no styles and cannot show this, so check it in a browser.
 - `null` and `undefined` differ for `_saved`: `undefined` is a new row, `null` is a damaged one from the file.
 - `[undefined, "Default (On)"]` must not be first in its list. `pickList()` takes the first option to decide whether the list holds numbers.
 
 ```js file=app/static/app.js
+<<<<<<<
+
+/* Same tooltip as inline HTML (for innerHTML-built table headers). */
+=======
+
+/* Yellow warning triangle for the left edge of a row. Its tooltip opens to the right. The text is
+   the icon's name for screen readers. Hide it with the class "hidden". */
+function warnIcon(text) {
+  return el("span", { class: "tip-wrap warn-wrap", tabindex: "0", role: "img", "aria-label": text },
+    el("span", { class: "warn-icon", "aria-hidden": "true" }),
+    el("span", { class: "tip-text", "aria-hidden": "true" }, text));
+}
+
+/* Same tooltip as inline HTML (for innerHTML-built table headers). */
+>>>>>>>
 <<<<<<<
   node._fields = fields.map(([key, input, read]) => ({ key, input, read }));
 }
@@ -526,6 +649,12 @@ function addEntryCard(container, saved) {
   admin.checked = e.isServerAdmin === 1 || e.isServerAdmin === true;
 >>>>>>>
 <<<<<<<
+  dtable.innerHTML = `<thead><tr>
+=======
+  dtable.innerHTML = `<thead><tr>
+    <th class="warn-cell" aria-label="Warnings"></th>
+>>>>>>>
+<<<<<<<
 function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const tbody = table.querySelector("tbody");
   const tr = el("tr");
@@ -539,12 +668,16 @@ function addDriverRow(table, saved) {
   tr._saved = saved;
   const pid = el("input", { type: "text", value: d.playerID || "", placeholder: "S765611…" });
   pid.dataset.role = "playerID";
-  const noId = el("p", { class: "row-note hidden", "data-role": "noId" }, "No Steam ID: the server cannot recognize this driver.");
+  const noId = warnIcon("No Steam ID: the server cannot recognize this driver.");
+  noId.dataset.role = "noId";
 >>>>>>>
 <<<<<<<
+  tr.append(
     el("td", {}, pid),
 =======
-    el("td", {}, pid, noId),
+  tr.append(
+    el("td", { class: "warn-cell" }, el("div", { class: "warn-slot" }, noId)),
+    el("td", {}, pid),
 >>>>>>>
 <<<<<<<
     ["firstName", first, (i) => i.value],
@@ -563,9 +696,9 @@ function addDriverRow(table, saved) {
     ["driverCategory", cat, pickedValue],
     ["nationality", nation, pickedValue],
   ]);
-  const refreshNote = () => noId.classList.toggle("hidden", Boolean(pid.value.trim()) || isBlankRow(tr));
-  tr.addEventListener("input", refreshNote);
-  refreshNote();
+  const refreshWarning = () => noId.classList.toggle("hidden", Boolean(pid.value.trim()) || isBlankRow(tr));
+  tr.addEventListener("input", refreshWarning);
+  refreshWarning();
   tbody.appendChild(tr);
 }
 
@@ -606,16 +739,28 @@ function addBoPRow(tbody, saved) {
 
 ```css file=app/static/styles.css
 <<<<<<<
-}
-table.editor input:focus, table.editor select:focus { outline: none; border-color: var(--accent); }
+
+/* ---------- login page ---------- */
 =======
+
+/* Warning triangle at the left edge of a row. The slot keeps its width while the icon is hidden. */
+.warn-wrap { margin-left: 0; cursor: help; }
+.warn-wrap.hidden { display: none; } /* .tip-wrap comes after .hidden and would win */
+.warn-icon {
+  width: 18px; height: 16px; background: #f2c744; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  display: flex; align-items: flex-end; justify-content: center;
 }
-.row-note { margin: 4px 0 0; font-size: .75rem; color: #d9a441; }
-table.editor input:focus, table.editor select:focus { outline: none; border-color: var(--accent); }
+.warn-icon::after { content: "!"; color: #14181d; font-size: 12px; font-weight: 800; line-height: 13px; }
+.warn-wrap .tip-text { left: 0; transform: none; }
+.warn-wrap .tip-text::after { left: 9px; }
+.warn-slot { width: 18px; height: 16px; display: flex; }
+table.editor .warn-cell { width: 1px; padding-right: 0; }
+
+/* ---------- login page ---------- */
 >>>>>>>
 ```
 
-### 5.4 Commit 4: the preview names what changes in a list
+### 5.5 Commit 5: the preview names what changes in a list
 
 Lists are compared by position, because Apply replaces them whole. An entry removed at the top therefore shows changes in all the following ones. Names use the same form as the problem lists: `Entry 1 › Driver 2 › nationality`, 2 → 14. Setting names and codes stay raw, like `carModel` today; friendly names belong to #35. Text inside rows is shown as stored, in quotes, because the preview otherwise writes "max" as "Max". A row that only one side has is one line.
 
@@ -736,7 +881,7 @@ async function togglePreview(p, card, btn) {
 
 ## 6. Tests
 
-`test_preset_transfer.py` gets one case, in section 5.4.
+`test_config_rules.py` gets one case, in section 5.1, and `test_preset_transfer.py` one, in section 5.5. The first must fail on the old app.
 
 **For the test plan**, through `qa_page.js`. Dispatch an `input` event after setting a tick box or a list by hand, as a browser does; the helper `pick()` does not.
 
@@ -745,24 +890,26 @@ async function togglePreview(p, card, btn) {
 | Keeping | An entry list with every hidden setting, unknown keys on car and driver, a driver with an empty first name, a driver without a Steam ID, `true` flags and a car without drivers: the file is identical after an unedited save, and after a second one. The same for BoP rows and sessions with unknown and missing keys |
 | Table 3.3 | One check per line, including `null`, `"5"`, `"abc"`, a flag of 2, and a repair by changing the field and back |
 | Rows | Delete a row above one with hidden settings. Add a row, save, change it, save again. Empty it, save. A new row with only a nationality, or only a category, is kept |
-| New fields | The shown value for 1, 0, `true`, `false`, -1, missing and `null`. All 85 codes against section 5.2. The line and the note appear and disappear |
-| -1 | The form keeps it, the save is refused by name, the file is unchanged; picking Off saves |
+| New fields | The shown value for 1, 0, `true`, `false`, -1, missing and `null`. All 85 codes against section 5.3. The line about names appears and disappears |
+| -1 | The form shows `-1 (Custom Value)`, and it survives an unedited save, a second save and the preset round trip. 2 is refused with the new message and the file is unchanged; picking Off then saves |
+| Triangle | Hidden for a blank new row, shown once another field is filled, gone when an ID is typed, back when it is cleared; the row's cells and the header cells are equal in number |
 | Both views | Edit a hidden setting in Advanced JSON, save, switch to Form, save: nothing undone |
-| Import and export | Form save, save preset, export, import under a new name, apply over a different list: the entry list is equal apart from `isServerAdmin`, which is 0. Import with -1 is refused by name and saves nothing. A driver without a Steam ID, a nationality of 86 and missing settings survive |
+| Import and export | Form save, save preset, export, import under a new name, apply over a different list: the entry list is equal apart from `isServerAdmin`, which is 0. Import with an override of 2 is refused by name and saves nothing. A driver without a Steam ID, a nationality of 86 and missing settings survive |
 | Preview | One line for one changed nationality, with row names; "No changes" after Apply; more than 50 changes end with "…and N more"; HTML in a name is shown as text |
-| Browser | Driver table and note at 375px and at about 800px; the tip on Nationality; keyboard use of the new fields |
+| Browser | The triangle is really invisible and not reachable with Tab when hidden; its tooltip opens on hover, Tab and tap, and is not cut off in the first row, at 375px and at about 800px; fields do not shift. The driver table at both widths; the tip on Nationality; keyboard use of the new fields |
 
 **Older checks this contradicts:**
 
 | Plan | Check | Expect instead |
 | --- | --- | --- |
 | `track-car-lists-test-plan.md` | E6 "new card in the file" | The same without `"lastName": ""` and `"shortName": ""`, because empty names of a new driver are left out |
+| `value-ranges-test-plan.md` | Section 2, "Known and not part of this feature": -1 is refused | Remove the line. No check tests it |
 
-Browser steps of the older plans were not run on the prototype.
+No older check finds driver cells by position. Browser steps of the older plans were not run on the prototype.
 
 ## 7. Existing issues nearby
 
-- **#27:** see section 1. Once -1 is accepted, the form needs no change.
+- **#29:** the other hints can still be cut off at phone width, including the new ones on the car fields and the Nationality column.
 - **#17:** an empty list still saves a starting row.
 - **#8:** solved for rows, where text in a number field is now kept and refused. Top-level fields still lose it.
 - **#18:** a form that failed to load still saves an empty list over the file.
@@ -772,6 +919,6 @@ Browser steps of the older plans were not run on the prototype.
 
 ## 8. Definition of done
 
-- Sections 3.3 and 3.4 hold, and the four commits are separate and in order.
+- Sections 3.3 and 3.4 hold, and the five commits are separate and in order.
 - The Python tests and all test plans pass, with the older checks of section 6 corrected.
 - No new dependency and no version bump. The parent project gets only the `app/` and README changes.
