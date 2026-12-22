@@ -463,28 +463,37 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   if (unreadable) formWrap.classList.add("hidden"); // no form until the text is fixed and saved
   else buildForm();
 
+  // `text` and `values` are what the two views held when they last showed the same settings, to
+  // tell which one the user has changed since. `deleted`: settings removed in the text.
+  let text, values, saved = data;
+  const deleted = new Set();
+  const formValues = () => JSON.stringify(collectForm(name, data));
+  const inLine = () => { text = ta.value; values = formValues(); };
+  const jsonShown = () => !jsonWrap.classList.contains("hidden");
+  // The text as JSON, or undefined after saying what is wrong with it.
+  const readText = () => {
+    try { return JSON.parse(ta.value); } catch (e) {
+      toast("Invalid JSON: " + e.message, "err");
+      const line = jsonErrorLine(ta.value, e.message);
+      if (line) selectLine(ta, line);
+    }
+  };
+
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "💾 Save");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
-    let out;
-    const inJson = !jsonWrap.classList.contains("hidden");
-    if (!inJson) {
-      out = collectForm(name, data);
-    } else {
-      try { out = JSON.parse(ta.value); } catch (e) {
-        toast("Invalid JSON: " + e.message, "err");
-        const line = jsonErrorLine(ta.value, e.message);
-        if (line) selectLine(ta, line);
-        return;
-      }
-      // Advanced JSON replaces the whole file, so say what would disappear.
-      const gone = unreadable ? [] : removedKeys(loadedData[name] || data, out);
-      if (gone.length) {
-        const names = gone.slice(0, 10).join(", ") + (gone.length > 10 ? ` and ${gone.length - 10} more` : "");
-        const what = `${gone.length} setting${gone.length === 1 ? "" : "s"}`;
-        if (!confirm(`Saving removes ${what} from this file: ${names}. Save anyway?`)) return;
-      }
+    const inJson = jsonShown();
+    const out = inJson ? readText() : collectForm(name, data);
+    if (out === undefined) return;
+    // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
+    // only for settings removed in the text: one emptied in the form was meant to go.
+    let gone = unreadable ? [] : removedKeys(loadedData[name] || saved, out);
+    if (!inJson) gone = gone.filter((k) => deleted.has(k));
+    if (gone.length) {
+      const names = gone.slice(0, 10).join(", ") + (gone.length > 10 ? ` and ${gone.length - 10} more` : "");
+      const what = `${gone.length} setting${gone.length === 1 ? "" : "s"}`;
+      if (!confirm(`Saving removes ${what} from this file: ${names}. Save anyway?`)) return;
     }
     state.textContent = "saving…";
     // Lock the whole tab until the answer is in. The code below replaces the other view, or
@@ -503,9 +512,11 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       if (outdated || problems) loadConfig(name, tabId); // drop the warning, show the normal form
       else {
         // Bring the other view up to date, so that saving it does not undo this save.
-        data = out;
+        data = saved = out;
+        deleted.clear();
         if (inJson) buildForm();
         else ta.value = JSON.stringify(out, null, 2);
+        inLine();
       }
     } catch (e) {
       if (e.problems) {
@@ -520,18 +531,47 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   };
   saveBar.append(saveBtn, state);
 
-  const showJson = () => { jsonWrap.classList.remove("hidden"); formWrap.classList.add("hidden"); jsonBtn.classList.add("primary"); formBtn.classList.remove("primary"); };
-  formBtn.onclick = () => { formWrap.classList.remove("hidden"); jsonWrap.classList.add("hidden"); formBtn.classList.add("primary"); jsonBtn.classList.remove("primary"); };
-  jsonBtn.onclick = showJson;
+  const show = (json) => {
+    jsonWrap.classList.toggle("hidden", !json);
+    formWrap.classList.toggle("hidden", json);
+    jsonBtn.classList.toggle("primary", json);
+    formBtn.classList.toggle("primary", !json);
+  };
+  // Switching carries unsaved changes over. A view that was not changed leaves the other as it
+  // is: collectForm() adds defaults the user did not type.
+  jsonBtn.onclick = () => {
+    if (jsonShown()) return;
+    if (formValues() !== values) {
+      const now = collectForm(name, data);
+      for (const k of Object.keys(now)) deleted.delete(k);
+      ta.value = JSON.stringify(now, null, 2);
+      inLine();
+    }
+    show(true);
+  };
+  formBtn.onclick = () => {
+    if (!jsonShown()) return;
+    if (ta.value !== text) {
+      const next = readText();
+      if (next === undefined) return;
+      if (!isRow(next)) { toast("The text must be a JSON object, with { and } around the settings.", "err"); return; }
+      for (const k of removedKeys(JSON.parse(text), next)) deleted.add(k);
+      for (const k of Object.keys(next)) deleted.delete(k);
+      data = next;
+      buildForm();
+      inLine();
+    }
+    show(false);
+  };
 
   body.append(mode, formWrap, jsonWrap, saveBar);
 
   if (unreadable) {
     formBtn.disabled = true;
     formBtn.title = "Fix the JSON first";
-    showJson();
+    show(true);
     if (unreadable.text != null) selectLine(ta, unreadable.line); // after the editor is shown and in the page
-  }
+  } else inLine(); // collectForm() finds the controls only once they are in the page
 }
 
 function renderFormEditor(wrap, name, data) {

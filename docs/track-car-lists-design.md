@@ -438,7 +438,7 @@ const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 ### 5.3 Changing, saving and building again
 
 - **Another value picked:** the save writes it with its own type. The old value stays in the list, so the user can return to it, also after saving the form, which does not rebuild it.
-- **Form built again** (page reload, a preset applied, a save in Advanced JSON, or a save that clears a warning): built from the file, so an extra option that is no longer the value is gone.
+- **Form built again** (page reload, a preset applied, a save in Advanced JSON, or a save that clears a warning): built from the file (since issue #43 also from the text, on switching to Form after changing it), so an extra option that is no longer the value is gone.
 - **Rows added or removed:** the other rows and their choices are not touched. "+ Add" uses the starting values in the table above.
 - **Refused save:** the form keeps all choices, as today.
 
@@ -479,7 +479,7 @@ const SESSION_DAYS = [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]];
 >>>>>>>
 ```
 
-Unsaved edits in the view that is not on screen are lost at that point. The save already ignored them.
+Since [issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43), switching views carries unsaved changes to the other view, so a save writes what the user sees. Text that is not a JSON object cannot be carried over: the user stays in Advanced JSON and is told why. A view the user did not change leaves the other as it is.
 
 **While a save is running, the tab is locked.** That update must not meet anything the user did after pressing Save. Without a lock, text typed in the other view during a slow save is replaced, with "saved ✓" beside it, and a second save from the other view leaves the form showing something else than the file. The path that reloads the tab, after a file problem was fixed, would also replace the view on screen.
 

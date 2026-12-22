@@ -857,7 +857,7 @@ The problem messages come from the server and are written to stand alone. The ra
 
 > Saving removes 3 settings from this file: maxConnections, registerToLobby, lanDiscovery. Save anyway?
 
-Cancel leaves the editor as it is and sends nothing. OK sends the save, and the server still checks the whole file, so removing a required setting ends in the "Not saved" dialog. Show at most 10 names, then "and N more". Skip the question when the new value is not an object (the server refuses it anyway), and in repair mode, where there are no current values. Form mode never removes keys, so it never asks.
+Cancel leaves the editor as it is and sends nothing. OK sends the save, and the server still checks the whole file, so removing a required setting ends in the "Not saved" dialog. Show at most 10 names, then "and N more". Skip the question when the new value is not an object (the server refuses it anyway), and in repair mode, where there are no current values. A form save asks only about settings that were removed in the text and then carried over by switching to Form ([issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43)). It does not ask about a setting emptied in the form.
 
 ```js
 /* Top-level keys of `before` that `after` no longer has. */
@@ -879,7 +879,7 @@ function removedKeys(before, after) {
 - `loadedData[name]` is not set, so opening the tab again reads the file again.
 - After a successful save, the tab reloads with `loadConfig()`, which shows the normal form.
 
-On Save in Advanced JSON when the user's own text does not parse, the toast stays as it is, and if the browser's message contains `line N column M` (Chrome, Firefox) or `position N`, `selectLine()` selects that line. Safari gives no position, so only the toast shows.
+On Save in Advanced JSON, or on switching to Form (issue #43), when the user's own text does not parse, the toast stays as it is, and if the browser's message contains `line N column M` (Chrome, Firefox) or `position N`, `selectLine()` selects that line. Safari gives no position, so only the toast shows.
 
 ```js
 /* Select one line (from 1) of a textarea and scroll to it. The textarea must be visible. */

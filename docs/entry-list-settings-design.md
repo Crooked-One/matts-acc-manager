@@ -533,7 +533,7 @@ const NATIONALITIES = [
 - **Second save:** a field changed before the first save still differs from its start, so it is written again.
 - **Row added, then saved:** it is still a new row. Saving again writes all its fields again. If the user empties it, it is blank and left out.
 - **Refused save:** nothing to undo.
-- **Save in Advanced JSON, or a preset applied:** the form is built again, with new originals.
+- **Save in Advanced JSON, a preset applied, or a switch to Form after the text was changed (issue #43):** the form is built again, with new originals.
 
 Rows are found by their own element, not by position, so deleting one cannot shift settings to another.
 

@@ -733,7 +733,9 @@ t("I5 network error", "⚠ Failed to fetch", failed); await usable("network erro
 await start(); view("Advanced JSON"); const less = { ...spa }; delete less.rain; area().value = JSON.stringify(less);
 confirmAnswer = false; n = puts(); await save("event"); confirmAnswer = true;
 t("I5 Cancel on the question", [0, true, JSON.stringify(less)], [puts() - n, (confirms.at(-1) || "").includes("rain"), area().value]); await usable("Cancel");
-await start(); view("Advanced JSON"); area().value = "{"; await save("event"); await usable("invalid JSON");
+await start(); view("Advanced JSON"); area().value = "{"; await save("event");
+t("I5 invalid JSON: the text can be repaired", true, edit(area(), JSON.stringify(spa))); // Form stays off until then (F13)
+await usable("invalid JSON");
 await start({ ...spa, ambientTemp: "hot" }); field("ambientTemp").value = 21; await save("event"); await usable("tab reloaded");
 
 // I6: a refused repair, with the tab left and opened again during the save.
