@@ -288,6 +288,20 @@ class PresetTransferTest(unittest.TestCase):
             with self.subTest(configs):
                 self.assert_rejected(text(doc(configs)))
 
+    def test_rejects_integers_too_large_for_a_float(self):
+        for value in (10 ** 400, -10 ** 400):
+            with self.subTest(negative=value < 0):
+                content = text(doc({"event": {"track": "spa", "ambientTemp": value}}))
+                self.assert_rejected(content)
+                detail = self.upload(content).json()["detail"]
+                self.assertEqual([p["setting"] for p in detail["problems"]], ["ambientTemp"])
+                self.assertEqual([p.name for p in (DATA / "presets").iterdir()], ["source.json"])
+
+    def test_list_marks_a_preset_with_an_integer_too_large_for_a_float(self):
+        self.old_preset("huge", {"event": {"track": "spa", "ambientTemp": 10 ** 400}})
+        self.assertEqual(self.listed("huge").get("problems"), 1)
+        self.assertNotIn("problems", self.listed("source"))
+
     def test_accepts_every_default_and_unknown_keys(self):
         configs = {s: default_for(s) for s in ("settings", "event", "eventRules", "assistRules", "entrylist")}
         configs["event"]["someNewKey"] = {"a": [1]}

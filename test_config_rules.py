@@ -264,6 +264,33 @@ class ConfigRulesTest(unittest.TestCase):
             with self.subTest(message):
                 self.assertEqual([p["message"] for p in check(section, data)], [message])
 
+    # An integer with 401 digits is too large for a float (issue #28).
+    HUGE = 10 ** 400
+
+    def test_integers_too_large_for_a_float_are_problems(self):
+        for section, data, message in (
+                ("event", lambda v: {"ambientTemp": v}, "must be a number"),
+                ("event", lambda v: {"rain": v}, "must be a number from 0 to 1"),
+                ("configuration", lambda v: {"maxConnections": v}, "must be a number of 1 or more"),
+                ("assistRules", lambda v: {"disableAutosteer": v}, "must be 0 or 1 (or true or false)"),
+                ("event", lambda v: {"track": v}, "must be text")):
+            for value in (self.HUGE, -self.HUGE):
+                with self.subTest(message, negative=value < 0):
+                    self.assertEqual([p["message"] for p in check(section, data(value))], [message])
+        for value in (10 ** 308, -10 ** 308):  # large, but a float can hold it
+            with self.subTest("float-sized", negative=value < 0):
+                self.assertEqual(check("event", {"ambientTemp": value}), [])
+
+    def test_saving_an_integer_too_large_for_a_float_is_refused(self):
+        before = self.live()
+        for value in (self.HUGE, -self.HUGE):
+            with self.subTest(negative=value < 0):
+                detail = self.assert_refused(self.put("event", {**FORMS["event"], "ambientTemp": value}),
+                                             "ambientTemp")
+                self.assertEqual(detail["problems"][0]["message"], "must be a number")
+        self.assertEqual(self.live(), before)
+        self.assertEqual(self.backups(), [])
+
     def test_live_file_out_of_range_opens_and_can_be_corrected(self):
         bad = {**FORMS["event"], "rain": 5}
         self.corrupt("event", json.dumps(bad))
