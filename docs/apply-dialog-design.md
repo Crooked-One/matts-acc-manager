@@ -15,12 +15,15 @@ Apply on a preset's card and Import ask the same question before anything is wri
 | Import Only (import only) | Yes | No | No |
 | Cancel (has the focus) | No | No | No |
 
+While the game server is not running, "Yes, Apply and Restart" is disabled and grey, and a warning says why. The other buttons work as in the table. The new settings then take effect when the server is started.
+
 The dialog warns, only when it is true, that the entry list is replaced, that Server Admin ticks are lost, and that config tabs hold unsaved changes. An import is first checked by the server without being saved, so a bad file is reported before the question.
 
 What never happens:
 
 - Cancel, Escape or closing the dialog at the question writes nothing: no preset, no config, no log line, no restart.
 - The server is not restarted after an import or an apply that failed.
+- Yes does not start a server that is known to be stopped.
 - After an apply that may have written something, an open config tab cannot save its old values over the preset's (#39). Section 5.5 lists two rare gaps that remain.
 
 **Out of scope:** making an apply all or nothing (#23), the restart timeout (#24), showing that saved settings are not live (#36), unreadable replies in general (#41), and other button texts. Section 7 says where they touch this.
@@ -39,14 +42,20 @@ What never happens:
 | Admin ticks | Warn when a driver ticked in the live list is not ticked in the preset's list | Say it for every preset with an entry list. That is wrong for presets saved on this server, which keep their ticks | User (only when it applies), Design (rule) |
 | Closing while work is running | Not possible: Escape does nothing until the result is in. A restart that Docker does not answer takes 15 seconds. If the server never answers at all, reloading the page is the way out | Let it close, as today. The user could then type in a tab that is about to reload, which is what breaks #39 | Design |
 | Failures after the question | Stay in the dialog until closed | A toast, as Apply uses today. It disappears after 3.5 seconds | Design |
-| Server already stopped | Yes starts it, and the dialog does not say so | Leave it stopped, or a different text. "Restart" everywhere else in the app does the same | Design |
+| Server not running | Yes is disabled, in a different colour, with a warning that says why | Let Yes start it, because Docker's restart does that | User |
+| Which states count as not running | Docker answers and says `Running: false`: created, exited, dead, removing. Paused and restarting containers count as running, as in Docker | Go by the status text. A new or unknown word would then need a guess | Design |
+| State not known | Yes stays enabled and nothing is said about the server. If the restart then fails, the dialog says so | Disable Yes. A slow or failed status answer does not mean that the server is stopped, and would block a restart that may well work | Design |
+| Waiting for the state | 2 seconds at most, then it counts as not known | Wait for the app's own Docker limit, 15 seconds. Too long for a dialog to open | Design |
+| Server stops while the dialog is open | Yes asks for the state again before it writes anything. If the server is not running, nothing is saved, applied or started, and the question comes back with Yes disabled | Apply and skip the restart. That is not what the user chose | Design |
 | Preset with no race settings | The dialog says that applying it changes nothing. The buttons still do what they say | Hide Yes. A special case for a rare card | Design |
 
 ## 3. How a request flows
 
-**Apply:** click, read the live entry list if the preset has one, question, apply, reload the tabs, restart.
+**Apply:** click, read the server's state, read the live entry list if the preset has one, question, apply, reload the tabs, restart.
 
-**Import:** choose the file and name, check, question, save, apply, reload the tabs, restart.
+**Import:** choose the file and name, check, read the server's state and the entry list as for Apply, question, save, apply, reload the tabs, restart.
+
+After Yes, the server's state is read once more before the first write.
 
 Each step runs only if the one before it worked. The presets, the config and the activity log are not changed before the question is answered.
 
@@ -274,11 +283,21 @@ function guardDialog(dialog, onClosed) {
 /* `text` with a full stop, unless it already ends like a sentence. */
 const sentence = (text) => /[.!?]$/.test(text) ? text : text + ".";
 
+/* True only if Docker says that the game server is not running. Asked afresh, because the sidebar
+   may be out of date. False when the state is not known: no Docker, no container, an error, or no
+   answer in time. A paused or restarting container counts as running, as in Docker. */
+async function serverStopped() {
+  const answer = api("/api/docker/status").catch(() => null);
+  const late = new Promise((done) => setTimeout(() => done(null), 2000));
+  const s = await Promise.race([answer, late]);
+  return Boolean(s?.ok) && s.running === false && s.status !== "unknown"; // "unknown": Docker did not say
+}
+
 /* What applying `entries`, the entry list of a preset, takes away from the live one. */
-async function entryListWarnings(entries) {
+async function entryListWarnings(entries, stopped) {
   if (!Array.isArray(entries)) return []; // forceEntryList alone does not replace the list
   const warnings = ["This preset has an entry list. It will replace your current one."];
-  const again = "To restore them, tick your admins again in the Entry List tab and restart.";
+  const again = "To restore them, tick your admins again in the Entry List tab " + (stopped ? "before you start the server." : "and restart.");
   // Steam IDs of the drivers in entries with the Server Admin tick.
   const admins = (list) => (Array.isArray(list) ? list : [])
     .filter((e) => isRow(e) && (e.isServerAdmin === 1 || e.isServerAdmin === true))
@@ -302,18 +321,19 @@ async function openApplyQuestion(dialog, job) {
   const title = el("h2", { id: "import-title" }, `${job.save ? "Import" : "Apply"} “${job.label}”?`);
   const cancelBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Cancel");
   dialog.classList.add("apply-dialog");
-  dialog.replaceChildren(title, el("p", { class: "muted" }, "Checking your current entry list…"),
+  dialog.replaceChildren(title, el("p", { class: "muted" }, "Checking the server…"),
     el("div", { class: "dialog-actions" }, cancelBtn));
   // Open before waiting, so that a second click on Apply cannot open a second dialog.
   if (!dialog.open) dialog.showModal();
   cancelBtn.focus();
 
-  const warnings = await entryListWarnings(job.entries);
+  const stopped = await serverStopped();
+  const warnings = await entryListWarnings(job.entries, stopped);
   if (!dialog.open) return; // cancelled meanwhile
   // From here on nobody can type in a tab: the dialog is modal and stays open during the work.
   const unsaved = unsavedTabs();
   if (unsaved.length) {
-    warnings.push(`Unsaved changes in ${unsaved.join(", ")} will be lost if you select Yes or No. ${job.save ? "Import Only and Cancel keep" : "Cancel keeps"} them.`);
+    warnings.push(`Unsaved changes in ${unsaved.join(", ")} will be lost if you select ${stopped ? "No" : "Yes or No"}. ${job.save ? "Import Only and Cancel keep" : "Cancel keeps"} them.`);
   }
 
   const status = el("p", { class: "muted", role: "status" });
@@ -324,9 +344,13 @@ async function openApplyQuestion(dialog, job) {
     for (const b of buttons) b.disabled = true;
     status.textContent = doing;
     let result;
-    try { result = await usePreset(job, apply, restart); } finally { dialog._busy = false; }
+    try {
+      // The server may have stopped since the question was asked. Then write nothing and ask again.
+      result = restart && await serverStopped() ? { askAgain: true } : await usePreset(job, apply, restart, stopped);
+    } finally { dialog._busy = false; }
     if (result.done) { dialog.close(); toast(result.done, "ok"); return; }
     if (!dialog.open) dialog.showModal();
+    if (result.askAgain) return openApplyQuestion(dialog, job);
     if (result.notSaved) { job.back(result.notSaved); return; }
     const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
     title.textContent = result.title;
@@ -335,8 +359,11 @@ async function openApplyQuestion(dialog, job) {
       el("div", { class: "dialog-actions" }, closeBtn));
     closeBtn.focus();
   } }, label);
+  const yesBtn = choice("Yes, Apply and Restart", "Applying and restarting…", true, true,
+    stopped ? { class: "unavailable", "aria-describedby": "restart-unavailable" } : { class: "primary" });
+  yesBtn.disabled = stopped;
   const buttons = [
-    choice("Yes, Apply and Restart", "Applying and restarting…", true, true, { class: "primary" }),
+    yesBtn,
     choice("No, Apply Only", "Applying…", true, false),
     ...(job.save ? [choice("Import Only", "Importing…", false, false)] : []),
     cancelBtn, // last, and with the focus, so that pressing Enter by accident changes nothing
@@ -345,9 +372,12 @@ async function openApplyQuestion(dialog, job) {
   dialog.replaceChildren(
     title,
     ...(job.empty ? [el("p", {}, "This preset has no race settings, so applying it changes nothing.")] : []),
-    el("p", { class: "dialog-warning" },
-      "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
-    el("p", {}, "Selecting No will apply the settings, but they won't take effect until the server is restarted."),
+    stopped ? el("p", { class: "dialog-warning", id: "restart-unavailable" },
+      "⚠ Restarting is disabled because the server is currently not running.")
+      : el("p", { class: "dialog-warning" },
+        "⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end."),
+    el("p", {}, stopped ? "Selecting No will apply the settings. They will take effect when the server is started."
+      : "Selecting No will apply the settings, but they won't take effect until the server is restarted."),
     ...(job.save ? [el("p", {}, "Selecting Import Only will save the preset to your list. Your current settings will not change.")] : []),
     ...warnings.map((w) => el("p", { class: "dialog-warning" }, `⚠ ${w}`)),
     status, el("div", { class: "dialog-actions" }, ...buttons));
@@ -355,9 +385,10 @@ async function openApplyQuestion(dialog, job) {
   dialog.scrollTop = 0;
 }
 
-/* Save (import only), apply, restart: each step only after the one before it worked. Returns
+/* Save (import only), apply, restart: each step only after the one before it worked. `stopped`:
+   the server was not running when the question was asked. Returns
    { done: message }, { notSaved: error }, or { title, text, err } to show in the dialog. */
-async function usePreset(job, apply, restart) {
+async function usePreset(job, apply, restart, stopped) {
   if (job.save) {
     try { await job.save(); } catch (e) { return { notSaved: e }; }
     loadPresets();
@@ -383,7 +414,9 @@ async function usePreset(job, apply, restart) {
   reloadConfigTabs();
   if (!restart) {
     const updated = res.applied ? ` — updated: ${res.applied.join(", ") || "nothing"}` : "";
-    return { done: `${job.save ? "Imported and applied" : "Applied"} “${job.label}”${updated}.${res.applied?.length === 0 ? "" : " Restart the server to use the new settings."}` };
+    const next = res.applied?.length === 0 ? ""
+      : stopped ? " The new settings take effect when the server is started." : " Restart the server to use the new settings.";
+    return { done: `${job.save ? "Imported and applied" : "Applied"} “${job.label}”${updated}.${next}` };
   }
 
   let problem = "";
@@ -613,12 +646,27 @@ async function activatePreset(slug) {
 
 ### 5.4 What the user is told
 
-The messages in the question are in the code above. The three about Yes, No and Import Only are the wording of #10.
+The three messages about Yes, No and Import Only are the wording of #10. These change while the server is not running:
+
+| Message | Server running, or state not known | Server not running |
+| --- | --- | --- |
+| About Yes | ⚠ Selecting Yes will restart the server. Anyone connected will be disconnected and the current session will end. | ⚠ Restarting is disabled because the server is currently not running. |
+| About No | Selecting No will apply the settings, but they won't take effect until the server is restarted. | Selecting No will apply the settings. They will take effect when the server is started. |
+| Unsaved changes | ⚠ Unsaved changes in *tabs* will be lost if you select Yes or No. Cancel keeps them. | ⚠ Unsaved changes in *tabs* will be lost if you select No. Cancel keeps them. |
+| Lost admin ticks, last sentence | To restore them, tick your admins again in the Entry List tab and restart. | To restore them, tick your admins again in the Entry List tab before you start the server. |
+| Toast after No | Applied “X” — updated: event, bop. Restart the server to use the new settings. | Applied “X” — updated: event, bop. The new settings take effect when the server is started. |
+
+For an import, the unsaved changes line ends with "Import Only and Cancel keep them." The Import Only message, the entry list warning and all failure messages are the same in both states.
+
+If the server is started elsewhere while the dialog is open, Yes stays disabled and the texts stay as they are. Cancel and open the dialog again to restart, or use the sidebar.
+
+What happens after the answer:
 
 | What happened | Where | Message |
 | --- | --- | --- |
 | Import Only worked | Toast | Preset “X” imported |
-| Applied, no restart | Toast | Applied “X” — updated: event, bop. Restart the server to use the new settings. (Import: "Imported and applied “X”…") |
+| Applied, no restart | Toast | As in the table above. (Import: "Imported and applied “X”…") |
+| Yes, but the server has stopped since the dialog opened | The question again | Nothing was saved, applied or started. Yes is now disabled, with the warning |
 | Applied and restarted | Toast | “X” is now active. The server is restarting. |
 | The check refused the file | Import form | Import failed: *reason*, with the problem list |
 | The save was refused, for example because the name is taken now | Import form | Import failed: *reason*. Nothing was saved or applied. |
@@ -666,6 +714,16 @@ So the reasoning holds, with that one cost. Two gaps remain, both older than thi
 .import-dialog p, .import-dialog h2 { overflow-wrap: anywhere; }
 >>>>>>>
 <<<<<<<
+.import-dialog button:disabled { opacity: .5; cursor: not-allowed; }
+=======
+.import-dialog button:disabled { opacity: .5; cursor: not-allowed; }
+/* "Yes" while the server is not running: grey and sunken, not a faded red.
+   After the rule above, which it overrides. */
+.apply-dialog button.unavailable, .apply-dialog button.unavailable:hover {
+  background: var(--bg); border-color: var(--border); color: var(--muted); opacity: 1;
+}
+>>>>>>>
+<<<<<<<
 .dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 =======
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
@@ -677,6 +735,8 @@ So the reasoning holds, with that one cost. Two gaps remain, both older than thi
   .dialog-actions button { width: 100%; min-height: 44px; }
 >>>>>>>
 ```
+
+A disabled Yes keeps its place and its size. It is skipped by the Tab key, so the warning is also plain text in the dialog, and `aria-describedby` ties it to the button for screen readers.
 
 The buttons are in the page in the order Yes, No, Import Only, Cancel, so the order on screen and the keyboard order are the same at every width. Do not reorder them with CSS. The 44px height applies to every dialog at phone width.
 
@@ -755,16 +815,23 @@ The buttons are in the page in the order Yes, No, Import Only, Cancel, so the or
 - An unreadable answer to the check or to the save stops the import.
 - Yes pressed twice restarts once. `cancel` is refused while work runs, and a dialog that is closed all the same opens again.
 - Closing during the check saves nothing.
+- Server not running, in both dialogs: Yes is disabled and pressing it sends no request at all, the texts are those of 5.4, and the other buttons do what their row says. To stop the fake server: `api("/api/docker", { method: "POST", body: JSON.stringify({ action: "stop" }) })`. This adds a line to `.qa/docker.log`, so count from there. `start` or `reset` brings it back.
+- State not known (`docker none`, `docker missing`, a failed request, `status: "unknown"`): Yes is enabled and nothing says that the server is stopped. Paused and restarting (`running: true`) count as running, created and dead as not running. The fake Docker only knows running and exited, so replace the answer of `/api/docker/status` in the page for the others.
+- No answer to the status request: the dialog is ready after 2 seconds, with Yes enabled. The mode `slow` delays only actions, so imitate this in the page too.
+- The server stops between the question and Yes: nothing is written or started, and the question comes back with Yes disabled.
 - Entry list warnings: no list, admins kept, admins lost, no live ticks, live file unreadable, entries of the wrong type.
 
 In a browser, because the command line has no layout, focus or keyboard:
 
 - 320px, 375px and landscape: buttons stacked, full width, at least 44px high, order Yes, No, Import Only, Cancel, no sideways scroll, all reachable by scrolling. The dialog opens at its top although Cancel has the focus. A 100-character label without spaces wraps.
 - Desktop: the four buttons fit in one row, or wrap.
+- Server not running: Yes is clearly not red and looks disabled next to No, its text is readable, the warning is yellow, and Tab skips Yes. Cancel has the focus.
 - Tab order equals the order on screen. Enter right after opening cancels. Escape cancels the question. Pressing Escape several times while a slow restart runs does not lose the dialog.
 - A double click on Import in the file step does not press a button of the question.
 
-**Older checks this contradicts.** "Choose No" means pressing "No, Apply Only" after Apply.
+`docs/qa_server.py` needs no change for any of this.
+
+**Older checks this contradicts.** They all run with the fake server running, or with its state not known, so the disabled Yes changes none of them. "Choose No" means pressing "No, Apply Only" after Apply.
 
 | Plan | Check | What it should do or expect instead |
 | --- | --- | --- |
@@ -802,7 +869,7 @@ Already in the code. Do not fix them as part of this feature.
 - Text typed in repair mode is lost as soon as the user leaves the tab and comes back, with or without a preset.
 - An expired login sends the page to the login form at the next request, and all unsaved edits are lost.
 - The card's preset data is as old as the page. If another window replaced the preset since, the entry list warning can be wrong. Preview has the same limit.
-- Docker's restart also starts a container that is stopped ([source](https://github.com/moby/moby/blob/master/daemon/restart.go)). The sidebar's Restart button does the same.
+- Docker's restart also starts a container that is stopped ([source](https://github.com/moby/moby/blob/master/daemon/restart.go)). The sidebar's Restart button therefore still starts a stopped server, and so does Yes when the state is not known.
 
 ## 8. Definition of done
 
