@@ -179,7 +179,11 @@ function notice(msg) {
 async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
-  const body = await r.json().catch(() => ({}));
+  const body = await r.json().catch(() => {
+    // Taken as empty, a lost or foreign reply would look like empty settings.
+    if (r.ok) throw new Error("The server's reply could not be read");
+    return {};
+  });
   if (!r.ok) throw apiError(r.status, body);
   return body;
 }
@@ -403,22 +407,21 @@ async function loadConfig(name, tabId) {
     data = values;
     if (check && check.count) problems = check;
   } catch (e) {
+    // Nothing stays cached, not even what was just saved, so opening the tab again reads the file again.
+    delete loadedData[name];
     if (e.unreadable) {
-      // Not cached in loadedData, so opening the tab again reads the file again.
       renderEditor(name, tabId, {}, { message: e.message, ...e.unreadable });
       return;
     }
-    data = name === "entrylist" || name === "bop" ? defaultFor(name) : {};
-    body.innerHTML = `<p class="muted">⚠ ${e.message} — showing defaults</p>`;
+    // No form and no Save: there is nothing to edit that would be safe to write back.
+    body.replaceChildren(
+      el("div", { class: "repair-warning", role: "alert" },
+        el("p", {}, "Could not load this file"), el("p", {}, e.message)),
+      el("button", { class: "primary", onclick: () => loadConfig(name, tabId) }, "Try Again"));
+    return;
   }
   loadedData[name] = data;
   renderEditor(name, tabId, data, null, problems);
-}
-
-function defaultFor(name) {
-  if (name === "entrylist") return { entries: [], forceEntryList: 0 };
-  if (name === "bop") return { entries: [] };
-  return {};
 }
 
 /* `unreadable` ({message, line, column, text}) opens repair mode for a file that is not
