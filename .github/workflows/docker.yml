@@ -10,7 +10,32 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/acc-manager
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # the version in the Dockerfile
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      # test_auth_flow.py is left out: it needs a running server.
+      - name: Test the config rules
+        run: python test_config_rules.py
+
+      - name: Test preset import and export
+        run: python test_preset_transfer.py
+
   build:
+    needs: test # a failed test stops the image from being published
     runs-on: ubuntu-latest
     permissions:
       contents: read
