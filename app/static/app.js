@@ -339,6 +339,14 @@ function tipIcon(text) {
     el("span", { class: "tip-text", role: "tooltip" }, text));
 }
 
+/* Yellow warning triangle for the left edge of a row. Its tooltip opens to the right. The text is
+   the icon's name for screen readers. Hide it with the class "hidden". */
+function warnIcon(text) {
+  return el("span", { class: "tip-wrap warn-wrap", tabindex: "0", role: "img", "aria-label": text },
+    el("span", { class: "warn-icon", "aria-hidden": "true" }),
+    el("span", { class: "tip-text", "aria-hidden": "true" }, text));
+}
+
 /* Same tooltip as inline HTML (for innerHTML-built table headers). */
 function tipHtml(text) {
   return `<span class="tip-wrap" tabindex="0"><span class="tip-icon">i</span><span class="tip-text" role="tooltip">${text}</span></span>`;
@@ -577,14 +585,50 @@ function renderFormEditor(wrap, name, data) {
 /* Say what a row's controls save: [[key, control, read], …]. `read` turns the control into the
    value; undefined leaves the key out. */
 function rowFields(node, fields) {
-  node._fields = fields.map(([key, input, read]) => ({ key, input, read }));
+  node._fields = fields.map(([key, input, read]) => {
+    const field = { key, input, read, start: shownIn(input), touched: false };
+    input.addEventListener("input", () => { field.touched = true; });
+    return field;
+  });
 }
 
-/* The row object to save. `start` holds what a new row has besides its controls. */
+const isRow = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/* What a control shows, to tell whether the user changed it. */
+function shownIn(input) {
+  if (input.localName === "select") return pickedValue(input);
+  return input.getAttribute("type") === "checkbox" ? input.checked : input.value.trim();
+}
+
+/* True if any control of a row shows something else than when the row was built. */
+const rowChanged = (node) => node._fields.some((f) => shownIn(f.input) !== f.start);
+
+/* A saved value that its control shows as a value of the right type: a number stored as text,
+   or text stored as a number. Corrected on every save. */
+function needsType(saved, input, value) {
+  if (typeof saved === "number") return value === String(saved);
+  if (typeof saved !== "string") return false;
+  return input.localName === "select" ? typeof value === "number"
+    : input.getAttribute("type") === "number" && input.value !== "";
+}
+
+/* The row object to save. A row from the file (node._saved) keeps everything except the fields
+   the user changed. _saved and the controls' starting state stay as they were when the row was
+   built, so every later save works out the same way. `start` holds what a new row has besides
+   its controls. */
 function collectRow(node, start = {}) {
-  const row = { ...start };
-  for (const { key, input, read } of node._fields) {
+  const saved = node._saved;
+  const isNew = saved === undefined;
+  const changed = (f) => f.touched || shownIn(f.input) !== f.start;
+  if (!isNew && !isRow(saved) && !node._fields.some(changed)) return saved; // the save check names it
+  const row = { ...(isRow(saved) ? saved : start) };
+  for (const f of node._fields) {
+    const { key, input, read } = f;
     const value = read(input);
+    if (!isNew && !changed(f)) {
+      if (row[key] === null) delete row[key]; // counts as missing; the save check refuses it
+      if (!(key in row) || !needsType(row[key], input, value)) continue;
+    }
     if (value === undefined) delete row[key];
     else row[key] = value;
   }
@@ -593,13 +637,16 @@ function collectRow(node, start = {}) {
 
 const asNumber = (input) => Number(input.value);
 
-function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
+function addSessionRow(tbody, saved) {
+  const s = saved === undefined ? { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 20, timeMultiplier: 1 }
+    : isRow(saved) ? saved : {};
   const tr = el("tr");
+  tr._saved = saved;
   const tdType = el("td", {}, pickList(SESSION_TYPES, s.sessionType, { class: "sess-field", "data-role": "type" }));
   const tdDay = el("td", {}, pickList(SESSION_DAYS, s.dayOfWeekend, { class: "sess-field", "data-role": "day" }));
-  const tdHour = el("td"); const h = el("input", { type: "number", min: 0, max: 23, value: s.hourOfDay != null ? s.hourOfDay : 17 }); h.dataset.role = "hour"; tdHour.appendChild(h);
-  const tdDur = el("td"); const d = el("input", { type: "number", min: 1, value: s.sessionDurationMinutes != null ? s.sessionDurationMinutes : 20 }); d.dataset.role = "dur"; tdDur.appendChild(d);
-  const tdMul = el("td"); const m = el("input", { type: "number", min: 0, max: 24, value: s.timeMultiplier != null ? s.timeMultiplier : 1 }); m.dataset.role = "mul"; tdMul.appendChild(m);
+  const tdHour = el("td"); const h = el("input", { type: "number", min: 0, max: 23, value: s.hourOfDay ?? "", placeholder: "not set" }); h.dataset.role = "hour"; tdHour.appendChild(h);
+  const tdDur = el("td"); const d = el("input", { type: "number", min: 1, value: s.sessionDurationMinutes ?? "", placeholder: "not set" }); d.dataset.role = "dur"; tdDur.appendChild(d);
+  const tdMul = el("td"); const m = el("input", { type: "number", min: 0, max: 24, value: s.timeMultiplier ?? "", placeholder: "not set" }); m.dataset.role = "mul"; tdMul.appendChild(m);
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(tdType, tdDay, tdHour, tdDur, tdMul, tdDel);
   rowFields(tr, [
@@ -619,7 +666,7 @@ function collectSessions() {
 function renderEntryListEditor(wrap, data) {
   const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
-  cb.checked = data.forceEntryList === 1;
+  cb.checked = data.forceEntryList === 1 || data.forceEntryList === true;
   const forceLabel = el("label", {});
   forceLabel.appendChild(document.createTextNode("Force Entry List"));
   forceLabel.appendChild(tipIcon("Reject drivers not on the list — private servers only"));
@@ -636,8 +683,10 @@ function renderEntryListEditor(wrap, data) {
     "Each card is one car. Add several drivers to a card for endurance teams — the first to join takes the car, the others wait as spectators until a swap. Steam64 ID = the player's Steam ID with an “S” in front. Entries bypass rating requirements."));
 }
 
-function addEntryCard(container, e = { forcedCarModel: -1 }) {
+function addEntryCard(container, saved) {
+  const e = saved === undefined ? { forcedCarModel: -1 } : isRow(saved) ? saved : {};
   const card = el("div", { class: "panel", style: "margin-bottom:12px" });
+  card._saved = saved;
 
   const row = el("div", { class: "form-grid" });
   const mkField = (label, input, hint) => {
@@ -656,13 +705,14 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 });
   restrictor.dataset.role = "restrictor";
-  const gridPos = el("input", { type: "number", min: 1, value: e.defaultGridPosition != null && e.defaultGridPosition >= 1 ? e.defaultGridPosition : "", placeholder: "auto" });
+  const noFixedPosition = typeof e.defaultGridPosition === "number" && e.defaultGridPosition >= -1 && e.defaultGridPosition < 1;
+  const gridPos = el("input", { type: "number", min: 1, value: noFixedPosition ? "" : e.defaultGridPosition ?? "", placeholder: "auto" });
   gridPos.dataset.role = "gridPos";
   const customCar = el("input", { type: "text", value: e.customCar || "", placeholder: "e.g. myteam.json" });
   customCar.dataset.role = "customCar";
   const adminWrap = el("div", { class: "toggle-row" });
   const admin = el("input", { type: "checkbox" });
-  admin.checked = e.isServerAdmin === 1;
+  admin.checked = e.isServerAdmin === 1 || e.isServerAdmin === true;
   admin.dataset.role = "admin";
   const adminLabel = el("label", {});
   adminLabel.appendChild(document.createTextNode("Server Admin"));
@@ -713,6 +763,7 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   driversWrap.appendChild(unusedHint);
   const dtable = el("table", { class: "editor drivers" });
   dtable.innerHTML = `<thead><tr>
+    <th class="warn-cell" aria-label="Warnings"></th>
     <th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th>
     <th>First Name ${tipHtml("Used when overriding driver info")}</th>
     <th>Last Name ${tipHtml("Used when overriding driver info")}</th>
@@ -734,11 +785,15 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   for (const d of drivers) addDriverRow(dtable, d);
 }
 
-function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
+function addDriverRow(table, saved) {
+  const d = saved === undefined ? { driverCategory: DRIVER_CATEGORIES[0][0] } : isRow(saved) ? saved : {};
   const tbody = table.querySelector("tbody");
   const tr = el("tr");
+  tr._saved = saved;
   const pid = el("input", { type: "text", value: d.playerID || "", placeholder: "S765611…" });
   pid.dataset.role = "playerID";
+  const noId = warnIcon("No Steam ID: the server cannot recognize this driver.");
+  noId.dataset.role = "noId";
   const first = el("input", { type: "text", value: d.firstName || "" });
   first.dataset.role = "firstName";
   const last = el("input", { type: "text", value: d.lastName || "" });
@@ -750,6 +805,7 @@ function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const del = el("td");
   del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
+    el("td", { class: "warn-cell" }, el("div", { class: "warn-slot" }, noId)),
     el("td", {}, pid),
     el("td", {}, first), el("td", {}, last), el("td", {}, short),
     el("td", {}, cat),
@@ -758,14 +814,20 @@ function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   );
   rowFields(tr, [
     ["playerID", pid, (i) => i.value.trim()],
-    ["firstName", first, (i) => i.value],
-    ["lastName", last, (i) => i.value],
-    ["shortName", short, (i) => i.value],
+    ["firstName", first, (i) => i.value || undefined],
+    ["lastName", last, (i) => i.value || undefined],
+    ["shortName", short, (i) => i.value || undefined],
     ["driverCategory", cat, pickedValue],
     ["nationality", nation, pickedValue],
   ]);
+  const refreshWarning = () => noId.classList.toggle("hidden", Boolean(pid.value.trim()) || isBlankRow(tr));
+  tr.addEventListener("input", refreshWarning);
+  refreshWarning();
   tbody.appendChild(tr);
 }
+
+/* A driver row added in the form and not filled in. Saving leaves it out. */
+const isBlankRow = (tr) => tr._saved === undefined && !rowChanged(tr);
 
 function renderBoPEditor(wrap, data) {
   const table = el("table", { class: "editor", id: "bop-table" });
@@ -781,8 +843,10 @@ function renderBoPEditor(wrap, data) {
   if (!entries.length) addBoPRow(tbody);
 }
 
-function addBoPRow(tbody, e = { track: TRACKS[0], carModel: BOP_CARS[0][0] }) {
+function addBoPRow(tbody, saved) {
+  const e = saved === undefined ? { track: TRACKS[0], carModel: BOP_CARS[0][0] } : isRow(saved) ? saved : {};
   const tr = el("tr");
+  tr._saved = saved;
   const track = pickList(TRACKS.map((t) => [t, prettyName(t)]), e.track, { "data-role": "track" });
   const car = pickList(BOP_CARS, e.carModel, { "data-role": "car" });
   const ballast = el("input", { type: "number", min: -40, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
@@ -805,14 +869,15 @@ function collectForm(name, data) {
   if (name === "entrylist") {
     out.forceEntryList = $("#forceEntryList")?.checked ? 1 : 0;
     out.entries = Array.from($("#entrylist-entries").children).map((card) => {
-      const drivers = Array.from(card.querySelectorAll("table tbody tr")).map((tr) => {
-        const drv = collectRow(tr);
-        if (!drv.firstName) for (const k of ["firstName", "lastName", "shortName", "driverCategory"]) delete drv[k];
-        return drv;
-      }).filter((drv) => drv.playerID);
+      const drivers = Array.from(card.querySelectorAll("table tbody tr")).filter((tr) => !isBlankRow(tr)).map((tr) => collectRow(tr));
+      // A card whose saved entry had no drivers keeps that as it was until one is added.
+      const hadDrivers = Array.isArray(card._saved?.drivers) && card._saved.drivers.length > 0;
+      const keepNone = card._saved !== undefined && !hadDrivers && !drivers.length;
       if (!drivers.length) drivers.push({ playerID: "" });
       // Every key a new card writes, in file order; the controls fill them in.
-      return collectRow(card, { drivers, raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 });
+      const entry = collectRow(card, { drivers, raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 });
+      if (keepNone) return entry;
+      return { ...(isRow(entry) ? entry : {}), drivers };
     });
     return out;
   }

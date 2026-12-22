@@ -271,6 +271,19 @@ textarea.editor {
 }
 .tip-wrap:hover .tip-text, .tip-wrap:focus-within .tip-text { display: block; }
 
+/* Warning triangle at the left edge of a row. The slot keeps its width while the icon is hidden. */
+.warn-wrap { margin-left: 0; cursor: help; }
+.warn-wrap.hidden { display: none; } /* .tip-wrap comes after .hidden and would win */
+.warn-icon {
+  width: 18px; height: 16px; background: #f2c744; clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.warn-icon::after { content: "!"; color: #14181d; font-size: 12px; font-weight: 800; line-height: 13px; }
+.warn-wrap .tip-text { left: 0; transform: none; }
+.warn-wrap .tip-text::after { left: 9px; }
+.warn-slot { width: 18px; height: 16px; display: flex; }
+table.editor .warn-cell { width: 1px; padding-right: 0; }
+
 /* ---------- login page ---------- */
 .login-body {
   display: flex; align-items: center; justify-content: center;
