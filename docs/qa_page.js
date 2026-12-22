@@ -205,7 +205,8 @@ const page = vm.createContext({
     try {
       requests.push(`${opts.method || "GET"} ${to}`);
       if (page.offline) throw new TypeError("Failed to fetch");
-      const r = await fetch(new URL(to, url), { ...opts, headers: { ...opts.headers, cookie }, redirect: "manual" });
+      // A connection of its own: the app closes one after an error 500, and the next request would be lost with it.
+      const r = await fetch(new URL(to, url), { ...opts, headers: { ...opts.headers, cookie, connection: "close" }, redirect: "manual" });
       answer = new Response([204, 304].includes(r.status) ? null : await r.arrayBuffer(), { status: r.status, headers: r.headers });
     } finally { pending--; }
     await wait;
@@ -251,6 +252,13 @@ const helpers = {
   /* A live config file as JSON, and a way to write one past the save check. */
   cfg: (name) => JSON.parse(fs.readFileSync(file(name), "utf16le").replace(/^\ufeff/, "")),
   setCfg: (name, value) => fs.writeFileSync(file(name), "\ufeff" + (typeof value === "string" ? value : JSON.stringify(value, null, 2)), "utf16le"),
+  removeCfg: (name) => fs.rmSync(file(name), { force: true }),
+  /* The backups of a live file as text, oldest first. */
+  backupsOf(name) {
+    const dir = path.join(QA, "data/cfg-backups");
+    const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.startsWith(name + ".")).sort() : [];
+    return names.map((f) => fs.readFileSync(path.join(dir, f), "utf16le").replace(/^\ufeff/, ""));
+  },
   /* Show a tab as after a page reload. */
   async open(tab) {
     vm.runInContext(`for (const k of Object.keys(loadedData)) delete loadedData[k]; showTab(${JSON.stringify(tab)})`, page);

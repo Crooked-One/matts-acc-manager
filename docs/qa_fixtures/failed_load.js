@@ -154,10 +154,13 @@ recover();
 
 const toastText = () => document.querySelector("#toast").textContent;
 /* The server carries out the request, but its good reply arrives empty. */
+let repliesLost = 0;
 function loseReply(path, method) {
   fetch = async (to, opts = {}) => {
     const r = await realFetch(to, opts);
-    return to === path && opts.method === method && r.ok ? { status: 200, ok: true, json: async () => JSON.parse("") } : r;
+    if (to !== path || opts.method !== method || !r.ok) return r;
+    repliesLost++;
+    return { status: 200, ok: true, json: async () => JSON.parse("") };
   };
 }
 const EVENT = { track: "monza", ambientTemp: 24, cloudLevel: 0.3, rain: 0.1, weatherRandomness: 2, configVersion: 1,
@@ -168,9 +171,10 @@ const temp = () => body("event").querySelectorAll("input").find((i) => i.dataset
 setCfg("event", EVENT);
 await open("event");
 t("A12 typed", true, edit(temp(), "31"));
-loseReply(get("event"), "PUT");
+loseReply(get("event") + "/save", "PUT");
 t("A12 unreadable reply to a save", ["saved ✓", "event saved"], [await save("event"), toastText()]);
 recover();
+t("A12 it was the reply to the save that was lost", 1, repliesLost);
 t("A12 the save was written", 31, cfg("event").ambientTemp);
 t("A12 the form keeps the saved value", "31", String(temp().value));
 

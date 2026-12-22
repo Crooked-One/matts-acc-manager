@@ -2,7 +2,7 @@
 
 Status: approved by the user on 2026-12-22. Written against commit `4b7ab18` on 2026-12-22. Covers [#49](https://github.com/Crooked-One/matts-acc-manager/issues/49).
 
-It delivers [stale-save-ux.md](stale-save-ux.md), which is approved and which this document calls "the UX". Texts, buttons, groups and the requirements UX-1 to UX-20 and R1 to R21 are defined there and are not repeated here. Test plan: `stale-save-test-plan.md`, still to be written.
+It delivers [stale-save-ux.md](stale-save-ux.md), which is approved and which this document calls "the UX". Texts, buttons, groups and the requirements UX-1 to UX-20 and R1 to R21 are defined there and are not repeated here. Test plan: [stale-save-test-plan.md](stale-save-test-plan.md).
 
 ## 1. Summary
 
@@ -558,7 +558,7 @@ def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any
 | Missing, `null`, or empty text outside a list | — |
 | Tick box, 0, 1, `true`, `false` | Off, On |
 | A field with options | The label of the option. A value without one, as in Preview today |
-| Text | Beautified, as today. In lists in quotes. In the box exactly as typed |
+| Text | Beautified, as today. In lists in quotes, with `\"` and `\\` as in JSON. In the box exactly as typed, in lists with a quote on each side |
 | Anything else | JSON, cut after 57 characters, except in the box |
 
 Preview calls `changesIn()` without options and `diffRow()` without `words`, so its rows, their order and their tags stay as they are. The dialog and the box compare with `sameSetting()`, for which `true` and `1` are the same. New rows are expanded only for the box.
@@ -743,7 +743,7 @@ function changesIn(key, before, after, prefix = "") {
 =======
 /* A config value as the comparisons show it: as the form does for a tick box or a list to pick from,
    else as it is stored. `exact` shows text in quotes, for text in lists. `full` never shortens or
-   beautifies it. */
+   beautifies it: text in lists then has quotes around it, and nothing else is added. */
 function fmtVal(v, { field, exact = false, full = false } = {}) {
   if (v == null || (v === "" && !exact)) return "—";
   if (field?.type === "toggle" && [0, 1, true, false].includes(v)) return Number(v) ? "On" : "Off";
@@ -752,7 +752,7 @@ function fmtVal(v, { field, exact = false, full = false } = {}) {
     const option = options.find(([o]) => o === value);
     if (option) return option[1];
   }
-  const s = typeof v !== "string" || exact ? JSON.stringify(v) : full ? v : prettyName(v);
+  const s = typeof v !== "string" ? JSON.stringify(v) : full ? (exact ? `"${v}"` : v) : exact ? JSON.stringify(v) : prettyName(v);
   return s.length > 60 && !full ? s.slice(0, 57) + "…" : s;
 }
 

@@ -505,7 +505,7 @@ async function preview(name) {
   return presetCard(name).querySelector(".preview").children;
 }
 const lines = (nodes) => nodes.map((n) => n.textContent);
-t("I2 one changed nationality is one line", ["Entry List", "Entry 1 › Driver 1 › nationality14→2", "1 change — everything else stays as it is."], lines(await preview("One Change")));
+t("I2 one changed nationality is one line", ["Entry List", "Entry 1 › Driver 1 › NationalityArgentina→Germany", "1 change — everything else stays as it is."], lines(await preview("One Change")));
 
 let shownRows = await preview("Many Changes");
 t("I3 HTML in a name is text", [true, 0], [lines(shownRows).some((l) => l.includes("<b>Bold</b>")), presetCard("Many Changes").querySelectorAll("b").length]);
@@ -520,8 +520,8 @@ for (const name of ["One Change", "Many Changes"]) {
 
 // Names of changes: rows that one side does not have, exact text, and other settings as before.
 setCfg("entrylist", list({ ...car({ customCar: "My Car.json" }), isServerAdmin: 1 })); setCfg("event", { track: "spa", sessions: [{ sessionType: "P", hourOfDay: 8 }, { sessionType: "R" }] });
-t("I5 the names of the changes", ["Race Weekend", "trackSpa→Red Bull Ring", "Session 1 › hourOfDay8→9", 'Session 2{"sessionType":"R"}→—',
-  "Entry List", 'Entry 1 › customCar"My Car.json"→"my_car.json"', "Entry 1 › isServerAdmin1→—", "Entry 1 › overrideCarModelForCustomCar-1new", 'Entry 2{"drivers":[{"playerID":"S2"}]}new',
+t("I5 the names of the changes", ["Race Weekend", "TrackSpa→Red Bull Ring", "Session 1 › Hour8→9", 'Session 2{"sessionType":"R"}→—',
+  "Entry List", 'Entry 1 › Custom Car"My Car.json"→"my_car.json"', "Entry 1 › Server AdminOn→—", "Entry 1 › Override Custom Car Model-1new", 'Entry 2{"drivers":[{"playerID":"S2"}]}new',
   "7 changes — everything else stays as it is."], lines(await preview("Names")));
 JS
 ```
@@ -541,7 +541,7 @@ Only what the command line cannot show. Run `reset entry_list_settings` first an
 | W7 | Show the tips of Override Custom Car Model, Override Driver Info and the Nationality header | Each can be read at full width. On a phone, or at the edge of a driver table that scrolls, they may be cut off at the side, which is #29 |
 | W8 | Run snippet 1 at 375, 768, 800, 1024, 1280 and 1440 px wide. At 375 and 768 px also scroll the table of car 1 sideways, and show the tooltip of car 2, driver 1 as in W4 | `cut` is empty, `outOfCard` and `sideways` are 0 at every width. The table scrolls inside its card up to 1024 px and fits from 1280 px. At 375 px it is wider than 900. The tooltip is complete at both widths, and the fields do not move when it opens |
 | W9 | Race Weekend: look at session 1. Type 12 as its hour, Save, reload | Hour, duration and multiplier were empty and said "not set". Now the hour is 12 and the other two still say "not set" |
-| W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › nationality`, 14 → 2. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines, old values included, wrap inside the box: snippet 2 gives 0 for Many Changes at 375 px |
+| W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › Nationality`, Argentina → Germany. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines, old values included, wrap inside the box: snippet 2 gives 0 for Many Changes at 375 px |
 | W11 | Export One Change, import the file as `copy`, choose Yes, Apply and Restart. Open Entry List | The download holds `"nationality": 2`. Car 1, driver 1 shows Germany; car 2 still shows `-1 (Custom Value)`; the ticks of Server Admin are off |
 | W12 | Read the console messages | No errors |
 
