@@ -948,7 +948,7 @@ No older check finds driver cells by position. Browser steps of the older plans 
 
 - **#29:** the other hints can still be cut off at phone width, including the new ones on the car fields. In the driver table, a column hint at the edge of the scrolling box is cut off at the side until the table is scrolled, at any width where it scrolls.
 - **#17:** an empty list still saves a starting row.
-- **#8:** solved for rows, where text in a number field is now kept and refused. Top-level fields still lose it.
+- **#8:** solved for rows, where text in a number field is now kept and refused. Top-level fields do the same since the fix for #8.
 - **#18:** a form that failed to load still saves an empty list over the file.
 - **#20:** applying an imported preset still clears Server Admin ticks; the preview now shows each one.
 - **#22:** Advanced JSON still does not ask before nested settings are removed.

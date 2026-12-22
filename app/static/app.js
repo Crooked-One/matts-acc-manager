@@ -464,9 +464,12 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   else buildForm();
 
   // `text` and `values` are what the two views held when they last showed the same settings, to
-  // tell which one the user has changed since. `deleted`: settings removed in the text.
+  // tell which one the user has changed since. `deleted`: settings removed in the text, each with
+  // the value the form fills in for it, as JSON (undefined when the form leaves it out).
   let text, values, saved = data;
-  const deleted = new Set();
+  const deleted = new Map();
+  const setAgain = (k, now) => k in now && JSON.stringify(now[k]) !== deleted.get(k);
+  const forgetSetAgain = (now) => { for (const k of [...deleted.keys()]) if (setAgain(k, now)) deleted.delete(k); };
   const formValues = () => JSON.stringify(collectForm(name, data));
   const inLine = () => { text = ta.value; values = formValues(); };
   const jsonShown = () => !jsonWrap.classList.contains("hidden");
@@ -479,21 +482,40 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
     }
   };
 
+  // False after saying which number fields cannot be read.
+  const numbersReadable = (title) => {
+    const bad = unreadableNumbers(name, formWrap);
+    if (bad.length) {
+      showProblems(title, { message: "Some fields do not hold a number.", problems: bad },
+        "Your changes are still in the form.", configLabel);
+    }
+    return !bad.length;
+  };
+
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "💾 Save");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
+    if (!inJson && !numbersReadable("Not saved")) { state.textContent = "⚠ not saved"; return; }
     const out = inJson ? readText() : collectForm(name, data);
     if (out === undefined) return;
     // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
     // only for settings removed in the text: one emptied in the form was meant to go.
-    let gone = unreadable ? [] : removedKeys(loadedData[name] || saved, out);
+    const before = unreadable ? {} : loadedData[name] || saved;
+    let gone = removedKeys(before, out);
     if (!inJson) gone = gone.filter((k) => deleted.has(k));
-    if (gone.length) {
-      const names = gone.slice(0, 10).join(", ") + (gone.length > 10 ? ` and ${gone.length - 10} more` : "");
-      const what = `${gone.length} setting${gone.length === 1 ? "" : "s"}`;
-      if (!confirm(`Saving removes ${what} from this file: ${names}. Save anyway?`)) return;
+    // Deleted in the text, but filled in again by the form with something else than the file has.
+    const plain = (v) => JSON.stringify(typeof v === "boolean" ? Number(v) : v);
+    const reset = !isRow(out) ? [] : [...deleted.keys()].filter((k) =>
+      k in before && k in out && !setAgain(k, out) && plain(out[k]) !== plain(before[k]));
+    if (gone.length || reset.length) {
+      const count = (keys) => `${keys.length} setting${keys.length === 1 ? "" : "s"}`;
+      const names = (keys) => keys.slice(0, 10).join(", ") + (keys.length > 10 ? ` and ${keys.length - 10} more` : "");
+      const parts = [];
+      if (gone.length) parts.push(`Saving removes ${count(gone)} from this file: ${names(gone)}.`);
+      if (reset.length) parts.push(`Saving resets ${count(reset)} that you deleted in Advanced JSON: ${names(reset)}.`);
+      if (!confirm(`${parts.join(" ")} Save anyway?`)) return;
     }
     state.textContent = "saving…";
     // Lock the whole tab until the answer is in. The code below replaces the other view, or
@@ -540,10 +562,10 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   // Switching carries unsaved changes over. A view that was not changed leaves the other as it
   // is: collectForm() adds defaults the user did not type.
   jsonBtn.onclick = () => {
-    if (jsonShown()) return;
+    if (jsonShown() || !numbersReadable("Cannot switch to Advanced JSON")) return;
     if (formValues() !== values) {
       const now = collectForm(name, data);
-      for (const k of Object.keys(now)) deleted.delete(k);
+      forgetSetAgain(now);
       ta.value = JSON.stringify(now, null, 2);
       inLine();
     }
@@ -555,11 +577,13 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       const next = readText();
       if (next === undefined) return;
       if (!isRow(next)) { toast("The text must be a JSON object, with { and } around the settings.", "err"); return; }
-      for (const k of removedKeys(JSON.parse(text), next)) deleted.add(k);
-      for (const k of Object.keys(next)) deleted.delete(k);
+      const removed = removedKeys(JSON.parse(text), next);
+      forgetSetAgain(next);
       data = next;
       buildForm();
       inLine();
+      const filledIn = JSON.parse(values);
+      for (const k of removed) deleted.set(k, JSON.stringify(filledIn[k]));
     }
     show(false);
   };
@@ -593,6 +617,7 @@ function renderFormEditor(wrap, name, data) {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
       cb.checked = val === 1 || val === true;
+      rememberStored(cb, data[f.key]);
       const tlabel = el("label", {});
       tlabel.appendChild(document.createTextNode(f.label));
       if (f.hint) tlabel.appendChild(tipIcon(f.hint));
@@ -606,6 +631,7 @@ function renderFormEditor(wrap, name, data) {
       if (f.step != null) input.step = f.step;
       if (val != null) input.value = val;
     }
+    rememberStored(input, data[f.key]);
     field.appendChild(input);
     grid.appendChild(field);
   }
@@ -642,6 +668,35 @@ const isRow = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 function shownIn(input) {
   if (input.localName === "select") return pickedValue(input);
   return input.getAttribute("type") === "checkbox" ? input.checked : input.value.trim();
+}
+
+/* Note what the file holds for a control that is not in a row, for keepsStored(). */
+function rememberStored(input, stored) {
+  input._stored = { value: stored, start: shownIn(input), touched: false };
+  input.addEventListener("input", () => { input._stored.touched = true; });
+}
+
+/* True if the control cannot show the value from the file, such as text in a number field, and the
+   user has not changed it. The value then stays as it is, so that the save check names it. */
+function keepsStored(input) {
+  const { value, start, touched } = input._stored;
+  if (value == null || touched || shownIn(input) !== start) return false;
+  if (typeof value === "object") return true;
+  const type = input.getAttribute("type");
+  if (type === "checkbox") return ![0, 1, true, false].includes(value);
+  return type === "number" && input.value === "";
+}
+
+/* Number fields of a form that hold something that is no number, such as "1e", as a problem list.
+   The browser reports them as empty, so saving would drop the setting. */
+function unreadableNumbers(name, form) {
+  const settings = new Map(); // control -> setting name, written as the server's save check does
+  const addRow = (prefix, node) => { for (const f of node._fields) settings.set(f.input, `${prefix} › ${f.key}`); };
+  form.querySelectorAll("#sessions-table tbody tr").forEach((tr, i) => addRow(`Session ${i + 1}`, tr));
+  form.querySelectorAll("#bop-table tbody tr").forEach((tr, i) => addRow(`Entry ${i + 1}`, tr));
+  Array.from(form.querySelector("#entrylist-entries")?.children || []).forEach((card, i) => addRow(`Entry ${i + 1}`, card));
+  return Array.from(form.querySelectorAll("input")).filter((input) => input.validity.badInput)
+    .map((input) => ({ section: name, setting: settings.get(input) || input.dataset.key, message: "must be a number" }));
 }
 
 /* True if any control of a row shows something else than when the row was built. */
@@ -714,6 +769,7 @@ function renderEntryListEditor(wrap, data) {
   const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
   cb.checked = data.forceEntryList === 1 || data.forceEntryList === true;
+  rememberStored(cb, data.forceEntryList);
   const forceLabel = el("label", {});
   forceLabel.appendChild(document.createTextNode("Force Entry List"));
   forceLabel.appendChild(tipIcon("Reject drivers not on the list — private servers only"));
@@ -915,7 +971,8 @@ function collectForm(name, data) {
   const out = { ...data }; // keep unknown keys
   const body = $("#body-" + tabIdForFile(name));
   if (name === "entrylist") {
-    out.forceEntryList = $("#forceEntryList")?.checked ? 1 : 0;
+    const force = $("#forceEntryList");
+    if (!keepsStored(force)) out.forceEntryList = force.checked ? 1 : 0;
     out.entries = Array.from($("#entrylist-entries").children).map((card) => {
       const drivers = Array.from(card.querySelectorAll("table tbody tr")).filter((tr) => !isBlankRow(tr)).map((tr) => collectRow(tr));
       // A card whose saved entry had no drivers keeps that as it was until one is added.
@@ -938,7 +995,7 @@ function collectForm(name, data) {
   }
   for (const f of FIELDS[name] || []) {
     const node = body.querySelector(`[data-key="${f.key}"]`);
-    if (!node) continue;
+    if (!node || keepsStored(node)) continue;
     if (f.type === "toggle") out[f.key] = node.checked ? 1 : 0;
     else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
     else if (f.type === "select") out[f.key] = pickedValue(node);
