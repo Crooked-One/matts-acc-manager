@@ -37,7 +37,7 @@ Presets: `one-change` differs from the live list in one nationality, `many-chang
 - **Nothing passes from one row to another (D).** Rows are deleted and added while others hold hidden settings.
 - **The hidden triangle is really hidden (W2).** No command-line check can show this: `qa_page.js` has no styles and only sees the class.
 
-Known and not part of this feature. Do not report them as failures: the issues in §7, among them that other hints can be cut off at phone width (#29), and that Apply clears Server Admin ticks after an import (#20).
+Known and not part of this feature. Do not report them as failures: the issues in §7, among them that other hints can be cut off at phone width (#29).
 
 ## 3. Command-line tests
 
@@ -416,8 +416,9 @@ The whole way through the page and the server. Only the download itself is repla
 python3 docs/qa_server.py reset entry_list_settings && . .qa/env.sh
 cat docs/qa_fixtures/entry_list_settings.js - <<'JS' | node docs/qa_page.js
 const dialogBox = () => document.querySelector("dialog");
-/* Drop a file on the import dialog, type a name and a label, press Import. Returns the text of the dialog. */
-async function importFile(content, name, label) {
+/* Drop a file on the import dialog, type a name and a label, press Import. Returns the text of the dialog
+   that follows, after pressing `then` in it. */
+async function importFile(content, name, label, then) {
   await open("presets");
   addTo("presets", "Import Preset");
   const file = new Blob([content]);
@@ -426,8 +427,11 @@ async function importFile(content, name, label) {
   await settle(); await new Promise((r) => setTimeout(r, 50));
   edit(dialogBox().querySelector("#import-name"), name); edit(dialogBox().querySelector("#import-label"), label);
   button(dialogBox(), "Import").click();
-  await settle();
-  return dialog();
+  await settle(); await new Promise((r) => setTimeout(r, 50)); await settle();
+  const said = dialogBox()?.textContent ?? "";
+  if (then) { button(dialogBox(), then).click(); await settle(); }
+  dialog();
+  return said;
 }
 const exported = async (slug) => (await fetch(`/api/presets/${slug}/export`)).text();
 
@@ -446,14 +450,16 @@ edit(input, "trip"); addTo("presets", "💾 Save Current Race Settings as Preset
 t("H2 the preset is saved and valid", ["", true, false], [dialog(), Boolean(presetCard("Trip")), Boolean(presetCard("Trip")?.querySelector(".needs-fixing"))]);
 const doc = JSON.parse(await exported("trip"));
 t("H2 the exported file: all but the admin ticks", [[], [], []], [diff(cleared, doc.configs?.entrylist), diff(was.bop, doc.configs?.bop), diff(was.event, doc.configs?.event)]);
-t("H3 imported", true, (await importFile(JSON.stringify(doc), "trip-back", "Trip Back")).includes("imported"));
+t("H3 the question", true, (await importFile(JSON.stringify(doc), "trip-back", "Trip Back", "Import Only")).startsWith("Import “Trip Back”?"));
+await open("presets");
+t("H3 imported", true, Boolean(presetCard("Trip Back")));
 
 // 3. Apply over other lists.
 setCfg("entrylist", list(car({ overrideDriverInfo: 0, overrideCarModelForCustomCar: 0, futureOther: 1 }, { nationality: 3 })));
 setCfg("bop", { entries: [{ track: "imola", carModel: 1, futureOther: 1 }] });
 setCfg("event", { track: "imola", sessions: [{ sessionType: "Q", hourOfDay: 3 }] });
 await open("presets");
-await press("Trip Back", "Apply");
+await applyOnly("Trip Back");
 t("H4 applied", "", dialog());
 for (const n of NAMES) t(`H4 ${n}: everything is back${n === "entrylist" ? ", without admin ticks" : ""}`, [], diff(n === "entrylist" ? cleared : was[n], cfg(n)));
 
@@ -463,7 +469,7 @@ t("H5 the form after Apply", ["Off", "-1 (Custom Value)", "On", "86 (Custom Valu
 for (const n of NAMES) { await open(n); await save(n); t(`H5 ${n}: a form save keeps it`, [], diff(n === "entrylist" ? cleared : was[n], cfg(n))); }
 
 // 5. The preset without an export keeps the admin ticks.
-await open("presets"); await press("Trip", "Apply");
+await open("presets"); await applyOnly("Trip");
 t("H6 a preset that stayed here keeps the admin ticks", [], diff(was.entrylist, cfg("entrylist")));
 
 // 6. A wrong value in a file.
@@ -508,7 +514,7 @@ const total = Number(/^(\d+) changes/.exec(shownRows.at(-1).textContent)?.[1]);
 t("I3 50 lines, then the rest as a number", [50, `…and ${total - 50} more`, true], [rows, shownRows.at(-2).textContent, total > 50]);
 
 for (const name of ["One Change", "Many Changes"]) {
-  await press(name, "Apply");
+  await applyOnly(name);
   t(`I4 ${name}: No changes after Apply`, ["No changes — the preset matches the current config."], lines(await preview(name)));
 }
 

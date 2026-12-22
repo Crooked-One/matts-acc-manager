@@ -174,6 +174,14 @@ recover();
 t("A12 the save was written", 31, cfg("event").ambientTemp);
 t("A12 the form keeps the saved value", "31", String(temp().value));
 
+/* Apply a preset without a restart: answer the question with "No, Apply Only". */
+async function applyOnly(p) {
+  await applyPreset(p);
+  await settle();
+  button(document.querySelector("dialog"), "No, Apply Only").click();
+  await settle();
+}
+
 // A13: an apply that worked, with a reply that cannot be read. A tab that was already loaded must
 // show the preset's values, and its Save must not bring the old ones back.
 // The preset "source" has the track spa, the live file monza.
@@ -182,8 +190,7 @@ await open("event");
 showTab("presets"); // where Apply is pressed
 await settle();
 loseReply("/api/presets/source/apply", "POST");
-await applyPreset({ file: "source", name: "source" });
-await settle();
+await applyOnly({ file: "source", name: "source" });
 recover();
 t("A13 not reported as failed", true, toastText().startsWith("Applied "));
 t("A13 the server wrote the files", "spa", cfg("event").track);
@@ -192,11 +199,13 @@ await settle();
 t("A13 the tab shows the preset", "spa", JSON.parse(body("event").querySelector("textarea").value).track);
 t("A13 Save keeps the preset", ["saved ✓", "spa"], [await save("event"), cfg("event").track]);
 
-// A14: a failed apply that wrote nothing keeps what was typed in a tab that is already open.
-for (const [id, file, fail, reason] of [
-  ["A14 preset is gone:", "no-such-preset", () => {}, ""],
-  ["A14 server error:", "source", () => answer("/api/presets/source/apply", 500, '{"detail":"Disk error"}', "POST"), "Disk error"],
-  ["A14 no network:", "source", () => { offline = true; }, "Failed to fetch"],
+// A14: an apply that failed with nothing written. After a refusal, a tab that is already open keeps
+// what was typed. After any other failure the page cannot know that nothing was written, so the tab
+// shows the file again; the question before the apply said that the typing would be lost.
+for (const [id, file, fail, title, reason, shows] of [
+  ["A14 preset is gone:", "no-such-preset", () => {}, "Preset not applied", "The preset no longer exists. No changes were made.", "33"],
+  ["A14 server error:", "source", () => answer("/api/presets/source/apply", 500, '{"detail":"Disk error"}', "POST"), "Apply failed", "Disk error", "24"],
+  ["A14 no network:", "source", () => { offline = true; }, "Apply failed", "Failed to fetch", "24"],
 ]) {
   setCfg("event", EVENT);
   await open("event");
@@ -204,14 +213,14 @@ for (const [id, file, fail, reason] of [
   showTab("presets");
   await settle();
   fail();
-  await applyPreset({ file, name: file });
-  await settle();
+  await applyOnly({ file, name: file });
   recover();
-  t(`${id} reported as failed`, true, toastText().startsWith("Apply failed: " + reason));
+  const said = dialog();
+  t(`${id} reported as failed`, [true, true], [said.startsWith(title), said.includes(reason)]);
   t(`${id} nothing written`, [], diff(EVENT, cfg("event")));
   showTab("event");
   await settle();
-  t(`${id} the typing is still there`, "33", String(temp().value));
+  t(`${id} ${shows === "33" ? "the typing is still there" : "the tab shows the file"}`, shows, String(temp().value));
 }
 
 // A15: the current settings cannot be read, so no preset is made from them.

@@ -38,5 +38,13 @@ async function press(name, what) {
   button(presetCard(name), what).click();
   await settle();
 }
+/* Apply a preset without a restart: press Apply on its card, then "No, Apply Only" in the dialog. */
+async function applyOnly(name) {
+  await press(name, "Apply");
+  const asked = document.querySelector("dialog");
+  if (!asked) return t(`Apply on ${name}`, "a question", "no dialog");
+  button(asked, "No, Apply Only").click();
+  await settle();
+}
 const list = (...entries) => ({ forceEntryList: 0, entries });
 const car = (more, driver = {}) => ({ drivers: [{ playerID: "S1", ...driver }], ...more });

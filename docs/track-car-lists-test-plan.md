@@ -441,6 +441,7 @@ const apply = async (label) => {
   await open("presets");
   const card = body("presets").querySelectorAll(".preset-card").find((c) => c.querySelector("strong").textContent === label);
   button(card, "Apply").click(); await settle();
+  button(document.querySelector("dialog"), "No, Apply Only").click(); await settle();
 };
 await open("event"); pick(lists("event", "track")[0], "Zolder"); // not saved, so applying drops it
 await apply("Unlisted");

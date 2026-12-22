@@ -429,6 +429,7 @@ const card = (name) => body.querySelectorAll(".preset-card").find((c) => c.query
 t("G15 marks", ["needs fixing (3 problems)", "needs fixing (1 problem)", undefined], ["Old Range", "Old Rating", "Wide"].map((n) => card(n).querySelector(".needs-fixing")?.textContent.replace("⚠ ", "")));
 for (const [b, title] of [["Apply", "Preset not applied"], ["Export", "Preset not exported"]]) {
   button(card("Old Range"), b).click(); await settle();
+  if (b === "Apply") { button(document.querySelector("dialog"), "No, Apply Only").click(); await settle(); }
   const said = dialog();
   t(`G16 ${b} on Old Range lists the problems`, [], [title, "rain: must be a number from 0 to 1", "Session 2 › hourOfDay: must be a whole number from 0 to 23", "Entry 1 › ballastKg: must be a number from -40 to 100"].filter((x) => !said.includes(x)));
 }
@@ -489,7 +490,7 @@ PY
 | W5 | Balance of Performance: type -40 as Ballast, Save. Then hold the down arrow in the field. | Saved. The arrow does not go below -40. Track and car show `some_new_track (Custom Value)` and `99 (Custom Value)`. In a narrow window the end of the track's label is cut off in the table, which is an existing flaw. |
 | W6 | Server: show the hint of Formation Lap Type (focus or hover its "i") | The whole hint is readable, not cut off by the edge of the window |
 | W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car |
-| W8 | 375 px wide (`resize_window`, preset mobile, then reload): Presets, Apply on Old Range | The mark "needs fixing (3 problems)" is readable. The dialog fits the screen, its three lines wrap, Close can be reached. |
+| W8 | 375 px wide (`resize_window`, preset mobile, then reload): Presets, Apply on Old Range, choose "No, Apply Only" | The mark "needs fixing (3 problems)" is readable. The dialog fits the screen, its three lines wrap, Close can be reached. |
 | W9 | Still 375 px: repeat the block above without its first line, open Race Weekend and Server, and show the hint of W6 | The warning wraps. `document.documentElement.scrollWidth` is not larger than `clientWidth`. The hint can be read. Reset the size afterwards. |
 | W10 | Read the console messages | No errors, apart from the 422 answers of the refused requests |
 

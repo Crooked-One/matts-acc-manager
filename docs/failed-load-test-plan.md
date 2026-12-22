@@ -2,7 +2,7 @@
 
 For an AI agent checking the fix for [issue #18](https://github.com/Crooked-One/matts-acc-manager/issues/18). There is no design document.
 
-The fix in short: a config tab that cannot load its file shows "Could not load this file", the reason and a "Try Again" button, with no form and no Save, and opening the tab again loads it again. A reply with a good status that is not JSON is an error when the request reads data (GET), so it is never taken for empty settings. After a write (a save, an apply) it is not an error, because a good status is taken to mean that the write was carried out. A failed preset apply leaves the open tabs, and what was typed in them, alone. A missing file still opens with defaults, and a file that is not valid JSON still opens in repair mode.
+The fix in short: a config tab that cannot load its file shows "Could not load this file", the reason and a "Try Again" button, with no form and no Save, and opening the tab again loads it again. A reply with a good status that is not JSON is an error when the request reads data (GET), so it is never taken for empty settings. After a write (a save, an apply) it is not an error, because a good status is taken to mean that the write was carried out. A refused preset apply leaves the open tabs, and what was typed in them, alone. An apply that failed in another way may have written something, so the open tabs load their files again (issue #39). A missing file still opens with defaults, and a file that is not valid JSON still opens in repair mode.
 
 ## 1. Start and stop the test copy
 
@@ -32,7 +32,7 @@ Then every other plan in `docs/`, one after the other, because they share `.qa/`
 
 ### A. Failed loads
 
-[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case. A12 and A13 save and apply for real and make only the reply unreadable. A14 lets an apply fail with nothing written, and A15 saves a preset while the current settings cannot be read.
+[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case. A12 and A13 save and apply for real and make only the reply unreadable. A14 lets an apply be refused, and fail with nothing written, and A15 saves a preset while the current settings cannot be read.
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
@@ -54,7 +54,7 @@ Run `reset ""` first. A server error is made by taking away the app's right to r
 ## 5. What this plan cannot cover
 
 - A real proxy or a connection that drops halfway: A5, A6 and A11 to A15 imitate their replies.
-- Not part of this fix: when the connection drops after an apply was written, a tab that is already open keeps its old values until the page is reloaded.
+- An apply that was written before the connection dropped: see group D of [apply-dialog-test-plan.md](apply-dialog-test-plan.md).
 
 ## 6. Report
 

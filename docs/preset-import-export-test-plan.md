@@ -56,7 +56,7 @@ Building section 5 of the first draft in a scratch copy exposed these problems. 
 | R2 | Low | A line break in the export URL (`%0A`) split the activity-log entry in two | Export logs the slug | B5 |
 | R3 | Low | Exporting a preset file that holds `[]` returned 500 | 422 | B6 |
 | R4 | Medium | If a live file is corrupt, apply fails partway with earlier sections already written, and the message hid that | Since issue #3, every section is checked before any is written: nothing changes, and the message says so and names the file. "Some settings may already have changed" is left for other errors, such as a full disk. | F12 |
-| R5 | Medium | Closing the dialog after pressing Yes was not defined | The work continues and a toast shows the outcome | F13 |
+| R5 | Medium | Closing the dialog after pressing Yes was not defined | The dialog cannot be left while the work runs, and shows the outcome (issue #10) | F13 |
 
 **Found by the QA run of `7487786`** (Change §2):
 
@@ -64,10 +64,10 @@ Building section 5 of the first draft in a scratch copy exposed these problems. 
 | --- | --- | --- | --- | --- |
 | Q1 | Medium | A second file kept the first file's name | Untouched fields are refilled | F24 |
 | Q2 | Medium | Replacing a preset lost its server values | Presets never hold server values; old ones are ignored | E1 to E3, D3 |
-| Q3 | Medium | Admin ticks were cleared without a warning | The dialog says so | F25 |
+| Q3 | Medium | Admin ticks were cleared without a warning | The dialog says so, before anything is written, if the live list has ticks that would be lost (issue #10) | F25 |
 | Q4 | Medium | Presets with `/` in the name could not be applied or deleted | They can | F26 |
 | Q5 | Low | Values of the wrong type were accepted | 422 | C6 |
-| Q6 | Low | Failure messages vanished after 3.5 seconds | They stay until dismissed | F13, F27 |
+| Q6 | Low | Failure messages vanished after 3.5 seconds | They stay in the dialog until it is closed (issue #10) | F13, F14 |
 | Q7 | Low | Docker errors were raw library text | Plain wording | F14 |
 | Q8 | Low | Names too long to import could be saved | Same limits everywhere | E4, F28 |
 
@@ -407,7 +407,7 @@ window.qaDrop = (target, ...files) => { const o = { dataTransfer: qaTransfer(...
 window.qaClose = async () => { document.querySelector("dialog").close(); while (document.querySelector("dialog")) await new Promise((r) => setTimeout(r, 25)); };
 // the innermost element showing the drop zone text
 window.qaZone = () => [...document.querySelectorAll("dialog[open] *")].filter((e) => /Drag a preset file here/i.test(e.textContent)).pop();
-// qaSlow(ms) delays the import request
+// qaSlow(ms) delays the check of an import and the import
 window.qaSlow = (ms) => { const f = window.fetch; window.fetch = async (u, o) => { if (String(u).includes("/presets/import")) await new Promise((r) => setTimeout(r, ms)); return f(u, o); }; };
 "ready"
 ```
@@ -424,28 +424,28 @@ Click and type with the normal browser tools for everything else.
 | F6 | One at a time: pick `["a.txt","x"]`; pick `["big.json","a".repeat(1048577)]`; drop two files on `qaZone()` | Each shows an error **inside the dialog**. The first two clear the selection and disable Import. The third says "Choose one file at a time" and keeps the current selection. |
 | F7 | `qaDrop(qaZone(), ["d.json", qaDoc("dropped","Dropped")])`, then `qaDrop(document.body, ["d.json", "{}"])` | The first selects the file. The second returns `true` and changes nothing. After closing the dialog, `qaDrop(document.body, …)` returns `false`. |
 | F8 | Pick a file named `source`. Tick **Replace existing preset**, then edit the name and change it back. | Warning shown and Import disabled until ticked. The box is unticked again after the edit. |
-| F9 | Pick `["bad.json","hello"]`, enter a name, Import. Then pick a good file. | "Import failed: the file is not valid JSON" in the dialog, with your input kept. The good file then imports. |
-| F10 | Import a preset and look at the result step. Press Enter. | Wording matches §6.3, including the restart warning. **No** has focus. Enter closes the dialog, the live config is unchanged and `.qa/docker.log` has no new line. The new card is listed. |
-| F11 | Open the Race Weekend tab, return, import, click **Yes, Apply and Restart** | Buttons disabled, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
-| F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | (changed by issue #3) "The preset was imported, but it was not applied. No changes were made and the server was not restarted.", below it "Entry List: entrylist.json is not valid JSON…", and one **Close** button. No new line in `.qa/docker.log`. The other live files are unchanged, and the Race Weekend tab still shows the live track (R4). Run `reset` afterwards. |
-| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | The dialog closes, the work carries on, and the "restart was not confirmed" message appears at the top of the page. (changed, Q6) It is still there after 10 seconds, survives a later toast and closes with **Dismiss** (R5). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
+| F9 | Pick `["bad.json","hello"]`, enter a name, Import. Then pick a good file. | "Import failed: the file is not valid JSON" in the dialog, with your input kept. The good file leads to the question "Import “…”?". |
+| F10 | Import a file up to the question. Press Enter. | (changed by issue #10) The question comes before the preset is saved: "Import “…”?" with the restart warning and the buttons Yes, Apply and Restart; No, Apply Only; Import Only; Cancel. **Cancel** has focus. Enter closes the dialog, the live config is unchanged, `.qa/docker.log` has no new line and there is no new card. |
+| F11 | Open the Race Weekend tab, return, import, click **Yes, Apply and Restart** | The buttons are disabled while it works, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
+| F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | (changed by issues #3 and #10) The question warns that Server Admin ticks in the current list *may* be lost, because the live list cannot be read. After Yes: "The preset was imported, but it was not applied. No changes were made. Fix these current settings in their tabs, then apply the preset again. The server was not restarted.", below it "Entry List: entrylist.json is not valid JSON…", and one **Close** button. No new line in `.qa/docker.log`. The other live files are unchanged, and the Race Weekend tab still shows the live track (R4). Run `reset` afterwards. |
+| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | (changed by issue #10) Esc does nothing: the dialog stays, with "Applying and restarting…". After 15 seconds the "restart was not confirmed" message appears in it, is still there after 10 seconds and closes with **Close** (R5, Q6). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
 | F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. (changed, Q7) The reasons are "Docker reported an error (HTTP 500): QA: simulated Docker failure", "container “qa-fake-acc-server” not found", "docker socket not found at …" and "no response from Docker within 15 seconds". No web links. The Dashboard shows the same text for `missing`. The config **was** applied. Set `docker ok` afterwards. |
-| F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | The replace warning appears (from the 409). Ticking it lets the import through, and the result says it replaced the existing preset. |
-| F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | Import is disabled while uploading. After closing, a toast shows the result, the list refreshes, and the dialog does not reopen. Reload the page to remove the delay. |
+| F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | (changed by issue #10) The replace warning appears (from the 409 of the check). After ticking it, Import leads to the question. Import Only then replaces the preset. |
+| F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | (changed by issue #10) The button says "Checking…" and is disabled. Esc cancels the import: no toast, no message, no new card, and the dialog does not reopen. Reload the page to remove the delay. |
 | F17 | Pick a file, change the name, then pick the same file again | The second choice is handled. Also confirm the file input's `value` is empty after a pick. |
-| F18 | Import `qaDoc('<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">')`. Go through the result step, Preview, Yes, Race Weekend and Dashboard. | The text is shown literally and `window.__xss` stays `undefined` |
+| F18 | Import `qaDoc('<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">')`. Go through the question, Import Only, Preview, Apply and Yes, Race Weekend and Dashboard. | The text is shown literally and `window.__xss` stays `undefined` |
 | F19 | Import with the name `Night 1/2`, then click Yes | Applies correctly, because the slug is used |
 | F20 | With the page open, run `fetch("/logout")`, then click Export. Sign in and repeat with an import. | Both go to the login page |
-| F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, buttons stacked, no sideways scrolling. Reset the viewport afterwards. |
-| F22 | Save, preview, apply and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import Preset** is still shown when the list is empty. |
+| F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, no sideways scrolling. The buttons are stacked, full width and at least 44 px high, in the order Yes, No, Import Only, Cancel. Reset the viewport afterwards. |
+| F22 | Save, preview, apply (choose **No, Apply Only**) and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import Preset** is still shown when the list is empty. |
 | F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
 | F24 | (new, Q1) Pick `["mon.json", qaDoc("monday","Monday")]`, then `["fri.json", qaDoc("friday","Friday")]`. Then type the name `mine` and pick the first file again. Then empty the name and pick the second file. Last, pick `["none.json", "{}"]`. | friday / Friday. Then mine / Monday. Then friday / Friday. Then both empty. |
-| F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | (changed, N3) The warning depends on `entries`, not on the section: see F30. The first result step says the entry list will be replaced and Server Admin ticks cleared. The second does not. **No** has focus in both. |
-| F26 | (new, Q4) On the Cup A/B card, click **Apply**, then **Delete** | Both succeed, and the card disappears |
-| F27 | (new, Q6) Run `qaSlow(3000)`, pick `["bad.json","hello"]`, enter a name, Import, close the dialog before it finishes | "Import failed: the file is not valid JSON" stays at the top until dismissed |
+| F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | (changed, N3 and issue #10) The warning depends on `entries`, not on the section: see F30. The first question says that the entry list will be replaced and, because the live list has a Server Admin, that the ticks will be lost. The second says neither. **Cancel** has focus in both. |
+| F26 | (new, Q4) On the Cup A/B card, click **Apply** and choose **No, Apply Only**, then click **Delete** | Both succeed, and the card disappears |
+| F27 | (new, Q6) Run `qaSlow(3000)`, pick `["bad.json","hello"]`, enter a name, Import, close the dialog before it finishes | (changed by issue #10) Closing cancels the import, so there is no message and no new card |
 | F28 | (new, Q8) Pick `["long.json", qaDoc("n".repeat(80), "Long")]`. Look at the save form. | The name is cut to 64 characters and imports. The save fields have `maxlength` 64 and 100, and the text above them says what is not saved. |
-| F29 | (new, N1) Run `. .qa/env.sh; python3 -c "open('.qa/data/presets/zz-noname.json','wb').write('\ufeff{\"configs\":{\"event\":{\"track\":\"imola\"}}}'.encode('utf-16-le'))"` and import a preset named `日本`. Reload, then on the zz-noname card click **Apply**, then **Delete** and accept. | The card is titled `zz-noname`; the toast and the confirm text say “zz-noname”, never "undefined". Apply sets the track to Imola. Delete removes that card only: the 日本 card and `.qa/data/presets/preset.json` stay. |
-| F30 | (new, N3) Import `d = JSON.parse(qaDoc("f","F")); d.configs.entrylist = {forceEntryList: 1}` | The result step has no entry list warning. With `{entries: []}` it has one (F25). |
+| F29 | (new, N1) Run `. .qa/env.sh; python3 -c "open('.qa/data/presets/zz-noname.json','wb').write('\ufeff{\"configs\":{\"event\":{\"track\":\"imola\"}}}'.encode('utf-16-le'))"` and import a preset named `日本`. Reload, then on the zz-noname card click **Apply** and choose **No, Apply Only**, then click **Delete** and accept. | The card is titled `zz-noname`; the question, the toast and the confirm text say “zz-noname”, never "undefined". Apply sets the track to Imola. Delete removes that card only: the 日本 card and `.qa/data/presets/preset.json` stay. |
+| F30 | (new, N3) Import `d = JSON.parse(qaDoc("f","F")); d.configs.entrylist = {forceEntryList: 1}` | The question has no entry list warning. With `{entries: []}` it has one (F25). |
 
 **Export snippet for F2.** It captures the file instead of saving it, so nothing is downloaded. Afterwards read `await qaExports[0].blob.text()`.
 

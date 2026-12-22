@@ -255,8 +255,8 @@ Only what the command line cannot show. Run `reset config_validation` first, sig
 | F3 | Write `{"entries": [\n  {"track": "spa" "carModel": 3}\n]}` to `cfg/bop.json` (as in group C), open Balance of Performance | A warning that stays visible: "bop.json is not valid JSON: Expecting ',' delimiter (line 2, column 19). Fix the text below and save…". Advanced JSON is open with the file's text, line 2 is selected and in view, and Form is disabled. |
 | F4 | Continue F3: add the missing comma, Save | Saved. The tab reloads into the normal BoP form with one Spa row. |
 | F5 | Corrupt `bop.json` again, Presets tab, save a preset named `n4` | Dialog "Preset not saved" lists "Balance of Performance: bop.json is not valid JSON…" with the footer "Open the tabs named to fix them." The name field keeps `n4`. No card `n4` appears. |
-| F6 | Same state, Apply on `With BoP` | Dialog "Preset not applied" says "No changes were made…" and lists the bop problem. Race Weekend still shows Monza. |
-| F7 | `reset`, Apply and then Export on `Race Only` | Both open a dialog that names "Race Weekend — sessions". The card still offers Preview and Delete. |
+| F6 | Same state, Apply on `With BoP`, choose "No, Apply Only" | Dialog "Preset not applied" says "No changes were made…" and lists the bop problem. Race Weekend still shows Monza. |
+| F7 | `reset`, Apply on `Race Only` and choose "No, Apply Only", then Export on it | Both end in a dialog that names "Race Weekend — sessions". The card still offers Preview and Delete. |
 | F8 | Import a file whose `configs` is `{"event": {"track": 7, "metaData": 5}}`, then choose another file | The import dialog stays open, with its error line and a list of both problems under it. Choosing another file clears both. (A shape error such as `"sessions": "Q"` is found by the import's own structure check first and stays one line of text.) |
 | F9 | Save the Balance of Performance form with 200 rows whose track was set to `1` through Advanced JSON | The list scrolls inside the dialog and ends with "…and 150 more". |
 | F10 | Repeat F1 at 375 px wide | The dialog fits the screen, long lines wrap, Close is reachable. |
