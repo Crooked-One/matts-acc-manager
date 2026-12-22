@@ -17,15 +17,17 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 
 | Stage | Done by | Afterwards |
 | --- | --- | --- |
-| Start | you | **Stop** if there is something to choose: issue, route, parent sync |
+| Start | you | **Stop** if there is something to choose: issue, route, parent sync. On the small route, **always stop:** approval of the change |
 | Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into main? |
-| Design | worker | **Stop:** its questions, if any, then approval |
+| Design | worker | **Stop, always:** its questions, if any, then explain the design and ask for approval |
 | Build: test plan, then the code | new worker | carry on |
 | QA | new worker | **Stop:** the verdict, and fix, file or leave each problem. If nothing needs fixing, ask about merging in the same message |
 | Fix | new worker | carry on to a QA recheck by another new worker |
 | Merge | you | **Stop** before it: merge, push, close the issue? |
 | Hand over | you | **Stop:** clean up? |
 | Parent PR, only when the user asks | worker, then you | **Stop:** show the exact text, then open it |
+
+**No build starts before the user has approved the technical design**, on either route. Approval is their answer to a message that explained the design and asked for it. These are not approval: "lead #17", "start #8", picking an issue or a route, answering a worker's questions, or a fix that was only mentioned while recommending an issue. Never write "approved" or "go-ahead given" into this skill's arguments, the state file or a brief unless you can quote that answer beside it.
 
 Approving the design covers everything up to the QA result, so do not ask for a "go" between those stages. Post a line or two when one ends and the next begins.
 
@@ -39,9 +41,9 @@ Approving the design covers everything up to the QA result, so do not ask for a 
 | The browser | QA |
 | Cases no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
-**Small route:** for a few lines with one obvious approach, skip the design and test plan. Say what you would change in a sentence or two and ask for the go-ahead at the start, since there will be no design to approve.
+**Small route:** for a few lines with one obvious approach, skip the design and test plan. There is no design document, so explain the design in the conversation: the cause, what changes in which functions, what the user will see, and what you decided against. Then ask for approval and end your turn. Do this even if the user has just told you to lead the issue. If you are unsure which route fits, take the full one.
 
-**The user can move the stops.** "Stop after each stage" adds them; "if QA passes, merge and push" removes them. Write it in the state file and follow it for this issue only. A PR to the parent project always needs its own yes, because other people see it.
+**The user can move the stops.** "Stop after each stage" adds them; "if QA passes, merge and push" removes them. Design approval is removed only if the user says so outright, such as "build it without showing me the design". Write it in the state file and follow it for this issue only. A PR to the parent project always needs its own yes, because other people see it.
 
 ## Levels
 
@@ -66,7 +68,7 @@ You run at the level the user started you with; opus at medium is enough. Do not
 
 1. Run `git worktree list`. If there is already a worktree for this issue, go to "Resume".
 2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count main...upstream/main`, `main` against `origin/main`, `git status --short`, and `echo $CLAUDE_EFFORT` for your own level. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
-3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking and begin. If you are not on opus at medium, add one line saying what you are on, and carry on without waiting.
+3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking; on the full route begin, on the small route ask for approval of the change first. If you are not on opus at medium, add one line saying what you are on, and carry on without waiting.
 4. Make one worktree and one branch for the whole issue. Branch from `main`, or from `origin/main` if that is ahead; if they have diverged, ask.
 
    ```bash
@@ -92,6 +94,7 @@ The user answers in short lines, often with two orders in one. Carry out each pa
 
 | They write | Do |
 | --- | --- |
+| "Lead #17", "Start #8 and #44" | Begin the run. It does not approve a design, even one you described when recommending the issue. |
 | "Merge and start design" | Both. Do not ask again in between. |
 | "Approve the design and raise the X mismatch as a new issue" | File the issue, then start the build. |
 | "File both issues" | File them now, even while a worker runs. Do not fix them. |
@@ -115,6 +118,8 @@ At a stop the user should be able to decide from your message alone, without ope
 - what is uncertain or not tested, including anything a worker saw and could not explain, even if it thinks it is harmless. The user decides whether that matters, so it must not stay in the state file only
 - separate bugs found, not fixed
 - one question, on the last line, naming everything a yes would do
+
+**After Design** the message explains the design itself, not only that it is ready: how it works from start to finish, which parts of the app change and how, the main decisions with the alternative to each, and what it leaves out. Link the document. It may run to about 30 lines.
 
 Keep what a worker reported apart from what you checked yourself.
 

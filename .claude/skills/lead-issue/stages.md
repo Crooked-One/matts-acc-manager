@@ -37,7 +37,7 @@ Some checks in older test plans only fit the change they were written for, such 
 
 One new worker writes the test plan and then puts the code in. The design already holds most of the code, so this is still someone else's work being tested.
 
-- Use `plan-feature`, job "Build a design". Name the design and its commit, and say that the user approved it.
+- Use `plan-feature`, job "Build a design". Name the design and its commit, and quote the words with which the user approved it. Without them, do not start this stage.
 - List what the test plan must cover, starting with the central check, and any test problems the design stage reported.
 - Say which files in `app/` are expected to change.
 - The order matters: write the plan and correct older checks the design contradicts, run the new checks on the app as it is now, commit, and only then apply the design. A check written after the code tends to repeat what the code does.
@@ -47,7 +47,7 @@ One new worker writes the test plan and then puts the code in. The design alread
 
 If the design turns out to be wrong or incomplete, the worker corrects small things that follow from what the user approved, in the design too, and lists them. If a correction would change what the user approved, it stops and reports, and you tell the user.
 
-On the small route there is no design: describe the approved change exactly, and ask for a check that fails before it and passes after it, where that is practical. Then the command-line checks of every plan.
+On the small route there is no design: describe the approved change exactly, quote the approval, and ask for a check that fails before it and passes after it, where that is practical. Then the command-line checks of every plan.
 
 ## QA
 
