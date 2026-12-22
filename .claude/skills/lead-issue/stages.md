@@ -11,7 +11,7 @@ Every brief has four parts:
 
 Give the worker what you know and say where it comes from. Do not present a guess as a fact.
 
-Some checks in older test plans only fit the change they were written for, such as check A2 in `docs/track-car-lists-test-plan.md`, which lists the app files allowed to change. Tell implementation and QA workers to report such a failure as expected, with the reason, and to leave the check as it is.
+Some checks in older test plans only fit the change they were written for, such as check A2 in `docs/track-car-lists-test-plan.md`, which lists the app files allowed to change. Tell build and QA workers to report such a failure as expected, with the reason, and to leave the check as it is.
 
 ## Sync
 
@@ -28,56 +28,51 @@ Some checks in older test plans only fit the change they were written for, such 
 - Restate the outcomes the issue asks for, and name the nearby code and documents it must fit in with.
 - List what must be looked up rather than remembered, such as game data. It needs a source, and disagreements between sources are flagged.
 - The worker returns its questions for the user before writing, as `plan-feature` step 1 says.
-- Prove the design with the prototype. Name the one result that would show it works.
-- No app code in the checkout and no full test plan yet.
+- Prove the risky parts with the prototype. Name the one result that would show it works.
+- Run the older test plans once, on the prototype only. The design lists the checks it contradicts and what each should expect instead. Changing those plans is left to the build.
+- No app code in the checkout, no test plan and no browser.
 - **Done:** `docs/<name>-design.md` is committed and makes sense without this conversation, because later workers only have the document.
 
-## Test plan
+## Build
 
-- Use `plan-feature`, job "Write a test plan for an existing design". Name the design and its commit, and say that the user approved it.
-- First the existing tests: cover current behaviour that this change could break, and correct checks that contradict the design. List the test problems earlier stages reported.
-- Then `docs/<name>-test-plan.md`. List what it must cover, starting with the central check.
-- Prefer command-line checks, including `docs/qa_page.js` for forms.
-- Run it twice: against the prototype the checks pass, and against the app as it is now the feature's checks fail. Record both counts.
-- Report design problems without changing the design.
-- **Done:** the plan, its test data and the test changes are committed, with both counts in the report.
+One new worker writes the test plan and then puts the code in. The design already holds most of the code, so this is still someone else's work being tested.
 
-If this stage finds that the design is wrong in a way that changes what the user approved, stop and tell the user. For wording mistakes, have the implementation worker correct the document.
+- Use `plan-feature`, job "Build a design". Name the design and its commit, and say that the user approved it.
+- List what the test plan must cover, starting with the central check, and any test problems the design stage reported.
+- Say which files in `app/` are expected to change.
+- The order matters: write the plan and correct older checks the design contradicts, run the new checks on the app as it is now, commit, and only then apply the design. A check written after the code tends to repeat what the code does.
+- Read the diff afterwards as a reviewer would, including how it meets the code around it.
+- No browser. Write the browser steps for QA, and report which browser checks of older plans touch the changed code, by plan and ID.
+- **Done:** the plan and the code are committed separately, every command-line check of every plan in `docs/` is at 0 failed, and the report has the counts of the new plan before and after, and any difference from the design.
 
-## Implementation
+If the design turns out to be wrong or incomplete, the worker corrects small things that follow from what the user approved, in the design too, and lists them. If a correction would change what the user approved, it stops and reports, and you tell the user.
 
-- Use `plan-feature`, job "Implement a design", with `python3 docs/qa_run.py apply`, so code is not retyped.
-- Read the diff afterwards as a reviewer would, including how it meets the code around it. Say which files in `app/` are expected to change.
-- List any document corrections from the test plan stage.
-- Run the command-line checks of every test plan in `docs/` and give the expected counts. Then a short browser check: the forms and dashboard load without console errors.
-- If a check fails, find the cause. If the fix would change behaviour the user approved, stop and report.
-- **Done:** committed, all command-line checks at 0 failed, and any difference from the design is listed.
-
-On the small route there is no design: describe the approved change exactly, and ask for a check that fails before it and passes after it, where that is practical.
+On the small route there is no design: describe the approved change exactly, and ask for a check that fails before it and passes after it, where that is practical. Then the command-line checks of every plan.
 
 ## QA
 
-Always a new worker, never the one that wrote the code.
+Always a new worker, never the one that built it.
 
 - Say so: "You did not write this code. Do not treat earlier passing results as evidence."
 - Give the commit to test, the commit before the change, and the test plan. It stands alone.
-- Run every command-line check in every plan in `docs/`, then every browser check of this feature's plan, then the browser checks in older plans that touch code this change moved. Name the ones skipped.
+- Run every command-line check in every plan in `docs/`, then every browser check of this feature's plan.
+- Then the browser checks of older plans that you name, by plan and ID: at most ten, chosen from the build report for touching the changed code. If one fails, the worker may run others near it. The rest are reported in one line as not run.
 - Try up to ten cases the plan does not cover. Suggest some that suit the change: saving twice quickly, switching tabs or views during a save, a refused save followed by a corrected one, an expired login, damaged files, phone width.
 - For anything wrong, check whether the earlier commit does the same, so new problems are kept apart from old ones.
 - List issues already filed, so they are not reported again.
-- Report, do not fix. No commits.
+- Report, do not fix. No commits. Details go in `.claude/run/qa.md`. Older plans ask for `.qa/report.md`, but cleaning up deletes that folder.
 - **Done:** a verdict (ready to merge or not), counts per plan, and problems described well enough for someone without this context.
 
 **On the small route:** the command-line checks of every plan, a look in the browser at each thing that changed, and two or three extra cases. A label change does not need a full QA run.
 
-**Recheck after a fix:** a new worker with a narrow brief: the problems, the fix commits, the code they touch, and all command-line checks. Try to break the fix, and do not repeat the full browser run.
+**Recheck after a fix:** a new worker with a narrow brief: the problems, the fix commits, the code they touch, and all command-line checks. Try to break the fix, in the browser where it shows there, and do not repeat the full browser run.
 
 ## Fix
 
 - Give each problem the user chose to fix: its ID, steps, expected and actual result, and the likely place. Name the problems they chose to file or leave as out of scope.
 - Reproduce first. You may suggest a fix, but the worker may choose a better small one and explain why.
 - Add a check for each problem that fails before the fix and passes after it. Update the design where its behaviour changed.
-- Run the command-line checks of every plan.
+- Run the command-line checks of every plan. Leave the browser to the recheck, unless a problem can only be reproduced there.
 - **Done:** committed, with the result of each reproduction before and after.
 
 ## Parent PR

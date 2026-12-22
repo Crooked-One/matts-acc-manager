@@ -51,9 +51,13 @@ Each element and how it behaves; each outcome and the exact message for it. Cove
 
 ## 6. Tests
 
-Automated cases with expected results. Browser and command-line checks belong in the test plan.
+The Python tests, as code blocks like those in section 4. Tables of values belong here, not in the test plan.
 
-**Verified so far:** what was run, and what was not.
+**For the test plan:** what the Python tests cannot reach, such as forms.
+
+**Older checks this contradicts:** plan, check, and what it should expect instead.
+
+<!-- What was run, and the results, go in your report, not here. -->
 
 ## 7. Existing issues nearby
 
