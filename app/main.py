@@ -16,8 +16,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -25,10 +25,15 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .acc_api import AccApi
 from .activity_log import ActivityLog
 from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
-from .config_store import CONFIG_FILES, ConfigStore
+from .config_rules import ConfigProblems, check_all, problem
+from .config_store import CONFIG_FILES, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
-from .preset_store import PresetStore
+from .preset_store import PresetStore, slugify
+from .preset_transfer import (
+    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN,
+    build_export, clean_text, parse_import,
+)
 
 APP_VERSION = "0.2.8"
 
@@ -105,6 +110,15 @@ class PasswordChange(BaseModel):
     confirm_password: str
 
 
+MAX_PROBLEMS = 50  # sent in one answer; "count" gives the total
+
+
+def _refused(e: ConfigProblems, message: str) -> HTTPException:
+    """422 whose detail lists the problems. The page shows them in one dialog."""
+    return HTTPException(422, {"message": message, "problems": e.problems[:MAX_PROBLEMS],
+                               "count": len(e.problems)})
+
+
 def _user(request: Request) -> str:
     """Session username for activity-log attribution; falls back to 'system'."""
     return auth.session_user(request.cookies.get(COOKIE_NAME)) or "system"
@@ -173,10 +187,26 @@ def status():
 def get_config(name: str):
     try:
         return store.read(name)
+    except ConfigUnreadable as e:  # the page offers the text for repair
+        text = e.text if len(e.text) <= MAX_IMPORT_BYTES else None
+        raise HTTPException(422, {"message": str(e), "unreadable": {
+            "line": e.line, "column": e.column, "text": text}}) from e
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
         raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/config/{name}/problems")
+def get_config_problems(name: str):
+    """What a save of this live file as it is would be refused for."""
+    try:
+        problems = store.validate(name, store.read(name))
+    except ConfigUnreadable as e:
+        problems = [problem(name, "", str(e))]
+    except KeyError as e:
+        raise HTTPException(400, str(e)) from e
+    return {"problems": problems[:MAX_PROBLEMS], "count": len(problems)}
 
 
 @app.get("/api/config")
@@ -192,6 +222,8 @@ def put_config(name: str, body: ConfigUpdate, request: Request):
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
         raise HTTPException(400, str(e)) from e
+    except ConfigProblems as e:
+        raise _refused(e, "Nothing was saved. Fix these settings and save again.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     activity.record("saved config", detail=name, user=_user(request))
@@ -241,24 +273,81 @@ def presets_list():
     return {"presets": presets.list()}
 
 
-@app.post("/api/presets")
-def presets_create(body: PresetBody, request: Request):
+@app.get("/api/presets/{name}/export")
+def presets_export(name: str, request: Request):
+    """Download a preset as a portable file with server-specific values removed."""
     try:
-        result = presets.save(body.model_dump())
+        content = build_export(presets.get(name), APP_VERSION)
+    except FileNotFoundError as e:
+        raise HTTPException(404, "Preset not found") from e
+    except ConfigProblems as e:
+        raise _refused(e, "This preset cannot be exported because some of its settings are not valid. "
+                          "Delete it, or save it again from corrected settings.") from e
+    except ValueError as e:  # includes unparseable preset files
+        raise HTTPException(422, f"Cannot export this preset: {e}") from e
+    # Log the slug: the name comes from the URL and may contain line breaks.
+    activity.record("exported preset", detail=slugify(name), user=_user(request))
+    return Response(
+        content,
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="{slugify(name)}{FILE_SUFFIX}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/api/presets/import")
+def presets_import(
+    request: Request,
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """Save an uploaded portable file as a preset. Never touches the live config."""
+    try:
+        name = clean_text(name, "Preset Name", MAX_NAME_LEN)
+        label = clean_text(label, "Display Label", MAX_LABEL_LEN) or name
+        if not name:
+            raise ValueError("Give the preset a name")
+        configs = parse_import(file.file.read(MAX_IMPORT_BYTES + 1))
+        replacing = presets.exists(name)
+        if replacing and not overwrite:
+            raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
+        presets.save({"name": name, "label": label, "configs": configs})
+    except ConfigProblems as e:
+        raise _refused(e, "The preset was not imported. Some settings in the file are not valid.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    activity.record("saved preset", detail=body.name, user=_user(request))
+    activity.record("imported preset", detail=name, user=_user(request))
+    # Only an entries list replaces the live one; forceEntryList alone does not.
+    return {"name": name, "slug": slugify(name), "label": label,
+            "sections": list(configs), "replaced": replacing,
+            "has_entries": "entries" in configs.get("entrylist", {})}
+
+
+def _save_preset(body: PresetBody, action: str, request: Request) -> dict:
+    try:
+        name = clean_text(body.name, "Preset Name", MAX_NAME_LEN)
+        label = clean_text(body.label, "Display Label", MAX_LABEL_LEN) or name
+        result = presets.save({"name": name, "label": label, "configs": body.configs})
+    except ConfigProblems as e:
+        raise _refused(e, "The preset was not saved. Fix these settings in their tabs and save again.") from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    activity.record(action, detail=name, user=_user(request))
     return result
+
+
+@app.post("/api/presets")
+def presets_create(body: PresetBody, request: Request):
+    return _save_preset(body, "saved preset", request)
 
 
 @app.put("/api/presets/{name}")
 def presets_update(name: str, body: PresetBody, request: Request):
-    try:
-        result = presets.save(body.model_dump())
-    except ValueError as e:
-        raise HTTPException(422, str(e)) from e
-    activity.record("updated preset", detail=body.name, user=_user(request))
-    return result
+    return _save_preset(body, "updated preset", request)
 
 
 @app.delete("/api/presets/{name}")
@@ -278,17 +367,33 @@ def presets_apply(name: str, request: Request):
         preset = presets.get(name)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
-    applied = []
-    for section, values in (preset.get("configs") or {}).items():
-        if section not in CONFIG_FILES:
-            continue
+    except ValueError as e:  # unparseable, or not an object
+        raise HTTPException(422, f"Cannot apply this preset: {e}") from e
+    configs = preset.get("configs")
+    configs = {s: v for s, v in configs.items() if s in CONFIG_FILES} if isinstance(configs, dict) else {}
+    problems = check_all(configs)
+    if problems:
+        raise _refused(ConfigProblems(problems), "No changes were made. Some settings in this preset are not "
+                       "valid. Delete it, or save it again from corrected settings.")
+    # Read and check every section before writing any, so that a bad live file
+    # cannot leave the server half changed.
+    merged = {}
+    for section, values in configs.items():
         try:
             current = store.read(section)
-        except FileNotFoundError:
-            current = {}
-        merged = {**current, **values}
-        store.write(section, merged)
-        applied.append(section)
+        except ConfigUnreadable as e:
+            problems.append(problem(section, "", str(e)))
+            continue
+        if not isinstance(current, dict):
+            problems.append(problem(section, "", "must be a JSON object"))
+            continue
+        merged[section] = {**current, **values}
+    problems += [p for section, values in merged.items() for p in store.validate(section, values)]
+    if problems:
+        raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
+                       "their tabs, then apply the preset again.")
+    store.write_many(merged)
+    applied = list(merged)
     activity.record(
         "applied preset",
         detail=f"{preset.get('name') or name} ({', '.join(applied) or 'no changes'})",

@@ -16,13 +16,19 @@ hand-editing JSON config files.
   and `bop.json`.
   - Files are always written as **UTF-16LE with BOM**, as Kunos requires.
   - A timestamped **backup** is kept in `cfg-backups/` before every save.
-  - Light validation (e.g. warns if the race weekend has no non-race session).
+  - Every save is **checked** first: value types, ports, session types, a practice or
+    qualifying session, and the few settings the server needs. If anything is wrong,
+    nothing is written and the page lists each problem. A tab warns about problems in
+    its file, and a tab whose file is not valid JSON shows the text for repair.
 - **Live monitoring** — ACC has no HTTP API, so the dashboard reads the
   server's own files: `cfg/current/*.txt` snapshots, `log/server.log` and
   `results/*.json`. Shows track, sessions, clients online, a parsed activity
   feed, health chips and recent results — with optional auto-refresh.
-- **Presets** — snapshot the current config and re-apply it later (with a
-  preview/diff of what will change).
+- **Presets** — save the current race settings and re-apply them later (with a
+  preview/diff of what will change). The server name, passwords, car slots and
+  network settings belong to the server and are never part of a preset. Presets
+  can be **exported** to a file and **imported** on another server. Exported
+  files contain the driver names and Steam IDs from the entry list.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
 
