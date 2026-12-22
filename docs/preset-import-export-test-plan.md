@@ -220,7 +220,7 @@ imp valid-event-only.accpreset.json ev >/dev/null; code -X POST $U/api/presets/e
 q $U/api/config > .qa/cfg.json
 t "D2 missing sections left alone" "suzuka GT4 17 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
 
-t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","overwrite":true,"configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
+t "D3 save with overwrite replaces" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","overwrite":true,"configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
 t "D3 plain save drops server values (changed, Q2)" '{"carGroup":"GTC"}' "$(q $U/api/presets | jq -c '.presets[]|select(.name=="source").configs.settings')"
 t "D3 delete" 200 "$(code -X DELETE $U/api/presets/source)"
 t "D3 delete again" 404 "$(code -X DELETE $U/api/presets/source)"

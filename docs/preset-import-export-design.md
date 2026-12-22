@@ -346,7 +346,7 @@ def presets_import(
 - **Do not accept NaN or Infinity.** One stored value would make `GET /api/presets` fail for every preset. Python reads `1e999` as Infinity, so checking for the literal words is not enough.
 - **Do not drop the nesting limit.** Python fails on deep nesting at a different depth for each operation. Without the limit, a file about 970 to 985 levels deep imports successfully, and then `GET /api/presets` returns 500 for every preset.
 - **Do not log text from the URL.** `%0A` in the path becomes a line break and forges a second activity-log line.
-- **Do not call `POST /api/presets` to import.** It overwrites without asking and accepts every section, including passwords.
+- **Do not call `POST /api/presets` to import.** It takes the page's config sections rather than a file, so none of the import checks on the file run.
 
 ## 6. Frontend
 

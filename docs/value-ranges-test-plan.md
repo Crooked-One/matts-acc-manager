@@ -107,7 +107,7 @@ def refused(name, answer, want, begins):
 
 refused("B1 save config", put("event", event), [RAIN, HOUR], "Nothing was saved")
 refused("B2 save preset", save_preset("new", bad), ALL, "")
-refused("B2 save preset over an existing one", save_preset("source", bad), ALL, "")
+refused("B2 save preset over an existing one", save_preset("source", bad, overwrite=True), ALL, "")
 refused("B2 update preset", call("PUT", "/api/presets/source", {"name": "source", "configs": bad}), ALL, "")
 refused("B3 apply preset", apply_preset("stored"), ALL, "No changes were made")
 refused("B4 import preset", import_preset("new", bad), ALL, "The preset was not imported")
@@ -257,7 +257,7 @@ for slug, want in WANT.items():
 t("E2 nothing written, also not to the presets", [], changed(before))
 row = next(p for p in call("GET", "/api/presets")[1]["presets"] if p["file"] == "old-range")
 t("E3 its content is still listed for Preview", [5, 40], [row["configs"]["event"]["rain"], row["configs"]["event"]["sessions"][1]["hourOfDay"]])
-t("E4 saving it again under the same name repairs it", 200, save_preset("old-range", call("GET", "/api/config")[1])[0])
+t("E4 saving it again under the same name repairs it", 200, save_preset("old-range", call("GET", "/api/config")[1], overwrite=True)[0])
 t("E4 the mark is gone and it applies", [False, 200], ["old-range" in marks(), apply_preset("old-range")[0]])
 t("E5 an old preset can be deleted", [200, False], [call("DELETE", "/api/presets/old-rating")[0], (PRESETS / "old-rating.json").exists()])
 PY

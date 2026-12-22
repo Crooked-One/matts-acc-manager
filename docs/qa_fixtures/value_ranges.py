@@ -83,8 +83,8 @@ def put(section, data):
     return call("PUT", f"/api/config/{section}", {"data": data})
 
 
-def save_preset(name, configs):
-    return call("POST", "/api/presets", {"name": name, "configs": configs})
+def save_preset(name, configs, **more):
+    return call("POST", "/api/presets", {"name": name, "configs": configs, **more})
 
 
 def import_preset(name, configs, **more):

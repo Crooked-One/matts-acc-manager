@@ -16,7 +16,7 @@ The label "(not in list)" in the forms and on the dashboard becomes "(Custom Val
 
 - **A rating requirement of 100 is refused.** The form allows it today, but the handbook stops at 99. A preset that holds 100 is marked "needs fixing".
 - **A live file that is already out of range still opens**, with the #3 warning that lists the problems, and can be corrected in its form. Until then it blocks three things: saving that tab, applying a preset that touches that file (unless the preset replaces the bad value), and saving a preset from the current settings. Bad values that presets never hold, such as those in `configuration.json`, do not block saving a preset.
-- **A preset that is out of range cannot be applied or exported.** It can be previewed and deleted. To repair it, set the values in the tabs and save the preset again under the same name.
+- **A preset that is out of range cannot be applied or exported.** It can be previewed and deleted. To repair it, set the values in the tabs and save the preset again under the same name, confirming that it replaces the old one.
 - **A negative Session Over-Time is refused**, although one second-hand source says that the game reads it as "no over-time" (section 3.3).
 
 **Out of scope:** limits for track, car model and car group; required settings in presets; checks that compare two settings, such as stint time with driving time.
