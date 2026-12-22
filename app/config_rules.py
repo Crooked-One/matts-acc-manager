@@ -188,8 +188,15 @@ def problem(section: str, setting: str, message: str) -> dict[str, str]:
     return {"section": section, "setting": setting, "message": message}
 
 
+def _finite(value: int | float) -> bool:
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # an int too large for a float
+        return False
+
+
 def _ok(kind: str | Limits, value: Any) -> bool:
-    number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    number = isinstance(value, (int, float)) and not isinstance(value, bool) and _finite(value)
     if isinstance(kind, Limits):
         return number and kind.allow(value)
     if kind == TEXT:
