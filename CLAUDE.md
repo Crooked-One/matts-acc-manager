@@ -54,6 +54,7 @@ These files belong to the fork. They go no further than the fork's `main` and mu
 - `docs/`
 - `test_*.py` files the parent does not have (it has only `test_auth_flow.py`)
 - `CLAUDE.md`, `.claude/` and the fork's `.gitignore` changes
+- `.github/workflows/docker.yml`: its `test` job runs test files the parent does not have, so it would fail there and block the image
 
 So never open a parent PR from `main`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout main -- app README.md`. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
 
