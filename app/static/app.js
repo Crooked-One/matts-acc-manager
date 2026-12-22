@@ -735,6 +735,9 @@ function collectRow(node, start = {}) {
 }
 
 const asNumber = (input) => Number(input.value);
+/* An emptied session number stays "", which the save check refuses by name. Number("") is 0, and
+   a null would be dropped as a missing setting when the form is rebuilt from Advanced JSON. */
+const asSessionNumber = (input) => input.value === "" ? "" : Number(input.value);
 
 function addSessionRow(tbody, saved) {
   const s = saved === undefined ? { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 20, timeMultiplier: 1 }
@@ -751,9 +754,9 @@ function addSessionRow(tbody, saved) {
   rowFields(tr, [
     ["sessionType", tdType.firstChild, pickedValue],
     ["dayOfWeekend", tdDay.firstChild, pickedValue],
-    ["hourOfDay", h, asNumber],
-    ["sessionDurationMinutes", d, asNumber],
-    ["timeMultiplier", m, asNumber],
+    ["hourOfDay", h, asSessionNumber],
+    ["sessionDurationMinutes", d, asSessionNumber],
+    ["timeMultiplier", m, asSessionNumber],
   ]);
   tbody.appendChild(tr);
 }
