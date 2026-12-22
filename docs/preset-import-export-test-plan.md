@@ -343,8 +343,8 @@ t("H4 yes replaces it", [1, 2, "中国", "China", "Preset “中国” replaced"
 await fetch("/api/presets", { method: "POST", headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ name: "Spa (Wet)", configs: { event: cfg("event") } }) });
 await saveAs("Spa Wet", false);
-t("H5 a list that is out of date still asks, by file name", [1, true, "Spa (Wet)"],
-  [confirms.length, confirms[0]?.includes("“spa-wet”"), (await stored("spa-wet")).name]);
+t("H5 a preset missing from the page's list is asked about, by its name", [1, true, "Spa (Wet)"],
+  [confirms.length, confirms[0]?.includes("“Spa (Wet)”"), (await stored("spa-wet")).name]);
 await saveAs("Spa Wet");
 t("H6 and then says replaced", ["Preset “Spa Wet” replaced", "Spa Wet"], [toasted(), (await stored("spa-wet")).name]);
 
@@ -360,6 +360,31 @@ await saveAs("中国");
 const said = dialog();
 t("H8 a refused replacement shows the problems and keeps the old preset", [true, true, "China", "中国"],
   [said.includes("Preset not saved"), said.includes("rain: must be a number from 0 to 1"), (await stored("preset")).label, inputs()[0].value]);
+
+// Replaced elsewhere after the page loaded its list, which still says "China".
+setCfg("event", { ...cfg("event"), rain: 0 });
+await fetch("/api/presets", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "中国", label: "Made Elsewhere", overwrite: true, configs: { event: cfg("event") } }) });
+await saveAs("中国", false);
+t("H9 the question names the preset as it is now", [1, true, false, "Made Elsewhere"],
+  [confirms.length, confirms[0]?.includes("“Made Elsewhere”"), confirms[0]?.includes("China"), (await stored("preset")).label]);
+const hint = panel().querySelector(".warn").textContent;
+t("H10 the hint names the file, says that saving asks, and is no longer than before #19", [true, true, true],
+  [hint.includes("“preset”"), /ask/.test(hint), hint.length <= "⚠ A preset named “preset” already exists — saving will replace it".length]);
+
+// The list cannot be read when the question is asked.
+const realFetch = fetch;
+let refused = 0;
+globalThis.fetch = async (to, opts = {}) => {
+  if (to === "/api/presets" && !opts.method) { refused++; throw new TypeError("Failed to fetch"); }
+  return realFetch(to, opts);
+};
+await saveAs("中国", false);
+const asked = [refused, confirms.length, confirms[0]?.includes("the preset “preset” (presets/preset.json)"), posts(), toasted()];
+await saveAs("中国", true, "Again");
+globalThis.fetch = realFetch;
+t("H11 without the list it asks by file name, and Cancel and OK still work", [1, 1, true, 1, "", "Preset “中国” replaced", "Again"],
+  [...asked, toasted(), (await stored("preset")).label]);
 JS
 ```
 
