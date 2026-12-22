@@ -553,6 +553,25 @@ function renderFormEditor(wrap, name, data) {
   }
 }
 
+/* Say what a row's controls save: [[key, control, read], …]. `read` turns the control into the
+   value; undefined leaves the key out. */
+function rowFields(node, fields) {
+  node._fields = fields.map(([key, input, read]) => ({ key, input, read }));
+}
+
+/* The row object to save. `start` holds what a new row has besides its controls. */
+function collectRow(node, start = {}) {
+  const row = { ...start };
+  for (const { key, input, read } of node._fields) {
+    const value = read(input);
+    if (value === undefined) delete row[key];
+    else row[key] = value;
+  }
+  return row;
+}
+
+const asNumber = (input) => Number(input.value);
+
 function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
   const tr = el("tr");
   const tdType = el("td", {}, pickList(SESSION_TYPES, s.sessionType, { class: "sess-field", "data-role": "type" }));
@@ -562,20 +581,18 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
   const tdMul = el("td"); const m = el("input", { type: "number", min: 0, max: 24, value: s.timeMultiplier != null ? s.timeMultiplier : 1 }); m.dataset.role = "mul"; tdMul.appendChild(m);
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(tdType, tdDay, tdHour, tdDur, tdMul, tdDel);
+  rowFields(tr, [
+    ["sessionType", tdType.firstChild, pickedValue],
+    ["dayOfWeekend", tdDay.firstChild, pickedValue],
+    ["hourOfDay", h, asNumber],
+    ["sessionDurationMinutes", d, asNumber],
+    ["timeMultiplier", m, asNumber],
+  ]);
   tbody.appendChild(tr);
 }
 
 function collectSessions() {
-  return $$("#sessions-table tbody tr").map((tr) => {
-    const get = (role) => tr.querySelector(`[data-role="${role}"]`);
-    return {
-      sessionType: pickedValue(get("type")), // undefined is left out of the JSON
-      dayOfWeekend: pickedValue(get("day")),
-      hourOfDay: Number(get("hour").value),
-      sessionDurationMinutes: Number(get("dur").value),
-      timeMultiplier: Number(get("mul").value),
-    };
-  });
+  return $$("#sessions-table tbody tr").map((tr) => collectRow(tr));
 }
 
 function renderEntryListEditor(wrap, data) {
@@ -642,10 +659,27 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   );
   card.appendChild(row);
 
+  rowFields(card, [
+    ["raceNumber", raceNumber, (i) => (i.value ? Number(i.value) : -1)],
+    ["forcedCarModel", car, pickedValue],
+    ["isServerAdmin", admin, (i) => (i.checked ? 1 : 0)],
+    ["defaultGridPosition", gridPos, (i) => (i.value ? Number(i.value) : undefined)],
+    ["ballastKg", ballast, (i) => Number(i.value) || undefined],
+    ["restrictor", restrictor, (i) => Number(i.value) || undefined],
+    ["customCar", customCar, (i) => i.value.trim() || undefined],
+  ]);
+
   const driversWrap = el("div", { style: "margin-top:12px" });
   driversWrap.appendChild(el("h2", { style: "margin:0 0 6px" }, "Drivers"));
   const dtable = el("table", { class: "editor" });
-  dtable.innerHTML = `<thead><tr><th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th><th>First Name ${tipHtml("Used when overriding driver info")}</th><th>Last Name ${tipHtml("Used when overriding driver info")}</th><th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th><th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th><th></th></tr></thead><tbody></tbody>`;
+  dtable.innerHTML = `<thead><tr>
+    <th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th>
+    <th>First Name ${tipHtml("Used when overriding driver info")}</th>
+    <th>Last Name ${tipHtml("Used when overriding driver info")}</th>
+    <th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th>
+    <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
+    <th></th>
+    </tr></thead><tbody></tbody>`;
   driversWrap.appendChild(dtable);
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
     el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add Driver")));
@@ -674,8 +708,18 @@ function addDriverRow(table, d = { driverCategory: DRIVER_CATEGORIES[0][0] }) {
   const del = el("td");
   del.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(
-    el("td", {}, pid), el("td", {}, first), el("td", {}, last), el("td", {}, short), el("td", {}, cat), del,
+    el("td", {}, pid),
+    el("td", {}, first), el("td", {}, last), el("td", {}, short),
+    el("td", {}, cat),
+    del,
   );
+  rowFields(tr, [
+    ["playerID", pid, (i) => i.value.trim()],
+    ["firstName", first, (i) => i.value],
+    ["lastName", last, (i) => i.value],
+    ["shortName", short, (i) => i.value],
+    ["driverCategory", cat, pickedValue],
+  ]);
   tbody.appendChild(tr);
 }
 
@@ -701,6 +745,12 @@ function addBoPRow(tbody, e = { track: TRACKS[0], carModel: BOP_CARS[0][0] }) {
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 }); restrictor.dataset.role = "restrictor";
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(el("td", {}, track), el("td", {}, car), el("td", {}, ballast), el("td", {}, restrictor), tdDel);
+  rowFields(tr, [
+    ["track", track, pickedValue],
+    ["carModel", car, pickedValue],
+    ["ballastKg", ballast, asNumber],
+    ["restrictor", restrictor, asNumber],
+  ]);
   tbody.appendChild(tr);
 }
 
@@ -711,38 +761,19 @@ function collectForm(name, data) {
   if (name === "entrylist") {
     out.forceEntryList = $("#forceEntryList")?.checked ? 1 : 0;
     out.entries = Array.from($("#entrylist-entries").children).map((card) => {
-      const q = (role) => card.querySelector(`[data-role="${role}"]`);
-      const entry = {
-        drivers: Array.from(card.querySelectorAll("table tbody tr")).map((tr) => {
-          const g = (role) => tr.querySelector(`[data-role="${role}"]`);
-          const drv = { playerID: g("playerID").value.trim() };
-          if (g("firstName").value) {
-            drv.firstName = g("firstName").value;
-            drv.lastName = g("lastName").value;
-            drv.shortName = g("shortName").value;
-            drv.driverCategory = pickedValue(g("category"));
-          }
-          return drv;
-        }).filter((drv) => drv.playerID),
-        raceNumber: q("raceNumber").value ? Number(q("raceNumber").value) : -1,
-        forcedCarModel: pickedValue(q("car")),
-        overrideDriverInfo: 0,
-        isServerAdmin: q("admin").checked ? 1 : 0,
-      };
-      if (!entry.drivers.length) entry.drivers = [{ playerID: "" }];
-      if (q("gridPos").value) entry.defaultGridPosition = Number(q("gridPos").value);
-      const b = Number(q("ballast").value); if (b) entry.ballastKg = b;
-      const r = Number(q("restrictor").value); if (r) entry.restrictor = r;
-      if (q("customCar").value.trim()) entry.customCar = q("customCar").value.trim();
-      return entry;
+      const drivers = Array.from(card.querySelectorAll("table tbody tr")).map((tr) => {
+        const drv = collectRow(tr);
+        if (!drv.firstName) for (const k of ["firstName", "lastName", "shortName", "driverCategory"]) delete drv[k];
+        return drv;
+      }).filter((drv) => drv.playerID);
+      if (!drivers.length) drivers.push({ playerID: "" });
+      // Every key a new card writes, in file order; the controls fill them in.
+      return collectRow(card, { drivers, raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 });
     });
     return out;
   }
   if (name === "bop") {
-    out.entries = $$("#bop-table tbody tr").map((tr) => {
-      const get = (role) => tr.querySelector(`[data-role="${role}"]`);
-      return { track: pickedValue(get("track")), carModel: pickedValue(get("car")), ballastKg: Number(get("ballast").value), restrictor: Number(get("restrictor").value) };
-    });
+    out.entries = $$("#bop-table tbody tr").map((tr) => collectRow(tr));
     return out;
   }
   for (const f of FIELDS[name] || []) {
