@@ -1520,28 +1520,49 @@ async function deletePreset(p) {
 }
 
 /* Human-readable preview of a config value for the diff rows. */
-function fmtVal(v) {
+function fmtVal(v, exact = false) {
   if (v == null) return "—";
-  const s = typeof v === "string" ? prettyName(v) : JSON.stringify(v);
+  const s = typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
   return s.length > 60 ? s.slice(0, 57) + "…" : s;
 }
 
-/* One change row: key, then old → new (or just new + a "new" tag). */
-function diffRow(key, oldV, newV) {
+/* One change row: key, then old → new (or just new + a "new" tag). `exact` shows text in
+   quotes as it is stored, for names and file names. */
+function diffRow(key, oldV, newV, exact = false) {
   const row = el("div", { class: "diff-row" });
   row.appendChild(el("span", { class: "diff-key" }, key));
   const vals = el("span", { class: "diff-vals" });
   if (oldV == null) {
-    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV)));
+    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV, exact)));
     vals.appendChild(el("span", { class: "diff-tag" }, "new"));
   } else {
-    vals.appendChild(el("span", { class: "diff-old" }, fmtVal(oldV)));
+    vals.appendChild(el("span", { class: "diff-old" }, fmtVal(oldV, exact)));
     vals.appendChild(el("span", { class: "diff-arrow" }, "→"));
-    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV)));
+    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV, exact)));
   }
   row.appendChild(vals);
   return row;
 }
+
+/* The changes between two values of a setting, as [name, old, new, exact]. Lists of rows are compared
+   row by row, by position, because Apply replaces the whole list:
+   ["Entry 2 › Driver 1 › nationality", 2, 14]. */
+const ROW_NAMES = { entries: "Entry", sessions: "Session", drivers: "Driver" };
+function changesIn(key, before, after, prefix = "") {
+  const same = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSON.stringify(b);
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  if (same(before, after)) return [];
+  if (!ROW_NAMES[key] || !Array.isArray(before) || !Array.isArray(after)) return [[prefix + key, before, after, prefix !== ""]];
+  const out = [];
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    const [a, b, name] = [before[i], after[i], `${prefix}${ROW_NAMES[key]} ${i + 1}`];
+    if (plain(a) && plain(b)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out.push(...changesIn(k, a[k], b[k], name + " › "));
+    } else if (!same(a, b)) out.push([name, a, b, true]);
+  }
+  return out;
+}
+const MAX_PREVIEW_ROWS = 50; // per section
 
 async function togglePreview(p, card, btn) {
   let box = card.querySelector(".preview");
@@ -1565,13 +1586,14 @@ async function togglePreview(p, card, btn) {
       }
       const rows = [];
       for (const [key, val] of Object.entries(values || {})) {
-        if (!(key in cur)) rows.push(diffRow(key, null, val));
-        else if (JSON.stringify(cur[key]) !== JSON.stringify(val)) rows.push(diffRow(key, cur[key], val));
+        if (!(key in cur)) rows.push([key, null, val]);
+        else rows.push(...changesIn(key, cur[key], val));
       }
       if (!rows.length) continue;
       changes += rows.length;
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
-      for (const r of rows) box.appendChild(r);
+      for (const r of rows.slice(0, MAX_PREVIEW_ROWS)) box.appendChild(diffRow(...r));
+      if (rows.length > MAX_PREVIEW_ROWS) box.appendChild(el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`));
     }
     if (changes) {
       box.appendChild(el("div", { class: "diff-note muted" },

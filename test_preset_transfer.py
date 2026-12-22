@@ -331,6 +331,29 @@ class PresetTransferTest(unittest.TestCase):
                     live = main.store.read(section)
                     self.assertEqual({k: live[k] for k in values}, values)
 
+    def test_entry_list_details_survive_the_round_trip(self):
+        """Save, export, import and apply keep every entry setting but the admin tick (#16)."""
+        entries = [
+            {"drivers": [{"playerID": "S1", "firstName": "Zoë", "nationality": 14, "futureKey": [1, None]},
+                         {"playerID": "", "firstName": "No", "lastName": "Id", "nationality": 86}],
+             "overrideDriverInfo": 1, "overrideCarModelForCustomCar": 0, "customCar": "a.json",
+             "isServerAdmin": 1, "futureKey": {"a": 1}},
+            {"drivers": [{"playerID": "S2", "nationality": -1}], "overrideDriverInfo": 0,
+             "overrideCarModelForCustomCar": 1, "isServerAdmin": 0},
+            {"drivers": [{"playerID": "S3"}], "isServerAdmin": 0},  # all three settings missing
+        ]
+        body = {"name": "details", "configs": {
+            "entrylist": {"entries": entries, "forceEntryList": 0},
+            "bop": {"entries": [{"track": "spa", "carModel": 1, "futureKey": 1}]},
+            "event": {"track": "spa", "sessions": [{"sessionType": "P", "futureKey": 1}]}}}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        r = self.upload(self.export("details").content)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.client.post("/api/presets/imported/apply").status_code, 200)
+        self.assertEqual(main.store.read("entrylist")["entries"], [{**e, "isServerAdmin": 0} for e in entries])
+        for section, key in (("bop", "entries"), ("event", "sessions")):
+            self.assertEqual(main.store.read(section)[key], body["configs"][section][key])
+
     # ---------- presets hold race settings only ----------
     def test_save_leaves_server_values_out(self):
         body = {"name": "mine", "label": "Mine", "configs": SOURCE}
