@@ -6,7 +6,7 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5)** ([value-ranges-design.md](value-ranges-design.md)): the label was `(not in list)`, and cloud level, weather randomness and session day are now refused outside their limits. Their form lists still show such a value. The checks below expect that.
 
-**Changed by [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16)** ([entry-list-settings-design.md](entry-list-settings-design.md)): empty names of a new driver are left out of the file (E6).
+**Changed by [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16)** ([entry-list-settings-design.md](entry-list-settings-design.md)): empty names of a new driver are left out of the file (E6), and the driver tables are wider on phones (W8).
 
 ## 1. Start and stop the test copy
 
@@ -603,7 +603,7 @@ The command line already covers what the forms read and write. This section conf
 | W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (Custom Value)`. Its options no longer include the HTML text. |
 | W6 | Race Weekend, Advanced JSON: delete the `track` line and Save. Accept the question. | Dialog "Not saved" with "Race Weekend — track: is missing…". The text stays in the editor. The file still has a track. |
 | W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
-| W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide. That is the fixed minimum in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
+| W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide, except the driver tables of the Entry List, which are 790 (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
 | W9 | Read the console messages | No errors, apart from the 422 of W6 |
 | W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
 | W11 | Race Weekend, Advanced JSON: set `"track": 7`, move to Save with Tab, press Enter. In the dialog press Escape. Set a valid track and save again. | Dialog "Not saved". After Escape the text is still there and the focus is on Save. The second save works. Reload the page afterwards. |

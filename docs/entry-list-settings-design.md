@@ -903,6 +903,7 @@ async function togglePreview(p, card, btn) {
 | Plan | Check | Expect instead |
 | --- | --- | --- |
 | `track-car-lists-test-plan.md` | E6 "new card in the file" | The same without `"lastName": ""` and `"shortName": ""`, because empty names of a new driver are left out |
+| `track-car-lists-test-plan.md` | W8 (browser): every table is 520 wide on a phone | The driver tables of the Entry List are 790 wide, the others 520 |
 | `value-ranges-test-plan.md` | Section 2, "Known and not part of this feature": -1 is refused | Remove the line. No check tests it |
 
 No older check finds driver cells by position. Browser steps of the older plans were not run on the prototype.
