@@ -1,10 +1,10 @@
 # Saving over newer settings: user experience
 
-Status: proposal, not approved as a whole. Section 8 lists what the user has decided. Written against commit `f6f814a` on 2026-12-22. Covers [#49](https://github.com/Crooked-One/matts-acc-manager/issues/49).
+Status: approved by the user on 2026-12-22. Written against commit `f6f814a` on 2026-12-22. Covers [#49](https://github.com/Crooked-One/matts-acc-manager/issues/49).
 
 **In short:** if a save would undo a newer change, nothing is saved. A dialog shows what changed elsewhere, what you changed, and where the two conflict. One button saves everything that does not conflict. All other saves work as today.
 
-**To decide, read sections 1, 2, 3.1, 3.2 and 8.** The rest is reference for the technical design and the test plan. This document does not choose how it is built.
+**The core is sections 1, 2, 3.1, 3.2 and 8.** The rest is reference for the technical design and the test plan. This document does not choose how it is built.
 
 ## 1. The problem
 
@@ -139,7 +139,7 @@ The dialog, the box and Preview use the same names and values.
 | `configVersion` | configVersion: 1 → 2 | The same. The form has no label for it |
 
 - Names are the exact labels of the form, also in lists. A setting without one keeps its file name.
-- Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as in Preview today. **(Open question, section 8)**
+- Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as in Preview today.
 - The names are the same when the user is in Advanced JSON, where the text has the file names. Switching to Form shows the labels.
 - The problem list ("Not saved"), the yellow warning in a tab and the question "Save anyway?" still use file names, such as `ambientTemp`. A user can therefore see both. Changing them is a separate matter.
 
@@ -252,6 +252,7 @@ The first version of this document rejected B because it makes combinations that
 | It is the main button, and Cancel has the focus | Yes | Lead |
 | Edits when loading the newer settings | Listed in the box, to be entered again | User |
 | Detail of the comparison | Old and new values with the form's labels, also in Preview | User |
+| Values as the form shows them | Yes, in the dialog, the box and Preview: "Car: Ferrari 296 GT3 → BMW M4 GT3", "Auto Disqualify: On → Off" | User |
 | When the user is told | Only on Save | User |
 | Save Anyway | Yes | User |
 | A restart question after a save | Not here. It is [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52) | User |
@@ -259,12 +260,6 @@ The first version of this document rejected B because it makes combinations that
 | "⚠ partly saved" and the box when something was not saved | "saved ✓" would mislead | UX |
 | Not offered for a deleted or unreadable file and in repair mode | There are no newer settings to add to | UX |
 | The box is never cut | It holds the only copy of the edits | UX |
-
-**One open question: may values also read as in the form?** The decision on labels covered names, and for Preview only names.
-
-- **Yes, in the dialog, the box and Preview (recommended).** "Car: Ferrari 296 GT3 → BMW M4 GT3" and "Auto Disqualify: On → Off". This document is written this way.
-- Only in the dialog and the box. Preview says "Car: 32 → 30". The smallest change to Preview, but the same change then looks different in two places.
-- No. "Car: 32 → 30" everywhere. The least work, but a friendly name with a number that nobody knows.
 
 ## 9. Requirements for the technical design
 
