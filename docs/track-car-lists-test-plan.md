@@ -2,7 +2,9 @@
 
 For an AI agent checking an implementation of [track-car-lists-design.md](track-car-lists-design.md) ([issue #4](https://github.com/Crooked-One/matts-acc-manager/issues/4)). "§" refers to its sections.
 
-The feature in two sentences: the track and car lists match the current game, and a form never replaces a value because its list does not have it. Such a value is shown as `99 (not in list)`, a missing one as `(not set)`, and saving keeps both as they are.
+The feature in two sentences: the track and car lists match the current game, and a form never replaces a value because its list does not have it. Such a value is shown as `99 (Custom Value)`, a missing one as `(not set)`, and saving keeps both as they are.
+
+**Changed by [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5)** ([value-ranges-design.md](value-ranges-design.md)): the label was `(not in list)`, and cloud level, weather randomness and session day are now refused outside their limits. Their form lists still show such a value. The checks below expect that.
 
 ## 1. Start and stop the test copy
 
@@ -20,7 +22,7 @@ python3 docs/qa_server.py stop
 
 **Node is needed for groups B to I.** They run the real `app/static/app.js` against the test copy with [qa_page.js](qa_page.js), which imitates the parts of a browser that the forms use. It needs Node 22 or newer on this computer (`node --version`) and no packages. It is a test tool only; the project gets no dependency. Without Node, mark those groups NOT RUN and say so.
 
-**Test data** ([track_car_lists.py](qa_fixtures/track_car_lists.py)): live files with 23 values that no list has, or that are absent, all of which the save check accepts. HTML stands in the track and in other text; if it ever runs, it sets `window.PWN`. Preset `unlisted` holds other unlisted values, preset `listed` only listed ones.
+**Test data** ([track_car_lists.py](qa_fixtures/track_car_lists.py)): live files with 21 values that no list has, or that are absent, all of which the save check accepts. HTML stands in the track and in other text; if it ever runs, it sets `window.PWN`. Preset `unlisted` holds other unlisted values, preset `listed` only listed ones.
 
 ## 2. Check first
 
@@ -30,7 +32,7 @@ python3 docs/qa_server.py stop
 - **Slow saves (I).** Nothing typed while a save is running may be accepted and then replaced.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
 
-One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (not in list)` in the forms but as `Car "99" (not in list)` on the dashboard. The game writes numbers, so no check covers it.
+One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (Custom Value)` in the forms but as `Car "99" (Custom Value)` on the dashboard. The game writes numbers, so no check covers it.
 
 Known and not part of this feature (§6 and §7). Do not report them as failures:
 
@@ -68,6 +70,11 @@ export PYTHONDONTWRITEBYTECODE=1
 "$PY" test_config_rules.py > .qa/unit-rules.log 2>&1; t "A1 test_config_rules.py passes" 0 $?
 "$PY" test_preset_transfer.py > .qa/unit-transfer.log 2>&1; t "A1 test_preset_transfer.py passes" 0 $?
 "$PY" -m unittest test_config_rules test_preset_transfer > .qa/unit-both.log 2>&1; t "A1 both in one process" 0 $?
+```
+
+**A2 and A3 are history and are not run.** They showed that the change for issue #4 touched only `app.js` and the comment at the top of `config_rules.py`. They fit only that change: A2 already fails on `1d6ea99`, because later work changed other files, and issue #5 changes the code of `config_rules.py`. They passed on the prototype of issue #4, as:
+
+```text
 BASE=8362c4b   # the commit the design was written against
 # Compares contents, not git status, so that it also works in the prototype.
 changed=$(git ls-tree -r --full-tree --name-only $BASE app requirements.txt Dockerfile unraid | while IFS= read -r f; do
@@ -77,8 +84,6 @@ t "A2 no new app files" "$(git ls-tree -r --full-tree --name-only $BASE app | wc
 code_only() { "$PY" -c "import ast,sys; t=ast.parse(sys.stdin.read()); t.body=t.body[1:]; print(ast.dump(t))" | shasum; }
 t "A3 config_rules.py: only the comment at the top changed" "$(git show $BASE:app/config_rules.py | code_only)" "$(code_only < app/config_rules.py)"
 ```
-
-If a later, unrelated commit changed other files, A2 names them; check that they do not belong to this feature.
 
 ### B. The lists
 
@@ -146,16 +151,16 @@ for (const n of FILES) {
   t(`C1 ${n}: file unchanged`, "[] saved ✓", `${JSON.stringify(diff(before[n], cfg(n)))} ${state}`);
 }
 const HTML = "<img src=x onerror=window.PWN=1>";
-t("C2 Server shows", ["LMP (not in list)"], seen.settings);
-t("C2 Race Weekend shows", [`${HTML} (not in list)`, "0.37 (not in list)", "9 (not in list)", "Qualifying", "0 (not in list)", "Race", "(not set)"], seen.event);
-t("C2 Race Rules shows", ["7 (not in list)"], seen.eventRules);
+t("C2 Server shows", ["LMP (Custom Value)"], seen.settings);
+t("C2 Race Weekend shows", [`${HTML} (Custom Value)`, "0.37 (Custom Value)", "2 — realistic", "Qualifying", "Saturday", "Race", "(not set)"], seen.event);
+t("C2 Race Rules shows", ["7 (Custom Value)"], seen.eventRules);
 await open("entrylist");
-t("C2 Entry List cars show", ["99 (not in list)", "Ford Mustang GT3", "(not set)", "Any (driver chooses)", "Porsche 991 GT3 R"], lists("entrylist", "car").map(shown));
-t("C2 Entry List: a missing and an unlisted category", ["(not set)", "7 (not in list)"], [2, 3].map((i) => shown(lists("entrylist", "category")[i])));
+t("C2 Entry List cars show", ["99 (Custom Value)", "Ford Mustang GT3", "(not set)", "Any (driver chooses)", "Porsche 991 GT3 R"], lists("entrylist", "car").map(shown));
+t("C2 Entry List: a missing and an unlisted category", ["(not set)", "7 (Custom Value)"], [2, 3].map((i) => shown(lists("entrylist", "category")[i])));
 await open("bop");
-t("C2 Balance of Performance tracks show", ["Red Bull Ring", "monza_2020 (not in list)", "2024 (not in list)", '"" (not in list)', '" spa" (not in list)',
-  "(not set)", "Spa", "x".repeat(39) + "… (not in list)", `${HTML} (not in list)`], lists("bop", "track").map(shown));
-t("C2 Balance of Performance cars show", ["99 (not in list)", "-1 (not in list)", "Porsche 991 GT3 R", "81 (not in list)", "Ford Mustang GT3",
+t("C2 Balance of Performance tracks show", ["Red Bull Ring", "monza_2020 (Custom Value)", "2024 (Custom Value)", '"" (Custom Value)', '" spa" (Custom Value)',
+  "(not set)", "Spa", "x".repeat(39) + "… (Custom Value)", `${HTML} (Custom Value)`], lists("bop", "track").map(shown));
+t("C2 Balance of Performance cars show", ["99 (Custom Value)", "-1 (Custom Value)", "Porsche 991 GT3 R", "81 (Custom Value)", "Ford Mustang GT3",
   "Audi R8 LMS", "(not set)", "Porsche 935", "Audi R8 LMS"], lists("bop", "car").map(shown));
 
 // A second round: the first save must not have left anything that a new page reads differently.
@@ -202,16 +207,17 @@ const settings = cfg("settings");
 const LISTS = [
   ["Car Group", "settings", "carGroup", "carGroup", same(["FreeForAll", "GT3", "GT4", "GT2", "GTC", "TCX"]), ["LMP", "gt3"], (v) => ({ ...settings, ...v })],
   ["Track", "event", "track", "track", tracks, ["some_new_track", "Spa"], (v) => event(v)],
-  ["Cloud Level", "event", "cloudLevel", "cloudLevel", ["Clear", "Mostly Clear", "Fair", "Light Clouds", "Scattered Clouds", "Partly Cloudy", "Broken Clouds", "Mostly Cloudy", "Cloudy", "Mainly Overcast", "Overcast"].map((l, i) => [i / 10, l]), [0.37, 0.25, -1, 2], (v) => event(v)],
-  ["Weather Randomness", "event", "weatherRandomness", "weatherRandomness", [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [n, `${n} — ${n === 0 ? "static weather" : n < 5 ? "realistic" : "dramatic"}`]), [8, 2.5, -1], (v) => event(v)],
+  ["Cloud Level", "event", "cloudLevel", "cloudLevel", ["Clear", "Mostly Clear", "Fair", "Light Clouds", "Scattered Clouds", "Partly Cloudy", "Broken Clouds", "Mostly Cloudy", "Cloudy", "Mainly Overcast", "Overcast"].map((l, i) => [i / 10, l]), [0.37, 0.25], (v) => event(v)],
+  ["Weather Randomness", "event", "weatherRandomness", "weatherRandomness", [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [n, `${n} — ${n === 0 ? "static weather" : n < 5 ? "realistic" : "dramatic"}`]), [], (v) => event(v)],
   ["Session Type", "event", "type", "Session 1 › sessionType", [["P", "Practice"], ["Q", "Qualifying"], ["R", "Race"]], [], (v) => event({}, v), "sessionType"],
-  ["Session Day", "event", "day", "Session 1 › dayOfWeekend", [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]], [0, 4], (v) => event({}, v), "dayOfWeekend"],
+  ["Session Day", "event", "day", "Session 1 › dayOfWeekend", [[1, "Friday"], [2, "Saturday"], [3, "Sunday"]], [], (v) => event({}, v), "dayOfWeekend"],
   ["Qualifying Standing", "eventRules", "qualifyStandingType", "qualifyStandingType", [[1, "Fastest lap"], [2, "Average lap"]], [0, 7], (v) => ({ ...RULES, ...v })],
   ["Entry List car", "entrylist", "car", "Entry 1 › forcedCarModel", [[-1, "Any (driver chooses)"], ...cars], [99, 37, -2], (v) => card(v), "forcedCarModel"],
   ["Driver Category", "entrylist", "category", "Entry 1 › Driver 1 › driverCategory", DRIVER_CATEGORIES, [7, -1], (v) => card({}, v), "driverCategory"],
   ["BoP track", "bop", "track", "Entry 1 › track", tracks, ["monza_2020", "2024"], (v) => row(v)],
   ["BoP car", "bop", "car", "Entry 1 › carModel", cars, [99, -1], (v) => row(v), "carModel"],
 ];
+const OUTSIDE = { cloudLevel: [-1, 2], weatherRandomness: [8, 2.5, -1], dayOfWeekend: [0, 4] }; // shown, but refused (issue #5)
 t("D0 the app's driver categories were read", true, DRIVER_CATEGORIES.length >= 4);
 
 for (const [name, tab, role, setting, options, unlisted, build, key = role] of LISTS) {
@@ -243,11 +249,13 @@ for (const [name, tab, role, setting, options, unlisted, build, key = role] of L
     return wrong;
   };
   const all = async (cases) => (await cases.reduce(async (sum, c) => [...await sum, ...await run(...c)], Promise.resolve([])));
-  const kept = (v) => [v, `${v} (not in list)`, v];
+  const kept = (v) => [v, `${v} (Custom Value)`, v];
 
   t(`D1 ${name}: listed values`, [], await all(options.map(([v, label]) => [v, label, v, { listed: true }])));
-  if (role === "type") t(`D2 ${name}: unlisted, which the save check refuses`, [], await all([["X", "X (not in list)", "refused"], ["", '"" (not in list)', "refused"], ["p", "p (not in list)", "refused"]]));
-  else t(`D2 ${name}: unlisted values kept`, [], await all(unlisted.map(kept)));
+  if (role === "type") t(`D2 ${name}: unlisted, which the save check refuses`, [], await all([["X", "X (Custom Value)", "refused"], ["", '"" (Custom Value)', "refused"], ["p", "p (Custom Value)", "refused"]]));
+  else if (unlisted.length) t(`D2 ${name}: unlisted values kept`, [], await all(unlisted.map(kept)));
+  const outside = OUTSIDE[key];
+  if (outside) t(`D2 ${name}: values outside the limits shown and refused`, [], await all(outside.map((v) => [v, `${v} (Custom Value)`, "refused"])));
   const gone = tab === "event" && role === "track" ? "refused" : undefined; // the server needs a track
   t(`D3 ${name}: missing`, [], await all([[undefined, "(not set)", gone]]));
   if (gone) {
@@ -255,19 +263,20 @@ for (const [name, tab, role, setting, options, unlisted, build, key = role] of L
     t(`D3 ${name}: null counts as missing`, ["(not set)", "⚠ not saved", true], [shown(lists("event", "track")[0]), await save("event"), dialog().includes("track: is missing")]);
   } else t(`D3 ${name}: null counts as missing`, [], await all([[null, "(not set)", undefined]]));
   if (isText) {
-    if (role !== "type") t(`D4 ${name}: text that looks like a number stays text`, [], await all([kept("123"), kept("0.3"), ["", '"" (not in list)', ""], [" spa", '" spa" (not in list)', " spa"]]));
-    t(`D5 ${name}: wrong types shown and refused`, [], await all([[3, "3 (not in list)", "refused"], [true, "true (not in list)", "refused"], [["GT3"], '["GT3"] (not in list)', "refused"], [{ a: 1 }, '{"a":1} (not in list)', "refused"]]));
+    if (role !== "type") t(`D4 ${name}: text that looks like a number stays text`, [], await all([kept("123"), kept("0.3"), ["", '"" (Custom Value)', ""], [" spa", '" spa" (Custom Value)', " spa"]]));
+    t(`D5 ${name}: wrong types shown and refused`, [], await all([[3, "3 (Custom Value)", "refused"], [true, "true (Custom Value)", "refused"], [["GT3"], '["GT3"] (Custom Value)', "refused"], [{ a: 1 }, '{"a":1} (Custom Value)', "refused"]]));
   } else {
     const [v, label] = options[1];
     t(`D4 ${name}: a number as text is that number`, [], await all([[String(v), label, v, { listed: true }], [` ${v} `, label, v, { listed: true }],
-      [String(unlisted[0]), `${unlisted[0]} (not in list)`, unlisted[0]], ["99.5", "99.5 (not in list)", 99.5]]));
-    t(`D5 ${name}: wrong types shown and refused`, [], await all([["", '"" (not in list)', "refused"], ["red", '"red" (not in list)', "refused"], ["1e1", '"1e1" (not in list)', "refused"],
-      [true, "true (not in list)", "refused"], [false, "false (not in list)", "refused"], [[v], `[${v}] (not in list)`, "refused"], [{ a: 1 }, '{"a":1} (not in list)', "refused"]]));
+      ...unlisted.slice(0, 1).map((u) => [String(u), `${u} (Custom Value)`, u]), ...(outside || []).slice(0, 1).map((u) => [String(u), `${u} (Custom Value)`, "refused"]),
+      ["99.5", "99.5 (Custom Value)", outside ? "refused" : 99.5]]));
+    t(`D5 ${name}: wrong types shown and refused`, [], await all([["", '"" (Custom Value)', "refused"], ["red", '"red" (Custom Value)', "refused"], ["1e1", '"1e1" (Custom Value)', "refused"],
+      [true, "true (Custom Value)", "refused"], [false, "false (Custom Value)", "refused"], [[v], `[${v}] (Custom Value)`, "refused"], [{ a: 1 }, '{"a":1} (Custom Value)', "refused"]]));
   }
 }
 const cut = [];
 for (const n of [40, 41]) { setCfg("event", event({ track: "a".repeat(n) })); await open("event"); cut.push(shown(lists("event", "track")[0])); }
-t("D6 names over 40 characters are cut", ["a".repeat(40) + " (not in list)", "a".repeat(39) + "… (not in list)"], cut);
+t("D6 names over 40 characters are cut", ["a".repeat(40) + " (Custom Value)", "a".repeat(39) + "… (Custom Value)"], cut);
 t("D6 the whole name is saved", "a".repeat(41), (await save("event"), cfg("event").track));
 JS
 ```
@@ -286,17 +295,17 @@ t("E1 saved", "saved ✓", await save("entrylist"));
 t("E1 only the picked values changed, as numbers", ["entries[0].forcedCarModel: 99 -> 3", "entries[2].forcedCarModel: undefined -> 36",
   `entries[3].drivers[0].driverCategory: 7 -> ${DRIVER_CATEGORIES[2][0]}`], diff(before.entrylist, cfg("entrylist")));
 const had = (sel, label) => labels(sel).includes(label);
-t("E2 the old values can still be picked", [true, true, true], [had(car[0], "99 (not in list)"), had(car[2], "(not set)"), had(cat[3], "7 (not in list)")]);
-if (had(car[0], "99 (not in list)")) { pick(car[0], "99 (not in list)"); pick(car[2], "(not set)"); pick(cat[3], "7 (not in list)"); }
+t("E2 the old values can still be picked", [true, true, true], [had(car[0], "99 (Custom Value)"), had(car[2], "(not set)"), had(cat[3], "7 (Custom Value)")]);
+if (had(car[0], "99 (Custom Value)")) { pick(car[0], "99 (Custom Value)"); pick(car[2], "(not set)"); pick(cat[3], "7 (Custom Value)"); }
 await save("entrylist");
 t("E2 back to the original file", [], diff(before.entrylist, cfg("entrylist")));
-t("E3 an extra option is only in its own row", [1, 1], ["99 (not in list)", "(not set)"].map((l) => lists("entrylist", "car").filter((s) => had(s, l)).length));
+t("E3 an extra option is only in its own row", [1, 1], ["99 (Custom Value)", "(not set)"].map((l) => lists("entrylist", "car").filter((s) => had(s, l)).length));
 
 await open("settings"); pick(lists("settings", "carGroup")[0], "TCX"); await save("settings");
 await open("event"); pick(lists("event", "track")[0], "Zolder"); pick(lists("event", "cloudLevel")[0], "Clear"); pick(lists("event", "weatherRandomness")[0], "0 — static weather"); await save("event");
 t("E4 text and 0 are written with their type", ["TCX", "zolder", 0, 0], [cfg("settings").carGroup, cfg("event").track, cfg("event").cloudLevel, cfg("event").weatherRandomness]);
 await open("event");
-t("E5 after a reload the replaced value is gone from the list", false, labels(lists("event", "track")[0]).some((l) => l.includes("not in list")));
+t("E5 after a reload the replaced value is gone from the list", false, labels(lists("event", "track")[0]).some((l) => l.includes("Custom Value")));
 
 // 2. Rows and cards.
 await open("entrylist");
@@ -343,11 +352,11 @@ pick(lists("entrylist", "car")[0], "BMW M4 GT3");
 const state = await save("entrylist"), said = dialog();
 t("E10 refused, naming both entries", ["⚠ not saved", true, true, true], [state, said.includes("Entry 2 › forcedCarModel"), said.includes("Entry 5 › forcedCarModel"), said.includes("still in the form")]);
 t("E10 file unchanged", [], diff(bad, cfg("entrylist")));
-t("E10 the choices are still there", ["BMW M4 GT3", "[3] (not in list)", "(not set)", "Any (driver chooses)", '"" (not in list)'], lists("entrylist", "car").map(shown));
+t("E10 the choices are still there", ["BMW M4 GT3", "[3] (Custom Value)", "(not set)", "Any (driver chooses)", '"" (Custom Value)'], lists("entrylist", "car").map(shown));
 pick(lists("entrylist", "car")[1], "Audi R8 LMS"); pick(lists("entrylist", "car")[4], "Porsche 991 GT3 R");
 await save("entrylist"); dialog();
 t("E11 after picking valid cars it saves", [30, 3, null, -1, 0], cfg("entrylist").entries.map((x) => x.forcedCarModel ?? null));
-t("E11 the form is rebuilt without the old values", false, lists("entrylist", "car").slice(0, 2).some((s) => labels(s).some((l) => /not in list/.test(l))));
+t("E11 the form is rebuilt without the old values", false, lists("entrylist", "car").slice(0, 2).some((s) => labels(s).some((l) => /Custom Value/.test(l))));
 JS
 ```
 
@@ -362,7 +371,7 @@ const text = (tab) => body(tab).querySelector("textarea");
 // For each tab: a change made in Advanced JSON, and one made in the form.
 const CASES = {
   settings: [(d) => { d.carGroup = "GT9"; }, () => pick(lists("settings", "carGroup")[0], "GT3"), (d) => { d.carGroup = "GT3"; }],
-  event: [(d) => { d.track = "new_track"; d.sessions[0].dayOfWeekend = 5; }, () => pick(lists("event", "track")[0], "Spa"), (d) => { d.track = "spa"; }],
+  event: [(d) => { d.track = "new_track"; d.sessions[0].dayOfWeekend = 3; }, () => pick(lists("event", "track")[0], "Spa"), (d) => { d.track = "spa"; }],
   eventRules: [(d) => { d.qualifyStandingType = 5; }, () => pick(lists("eventRules", "qualifyStandingType")[0], "Average lap"), (d) => { d.qualifyStandingType = 2; }],
   entrylist: [(d) => { d.entries[1].forcedCarModel = 95; }, () => pick(lists("entrylist", "car")[1], "Ferrari 296 GT3"), (d) => { d.entries[1].forcedCarModel = 32; }],
   bop: [(d) => { d.entries[0].track = "new_track"; d.entries[0].carModel = 95; }, () => pick(lists("bop", "car")[0], "Ford Mustang GT3"), (d) => { d.entries[0].carModel = 36; }],
@@ -415,12 +424,12 @@ t("F7 unlisted values applied as they are", ["GT5", "other_track", 0.25, 98, 0, 
   applied.entrylist.entries[0].forcedCarModel, applied.entrylist.entries[0].drivers[0].driverCategory, applied.bop.entries[0].track, applied.bop.entries[0].carModel]);
 const go = async (tab) => { showTab(tab); await settle(); }; // like a click in the menu: no page reload
 await go("event");
-t("F7 the open page shows them", ["other_track (not in list)", "0.25 (not in list)"], ["track", "cloudLevel"].map((k) => shown(lists("event", k)[0])));
+t("F7 the open page shows them", ["other_track (Custom Value)", "0.25 (Custom Value)"], ["track", "cloudLevel"].map((k) => shown(lists("event", k)[0])));
 for (const k of Object.keys(applied)) { await go(k); await save(k); }
 t("F7 and forms keep them", [], Object.keys(applied).flatMap((k) => diff(applied[k], cfg(k), k)));
 await apply("Listed"); await go("event");
 t("F8 after a preset with listed values no extra option is left", ["Spa", "Light Clouds", false], [shown(lists("event", "track")[0]), shown(lists("event", "cloudLevel")[0]),
-  ["track", "cloudLevel"].some((k) => labels(lists("event", k)[0]).some((l) => /not in list/.test(l)))]);
+  ["track", "cloudLevel"].some((k) => labels(lists("event", k)[0]).some((l) => /Custom Value/.test(l)))]);
 JS
 ```
 
@@ -434,7 +443,7 @@ const cars = () => rows().map((r) => r.slice(1).filter((c) => !c.startsWith("#")
 await open("dashboard"); await loadDashboard(); await settle();
 t("G1 one row per driver, with race numbers", ["Driver1 Test #1", "Driver2 Test #2", "Driver3 Test #3", "Driver4 Test #4", "Driver5 Test #4", "Driver6 Test #5"],
   rows().map((r) => `${r[0]} ${r.find((c) => c.startsWith("#"))}`));
-t("G1 unlisted car shown, any and absent left out", ["Car 99 (not in list)", "Ford Mustang GT3", "", "", "", "Porsche 991 GT3 R"], cars());
+t("G1 unlisted car shown, any and absent left out", ["Car 99 (Custom Value)", "Ford Mustang GT3", "", "", "", "Porsche 991 GT3 R"], cars());
 const cards = document.querySelector("#live-cards");
 t("G2 track and car group as they are", [true, true], [/<img src=x/i.test(cards.textContent), cards.textContent.includes("LMP")]);
 t("G2 HTML is only text", [0, "undefined"], [document.querySelectorAll("img").length, typeof window.PWN]);
@@ -447,7 +456,7 @@ pathlib.Path(".qa/data/cfg/current/entrylist.txt").write_bytes(("\ufeff" + json.
 PY
 node docs/qa_page.js <<'JS'
 await loadDashboard(); await settle();
-t("G3 numbers as text, null and HTML as the car", ["Audi R8 LMS", "", "Car 99 (not in list)", "Audi R8 LMS GT2", "", "Porsche 991 GT3 R", ""],
+t("G3 numbers as text, null and HTML as the car", ["Audi R8 LMS", "", "Car 99 (Custom Value)", "Audi R8 LMS GT2", "", "Porsche 991 GT3 R", ""],
   document.querySelectorAll("#clients-list .client-row").map((r) => r.children.slice(1).map((c) => c.textContent).join()));
 t("G3 HTML is only text", 0, document.querySelectorAll("img").length);
 JS
@@ -587,11 +596,11 @@ The command line already covers what the forms read and write. This section conf
 | --- | --- | --- |
 | W1 | Run `rm -rf .qa/before && cp -R .qa/data/cfg .qa/before`, reload the page, run snippet 1 in it, then the comparison below | The snippet returns `saved ✓` five times and `PWN: "undefined"`. Five PASS lines. |
 | W2 | Balance of Performance: set the car list of the first row to Ford Mustang GT3 with `form_input`, click Save | `GET /api/config/bop` has `carModel` 36 in the first entry, as a number |
-| W3 | Set the same list to `99 (not in list)`, which is its last option, and click Save | 99 is back in the first entry, as a number |
-| W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (not in list)` is last and selected on the first card, and on no other card. |
-| W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (not in list)`. Its options no longer include the HTML text. |
+| W3 | Set the same list to `99 (Custom Value)`, which is its last option, and click Save | 99 is back in the first entry, as a number |
+| W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (Custom Value)` is last and selected on the first card, and on no other card. |
+| W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (Custom Value)`. Its options no longer include the HTML text. |
 | W6 | Race Weekend, Advanced JSON: delete the `track` line and Save. Accept the question. | Dialog "Not saved" with "Race Weekend — track: is missing…". The text stays in the editor. The file still has a track. |
-| W7 | Dashboard | Driver1 has the chip "Car 99 (not in list)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
+| W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide. That is the fixed minimum in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
 | W9 | Read the console messages | No errors, apart from the 422 of W6 |
 | W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
@@ -652,7 +661,9 @@ window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === "PUT
 
 Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are any difference in C1, C3 or W1, any failure in D or F, HTML that runs, and a failure in the two other plans. Then run `python3 docs/qa_server.py clean`.
 
-**Validation runs, 2026-12-21**, on macOS with Node 26. "Prototype" is the design's code (`qa_run.py proto`), "unchanged app" is `8362c4b`.
+**With the changes for issue #5, 2026-12-21:** 201 pass, 0 fail on the prototype of [value-ranges-design.md](value-ranges-design.md). On the app before issue #5 (`1d6ea99`), 152 pass and 49 fail: the new label, and the values that are now refused. Browser tests were not repeated.
+
+**Validation runs for issue #4, 2026-12-21**, on macOS with Node 26, before the changes for issue #5. "Prototype" is the design's code (`qa_run.py proto`), "unchanged app" is `8362c4b`.
 
 | Group | Prototype | Unchanged app: pass / fail | What passes on the unchanged app |
 | --- | --- | --- | --- |

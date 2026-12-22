@@ -1,7 +1,7 @@
 """Seed data for docs/track-car-lists-test-plan.md.
 
 Loaded by `python3 docs/qa_server.py reset track_car_lists`. `qa` is the qa_server
-module; the base data already exists. The live files hold 23 values that the lists
+module; the base data already exists. The live files hold 21 values that the lists
 do not have, or that are absent, all of which the save check accepts. Everything
 else is written the way the forms write it, so saving a form unchanged must not
 change its file at all.
@@ -21,8 +21,7 @@ def entry(n, *drivers, **more):
 def seed(qa):
     live = qa.configs("LIVE", HTML, "LMP", 0, 17, 9500)
     event = live["event"]
-    event.update(cloudLevel=0.37, weatherRandomness=9, metaData="", futureKey={"a": [1, None]})
-    event["sessions"][0]["dayOfWeekend"] = 0
+    event.update(cloudLevel=0.37, metaData="", futureKey={"a": [1, None]})
     del event["sessions"][1]["dayOfWeekend"]
     live["eventRules"] = {
         "qualifyStandingType": 7, "mandatoryPitstopCount": 1, "tyreSetCount": 4, "isRefuellingAllowedInRace": 1,

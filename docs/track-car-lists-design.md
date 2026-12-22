@@ -4,6 +4,8 @@ Status: implemented on 2026-12-21, not yet merged. Written against commit `8362c
 
 Test plan: [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 
+**Changed since by [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5)** ([value-ranges-design.md](value-ranges-design.md)). This document describes issue #4 as it was built. Two things in it are no longer true: the label "(not in list)" is now "(Custom Value)", and cloud level, weather randomness and day are refused outside their limits.
+
 ## 1. Summary
 
 The track list and the car list match the current game: 25 tracks and 54 cars, in GT3, GT4, GT2, GTC and TCX.
