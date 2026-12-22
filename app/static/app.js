@@ -142,6 +142,55 @@ const FIELDS = {
   ],
 };
 
+/* Fields of the rows in lists. The tables and cards take their labels from here, and so do the
+   comparisons in the save dialog and in a preset's Preview. */
+const SESSION_FIELDS = [
+  { key: "sessionType", label: "Type", options: SESSION_TYPES, hint: "P = Practice, Q = Qualifying, R = Race" },
+  { key: "dayOfWeekend", label: "Day", options: SESSION_DAYS, hint: "Which weekend day the session runs on — affects grip and weather simulation" },
+  { key: "hourOfDay", label: "Hour", hint: "Session start hour (0-23)" },
+  { key: "sessionDurationMinutes", label: "Duration (min)", hint: "Session length in minutes" },
+  { key: "timeMultiplier", label: "Time Multiplier", hint: "How fast session time advances relative to real time (0-24)" },
+];
+const DRIVER_FIELDS = [
+  { key: "playerID", label: "Steam64 ID", hint: "Player's Steam ID with an 'S' in front, e.g. S76561198000000000" },
+  { key: "firstName", label: "First Name", hint: "Used when overriding driver info" },
+  { key: "lastName", label: "Last Name", hint: "Used when overriding driver info" },
+  { key: "shortName", label: "Short Name", hint: "In-car HUD name, used when overriding driver info" },
+  { key: "driverCategory", label: "Category", options: DRIVER_CATEGORIES, hint: "Driver rating category (bronze to platinum)" },
+  { key: "nationality", label: "Nationality", options: NATIONALITIES, hint: "Not in the Kunos handbook, so the game may ignore it" },
+];
+const ENTRY_FIELDS = [
+  { key: "raceNumber", label: "Race Number", hint: "1–998, blank = driver picks" },
+  { key: "forcedCarModel", label: "Car", options: CARS },
+  { key: "ballastKg", label: "Ballast (kg)", hint: "-40 to 100" },
+  { key: "restrictor", label: "Restrictor (%)", hint: "0–20" },
+  { key: "defaultGridPosition", label: "Grid Position", hint: "blank = auto without qualy" },
+  { key: "customCar", label: "Custom Car", hint: "livery file in cfg/cars/" },
+  { key: "overrideCarModelForCustomCar", label: "Override Custom Car Model", options: [[1, "On"], [0, "Off"], [undefined, "Default (On)"]], flag: true,
+    hint: "Only used with a Custom Car. On: everyone drives the car model in that file. Off: the driver picks the car, and only the team name and livery are applied." },
+  { key: "overrideDriverInfo", label: "Override Driver Info", type: "toggle", hint: "Use the names and category below instead of the player's own" },
+  { key: "isServerAdmin", label: "Server Admin", type: "toggle", hint: "Automatically elevated to server admin when this driver joins" },
+  { key: "drivers", fields: DRIVER_FIELDS },
+];
+const BOP_FIELDS = [
+  { key: "track", label: "Track", options: TRACKS, hint: "Circuit this BoP entry applies to" },
+  { key: "carModel", label: "Car", options: BOP_CARS, hint: "Car model this BoP entry applies to" },
+  { key: "ballastKg", label: "Ballast (kg)", hint: "Kilograms added for this track/car combination" },
+  { key: "restrictor", label: "Restrictor (%)", hint: "Engine power reduction in %" },
+];
+const FORCE_ENTRY_LIST = { key: "forceEntryList", label: "Force Entry List", type: "toggle", hint: "Reject drivers not on the list — private servers only" };
+
+/* Every setting of a file that the form has a label for. `fields`: the settings of a row in a list. */
+const fieldsOf = (file) => [...(FIELDS[file] || []), ...({
+  event: [{ key: "sessions", fields: SESSION_FIELDS }],
+  entrylist: [FORCE_ENTRY_LIST, { key: "entries", fields: ENTRY_FIELDS }],
+  bop: [{ key: "entries", fields: BOP_FIELDS }],
+}[file] || [])];
+/* The options of a field as [[value, label], …]. */
+const optionsOf = (field) => field.options.map((o) => (Array.isArray(o) ? o : [o, prettyName(o)]));
+/* Labels of a table's columns. The texts are ours, so they may go in as HTML. */
+const headCells = (fields) => fields.map((f) => `<th>${f.label} ${tipHtml(f.hint)}</th>`).join("");
+
 const CONFIG_TABS = [
   { id: "settings", label: "Server", icon: "🏷️", file: "settings" },
   { id: "configuration", label: "Network", icon: "🌐", file: "configuration" },
@@ -157,6 +206,7 @@ const CONFIG_TABS = [
 
 const loadedData = {}; // file name -> last loaded JSON
 const unsavedIn = {}; // file name -> function: does its tab hold changes that were not saved?
+const notSaved = {}; // file name -> lists of changes that were taken out of its tab, see notSavedBox()
 let liveTimer = null;
 
 /* ---------- helpers ---------- */
@@ -168,7 +218,8 @@ function toast(msg, kind = "ok") {
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
 
-async function api(path, opts = {}) {
+/* `withVersion`: answer { body, version }, for a config file. */
+async function api(path, opts = {}, withVersion = false) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw Object.assign(new Error("Not authenticated"), { status: 401 }); }
   const body = await r.json().catch(() => {
@@ -178,10 +229,11 @@ async function api(path, opts = {}) {
     return {};
   });
   if (!r.ok) throw apiError(r.status, body);
-  return body;
+  return withVersion ? { body, version: r.headers?.get("X-Config-Version") } : body;
 }
 
-/* Turn an error answer into an Error. A detail object carries a problem list or an unreadable file. */
+/* Turn an error answer into an Error. A detail object carries a problem list, an unreadable file,
+   or what was changed in the file since it was loaded. */
 function apiError(status, body) {
   const d = body.detail;
   const obj = d && typeof d === "object" && !Array.isArray(d) ? d : null;
@@ -191,6 +243,7 @@ function apiError(status, body) {
   err.problems = obj?.problems || null;
   err.count = obj?.count || 0;
   err.unreadable = obj?.unreadable || null;
+  err.changed = obj?.changed || null;
   return err;
 }
 
@@ -387,43 +440,59 @@ function showTab(id) {
    Config editors (form + JSON fallback)
    ============================================================ */
 async function loadConfig(name, tabId) {
-  const body = $("#body-" + tabId);
   delete unsavedIn[name]; // it reads the controls that are removed here
-  body.innerHTML = '<p class="muted">loading…</p>';
-  let data;
-  let problems = null;
-  try {
-    // The problems request only adds a warning, so its own failure is ignored.
-    const [values, check] = await Promise.all([
-      api("/api/config/" + name),
-      api(`/api/config/${name}/problems`).catch(() => null),
-    ]);
-    data = values;
-    if (check && check.count) problems = check;
-  } catch (e) {
-    // Nothing stays cached, not even what was just saved, so opening the tab again reads the file again.
-    delete loadedData[name];
-    if (e.unreadable) {
-      renderEditor(name, tabId, {}, { message: e.message, ...e.unreadable });
-      return;
-    }
-    // No form and no Save: there is nothing to edit that would be safe to write back.
-    body.replaceChildren(
-      el("div", { class: "repair-warning", role: "alert" },
-        el("p", {}, "Could not load this file"), el("p", {}, e.message)),
-      el("button", { class: "primary", onclick: () => loadConfig(name, tabId) }, "Try Again"));
-    return;
-  }
-  loadedData[name] = data;
-  renderEditor(name, tabId, data, null, problems);
+  $("#body-" + tabId).innerHTML = '<p class="muted">loading…</p>';
+  let read;
+  try { read = await readConfig(name); } catch (e) { showLoadError(name, tabId, e); return; }
+  showConfig(name, tabId, read);
 }
 
-/* `unreadable` ({message, line, column, text}) opens repair mode for a file that is not
+/* Read a config file without touching its tab: { data, version, unreadable, problems }. The version
+   names the state of the file that the data came from; the server compares it when the tab is saved.
+   Throws when there is nothing to show. */
+async function readConfig(name) {
+  try {
+    // The problems request only adds a warning, so its own failure is ignored.
+    const [{ body, version }, check] = await Promise.all([
+      api("/api/config/" + name, {}, true),
+      api(`/api/config/${name}/problems`).catch(() => null),
+    ]);
+    return { data: body ?? {}, version, unreadable: null, problems: check?.count ? check : null };
+  } catch (e) {
+    if (!e.unreadable) throw e;
+    return { data: {}, version: e.unreadable.version, unreadable: { message: e.message, ...e.unreadable }, problems: null };
+  }
+}
+
+/* Fill a tab with what readConfig() returned. `after`: see renderEditor(). */
+function showConfig(name, tabId, read, after) {
+  // An unreadable file is not cached, so opening the tab again reads the file again.
+  if (read.unreadable) delete loadedData[name];
+  else loadedData[name] = read.data;
+  delete unsavedIn[name];
+  renderEditor(name, tabId, read, after);
+}
+
+/* No form and no Save: there is nothing to edit that would be safe to write back. */
+function showLoadError(name, tabId, e) {
+  // Nothing stays cached, not even what was just saved, so opening the tab again reads the file again.
+  delete loadedData[name];
+  delete unsavedIn[name];
+  $("#body-" + tabId).replaceChildren(
+    ...notSavedBoxes(name),
+    el("div", { class: "repair-warning", role: "alert" },
+      el("p", {}, "Could not load this file"), el("p", {}, e.message)),
+    el("button", { class: "primary", onclick: () => loadConfig(name, tabId) }, "Try Again"));
+}
+
+/* `unreadable` ({message, line, column, text, version}) opens repair mode for a file that is not
    valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
-   At most one of the two is set. */
-function renderEditor(name, tabId, data, unreadable = null, problems = null) {
+   At most one of the two is set. `after`, when an answer to the save dialog led here: `inJson` shows
+   Advanced JSON, `state` is the text beside Save, `focus` is "box", "save" or "view". */
+function renderEditor(name, tabId, { data, version, unreadable, problems }, after = {}) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
+  body.append(...notSavedBoxes(name));
 
   if (unreadable) {
     const how = unreadable.text == null
@@ -461,11 +530,30 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
   // the value the form fills in for it, as JSON (undefined when the form leaves it out).
   // `carried`: a switch between the views carried changes over that are still not saved.
   let text, values, carried = false, saved = data;
+  // What the file held when this tab loaded or last saved it, for the server to compare. null in
+  // repair mode. `version` says the same in one word. Without one, the server compares `base` alone.
+  let base = unreadable ? null : isRow(data) ? data : {};
+  version ||= "unknown";
+  // `edits`: settings the user changed before the last switch between the views. `untouched`: what
+  // the form gives when nobody has touched it. It fills in settings that the file does not have and
+  // turns some text into numbers, and none of that is the user's change.
+  let edits = new Set(), untouched = {};
+  // The settings that the user has changed, if `now` is what the visible view holds.
+  const editsIn = (now, inJson) => {
+    const before = JSON.parse(inJson ? text : values), own = inJson ? base : untouched;
+    const out = new Set(edits);
+    for (const k of new Set([...Object.keys(before), ...Object.keys(now)])) {
+      if (sameSetting(now[k], before[k])) continue;
+      if (sameSetting(now[k], own[k])) out.delete(k); else out.add(k);
+    }
+    return out;
+  };
   const deleted = new Map();
   const setAgain = (k, now) => k in now && JSON.stringify(now[k]) !== deleted.get(k);
   const forgetSetAgain = (now) => { for (const k of [...deleted.keys()]) if (setAgain(k, now)) deleted.delete(k); };
   const formValues = () => JSON.stringify(collectForm(name, data));
   const inLine = () => { text = ta.value; values = formValues(); };
+  const nothingEdited = () => { edits = new Set(); untouched = JSON.parse(values); };
   const jsonShown = () => !jsonWrap.classList.contains("hidden");
   // The text as JSON, or undefined after saying what is wrong with it.
   const readText = () => {
@@ -511,40 +599,106 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       if (reset.length) parts.push(`Saving resets ${count(reset)} that you deleted in Advanced JSON: ${names(reset)}.`);
       if (!confirm(`${parts.join(" ")} Save anyway?`)) return;
     }
-    state.textContent = "saving…";
-    // Lock the whole tab until the answer is in. The code below replaces the other view, or
-    // the whole tab, and must not overwrite anything typed or saved in the meantime.
+    // The user's changes. Without a file to compare with, in repair mode, there are none to name.
+    const changed = base && isRow(out) ? [...editsIn(out, inJson)].filter((k) => !sameSetting(out[k], base[k])) : [];
+    await send(out, inJson, changed);
+  };
+
+  /* Lock the whole tab until the answer is in. The code after it replaces the other view, or
+     the whole tab, and must not overwrite anything typed or saved in the meantime. */
+  const lock = () => {
     body.inert = true;
-    const unlock = () => {
+    return () => {
       body.inert = false;
       if (document.activeElement === document.body) saveBtn.focus({ preventScroll: true }); // the lock took it away
     };
-    try {
-      await api("/api/config/" + name, { method: "PUT", body: JSON.stringify({ data: out }) }).finally(unlock);
-      const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
-      loadedData[name] = out;
-      state.textContent = "saved ✓";
-      toast(name + " saved", "ok");
-      if (outdated || problems) loadConfig(name, tabId); // drop the warning, show the normal form
-      else {
-        // Bring the other view up to date, so that saving it does not undo this save.
-        data = saved = out;
-        carried = false;
-        deleted.clear();
-        if (inJson) buildForm();
-        else ta.value = JSON.stringify(out, null, 2);
-        inLine();
-      }
-    } catch (e) {
-      if (e.problems) {
-        state.textContent = "⚠ not saved";
-        showProblems("Not saved", e,
-          inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
-      } else {
-        state.textContent = "⚠ " + e.message;
-        toast("Save failed: " + e.message, "err");
-      }
+  };
+  const put = (out, changed, answer) => api(`/api/config/${name}/save`, { method: "PUT",
+    body: JSON.stringify({ data: out, version, base, changed, ...answer }) });
+
+  /* Send a save. If it would undo a newer change, nothing is written and the user is asked. */
+  const send = async (out, inJson, changed) => {
+    state.textContent = "saving…";
+    const unlock = lock();
+    let reply;
+    try { reply = await put(out, changed).finally(unlock); } catch (e) {
+      if (!e.changed) { saveFailed(e, inJson); return; }
+      state.textContent = "⚠ not saved";
+      // A preset applied meanwhile took this tab out of the cache. It stays as it is while the user decides.
+      if (!unreadable) loadedData[name] ??= saved;
+      askAboutNewer(question(out, inJson, changed, e.changed));
+      return;
     }
+    savedAs(out, inJson, reply);
+  };
+
+  /* The tab after the file was replaced by `out`. */
+  const savedAs = (out, inJson, reply) => {
+    const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
+    loadedData[name] = out;
+    state.textContent = "saved ✓";
+    toast(name + " saved", "ok");
+    if (outdated || problems) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
+    // Bring the other view up to date, so that saving it does not undo this save.
+    data = saved = base = out;
+    version = reply.version || "unknown"; // the reply to a save that worked can be unreadable
+    carried = false;
+    deleted.clear();
+    if (inJson) buildForm();
+    else ta.value = JSON.stringify(out, null, 2);
+    inLine();
+    nothingEdited();
+  };
+
+  const saveFailed = (e, inJson) => {
+    if (e.problems) {
+      state.textContent = "⚠ not saved";
+      showProblems("Not saved", e,
+        inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
+    } else {
+      state.textContent = "⚠ " + e.message;
+      toast("Save failed: " + e.message, "err");
+    }
+  };
+
+  /* What askAboutNewer() needs to ask about a refused save and to carry out the answer. */
+  const question = (out, inJson, changed, found) => {
+    const conflicts = found.settings.filter((s) => s.group === "conflict").map((s) => s.key);
+    const answered = (choice) => put(out, changed, { choice, seen: found.version });
+    return {
+      name, out, changed, found, base, repair: Boolean(unreadable),
+      again: (e) => question(out, inJson, changed, e.changed),
+      failed: (e) => saveFailed(e, inJson),
+      // Each returns what is left to do once the dialog is closed, or throws and has changed nothing here.
+      async saveAll() {
+        const reply = await answered("all");
+        return () => savedAs(out, inJson, reply);
+      },
+      async saveUnconflicted() {
+        await answered("unconflicted");
+        if (conflicts.length) (notSaved[name] ||= []).unshift({ kind: "partly", keys: conflicts, base, out });
+        // The changes are in the file from here on, so a failure below must not look like a failed save.
+        let read, error;
+        try { read = await readConfig(name); } catch (e) { error = e; }
+        return () => {
+          if (conflicts.length) toast("Some of your changes were not saved", "err");
+          else toast("Your changes were added to the newer settings", "ok");
+          if (error) { showLoadError(name, tabId, error); return; }
+          showConfig(name, tabId, read, { inJson, state: conflicts.length ? "⚠ partly saved" : "saved ✓",
+            focus: conflicts.length ? "box" : "save" });
+        };
+      },
+      async load() {
+        const read = await readConfig(name);
+        // Compared with what was just read, which can be newer than what the dialog showed.
+        const lost = changed.filter((k) => read.unreadable || !sameSetting(out[k], read.data?.[k]));
+        return () => {
+          if (lost.length) notSaved[name] = [{ kind: "loaded", keys: lost, base, out }];
+          else { delete notSaved[name]; toast("Newer settings loaded", "ok"); }
+          showConfig(name, tabId, read, { inJson, focus: lost.length ? "box" : "view" });
+        };
+      },
+    };
   };
   saveBar.append(saveBtn, state);
 
@@ -560,6 +714,7 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
     if (jsonShown() || !numbersReadable("Cannot switch to Advanced JSON")) return;
     if (formValues() !== values) {
       const now = collectForm(name, data);
+      edits = editsIn(now, false);
       forgetSetAgain(now);
       ta.value = JSON.stringify(now, null, 2);
       inLine();
@@ -573,6 +728,7 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
       const next = readText();
       if (next === undefined) return;
       if (!isRow(next)) { toast("The text must be a JSON object, with { and } around the settings.", "err"); return; }
+      edits = editsIn(next, true);
       const removed = removedKeys(JSON.parse(text), next);
       forgetSetAgain(next);
       data = next;
@@ -594,10 +750,168 @@ function renderEditor(name, tabId, data, unreadable = null, problems = null) {
     if (unreadable.text != null) selectLine(ta, unreadable.line); // after the editor is shown and in the page
   } else {
     inLine(); // collectForm() finds the controls only once they are in the page
+    nothingEdited();
     // A number field that holds "1e" reads as empty, so it is looked at separately.
     unsavedIn[name] = () => carried || (jsonShown() ? ta.value !== text
       : formValues() !== values || unreadableNumbers(name, formWrap).length > 0);
+    if (after.inJson) show(true);
   }
+  if (after.state) state.textContent = after.state;
+  if (after.focus === "box") body.querySelector(".not-saved-box")?.focus();
+  if (after.focus === "save") saveBtn.focus({ preventScroll: true });
+  if (after.focus === "view") (jsonShown() ? jsonBtn : formBtn).focus({ preventScroll: true });
+}
+
+/* ---------- a save that would undo newer changes ---------- */
+/* A value as it counts when settings are compared, with the same rules as config_compare.py: true
+   is 1, null is a missing setting, and the order of names does not matter. */
+const comparable = (v) => Array.isArray(v) ? v.map(comparable)
+  : isRow(v) ? Object.fromEntries(Object.keys(v).filter((k) => v[k] != null).sort().map((k) => [k, comparable(v[k])]))
+    : typeof v === "boolean" ? Number(v) : v;
+const sameSetting = (a, b) => JSON.stringify(comparable(a ?? null)) === JSON.stringify(comparable(b ?? null));
+
+/* `value` with every password in it replaced by whether it differs from `before`. The server sends
+   the newer values in the same form. */
+const isPassword = (key) => key.toLowerCase().includes("password");
+function withoutPasswords(value, before, key = "") {
+  if (isPassword(key)) return value == null ? null : sameSetting(value, before) ? "(not shown)" : "changed (not shown)";
+  if (Array.isArray(value)) return value.map((v, i) => withoutPasswords(v, Array.isArray(before) ? before[i] : null));
+  if (!isRow(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutPasswords(v, isRow(before) ? before[k] : null, k)]));
+}
+
+/* The changes of one setting between two versions of a file, passwords left out. */
+function settingChanges(name, key, before, after, how = {}) {
+  return changesIn(fieldsOf(name), key, withoutPasswords(before, before, key), after, { same: sameSetting, ...how });
+}
+const ownChanges = (name, key, base, out, how) => settingChanges(name, key, base?.[key], withoutPasswords(out[key], base?.[key], key), how);
+
+/* Changes that were taken out of a tab without being saved. This is the only place that still has
+   them, so nothing is shortened. Boxes stay until Dismiss or until the tab is loaded for another reason. */
+function notSavedBox(name, item) {
+  const rows = item.keys.flatMap((k) => ownChanges(name, k, item.base, item.out, { expand: true }));
+  const text = item.kind === "partly"
+    ? "Partly saved. These changes were not saved, because the settings were also changed somewhere else. The newer values were kept. Enter yours again if you still need them:"
+    : "Newer settings loaded. Your changes were not saved. Enter them again if you still need them:";
+  const box = el("div", { class: "repair-warning not-saved-box", tabindex: "-1", role: "group", "aria-label": text },
+    el("p", {}, text),
+    el("div", { class: "newer-changes", tabindex: "0", role: "group", "aria-label": "Changes that were not saved" },
+      ...rows.map((c) => diffRow(c, { words: true, full: true }))),
+    rows.some((c) => c.inList) ? el("p", {}, "Row numbers are those of your list before the newer settings were loaded.") : null,
+    el("button", { type: "button", class: "small", onclick: () => {
+      notSaved[name] = notSaved[name]?.filter((i) => i !== item);
+      if (!notSaved[name]?.length) delete notSaved[name];
+      const tab = box.parentNode;
+      box.remove();
+      tab.querySelector("button.primary")?.focus({ preventScroll: true }); // the selected view
+    } }, "Dismiss"));
+  return box;
+}
+const notSavedBoxes = (name) => (notSaved[name] || []).map((item) => notSavedBox(name, item));
+
+/* Rows of the comparison: conflicts, changes made elsewhere, the user's changes. Empty groups are left out. */
+function newerChanges({ name, out, changed, found, base }) {
+  const of = (group) => found.settings.filter((s) => s.group === group);
+  const theirs = (s) => settingChanges(name, s.key, base?.[s.key], s.now);
+  const yours = (key) => ownChanges(name, key, base, out);
+  const conflicts = of("conflict").flatMap((s) => {
+    const [mine, other] = [yours(s.key), theirs(s)];
+    // One setting: its name once, then both values. A list: the user's rows first, the others can be many.
+    if (mine.length === 1 && other.length === 1 && mine[0].name === other[0].name) {
+      return [diffRow(other[0], { words: true, tag: "elsewhere" }, [mine[0], { words: true, tag: "yours" }])];
+    }
+    return [...mine.map((c) => diffRow(c, { words: true, tag: "yours" })), ...other.map((c) => diffRow(c, { words: true, tag: "elsewhere" }))];
+  });
+  const plain = (changes) => changes.map((c) => diffRow(c, { words: true }));
+  const mine = found.state === "changed" ? of("yours").map((s) => s.key) : changed;
+  const groups = [
+    ["Conflicts: Changed in Both Places", conflicts],
+    ["Changed Elsewhere", plain(of("elsewhere").flatMap(theirs))],
+    ["Your Changes", mine.length || conflicts.length ? plain(mine.flatMap(yours)) : [el("div", { class: "muted" }, "You have no unsaved changes.")]],
+  ];
+  return groups.filter(([, rows]) => rows.length).flatMap(([title, rows]) => [
+    el("div", { class: "diff-section" }, title), ...rows.slice(0, MAX_PREVIEW_ROWS),
+    ...(rows.length > MAX_PREVIEW_ROWS ? [el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`)] : [])]);
+}
+
+/* The texts of the dialog: { title, intro, buttons }, with one text per button. saveUnconflicted
+   without a text has no button. */
+function newerTexts({ name, changed, found, repair }) {
+  const has = (group) => found.settings.some((s) => s.group === group);
+  const file = `${name}.json`, state = found.state;
+  const edits = state === "changed" ? has("yours") || has("conflict") : changed.length > 0;
+  const intro = state === "deleted" ? `${file} was deleted after this tab loaded it. Nothing has been saved yet.`
+    : repair ? `${file} was changed somewhere else after this tab opened it for repair. Nothing has been saved yet.`
+      : state === "unreadable" ? `${file} was changed somewhere else and can no longer be read, so the newer changes cannot be shown. Nothing has been saved yet.`
+        : "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet.";
+  const [shows, showsOnly] = {
+    changed: ["It shows the newer settings", "shows the newer settings in this tab"],
+    deleted: ["It shows the default settings", "shows the default settings in this tab"],
+    unreadable: ["It opens the file's text for repair", "opens the file's text for repair"],
+  }[state];
+  const above = state === "unreadable" ? "above it" : "above them";
+  const load = repair ? "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first."
+    : edits ? `Load Newer Settings saves nothing. ${shows} and lists your changes ${above}.` : `Load Newer Settings ${showsOnly}.`;
+  const all = state === "deleted" ? "⚠ Save Anyway creates the file again from what this tab shows."
+    : state === "unreadable" || repair ? "⚠ Save Anyway replaces the whole file with what this tab shows. A copy of the replaced file is kept in cfg-backups."
+      : "⚠ Save Anyway saves this tab as it is and undoes the newer changes shown here. A copy of the replaced file is kept in cfg-backups.";
+  const offered = state === "changed" && has("yours");
+  const unconflicted = offered
+    ? "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together."
+      + (has("conflict") ? " Conflicts keep the newer value, and yours is listed above the settings." : "")
+    : has("conflict") ? "All your changes conflict with newer ones." : null;
+  return { title: `Not saved: ${configLabel(name)} ${state === "deleted" ? "was deleted" : "has changed"}`, intro, offered, unconflicted, load, all };
+}
+
+/* Ask what to do with a save that would undo newer changes. Nothing is written before the answer, and
+   the tab keeps its edits until the answer has been carried out. `job`: see question() in renderEditor(). */
+function askAboutNewer(job, dialog = null, changedAgain = false) {
+  if (!dialog) {
+    dialog = el("dialog", { class: "import-dialog apply-dialog newer-dialog", "aria-labelledby": "newer-title", "aria-describedby": "newer-intro" });
+    guardDialog(dialog, () => dialog.remove());
+    document.body.appendChild(dialog);
+  }
+  const says = newerTexts(job);
+  const status = el("p", { class: "muted", role: "status" });
+  const error = el("div", { role: "alert" });
+  const choice = (label, doing, work, attrs = {}) => el("button", { type: "button", ...attrs, onclick: async (ev) => {
+    if (dialog._busy || ev.detail > 1) return; // the second click of a double click, perhaps on Save
+    dialog._busy = true;
+    for (const b of buttons) b.disabled = true;
+    status.textContent = doing;
+    error.replaceChildren();
+    let finish, failure;
+    try { finish = await work(); } catch (e) { failure = e; } finally { dialog._busy = false; }
+    if (!dialog.open) dialog.showModal();
+    if (failure?.changed) { askAboutNewer(job.again(failure), dialog, true); return; }
+    if (failure && work === job.load) {
+      for (const b of buttons) b.disabled = false;
+      status.textContent = "";
+      error.appendChild(el("p", { class: "dialog-error" }, `Could not load the newer settings: ${sentence(failure.message)} Your changes are still in the tab.`));
+      ev.target.focus();
+      return;
+    }
+    dialog.close(); // first, because closing gives the focus back to where it was
+    if (failure) job.failed(failure); else finish();
+  } }, label);
+  const cancelBtn = el("button", { type: "button", onclick: (ev) => { if (!(ev.detail > 1)) dialog.close(); } }, "Cancel");
+  const buttons = [
+    ...(says.offered ? [choice("Save Unconflicted Changes", "Saving…", job.saveUnconflicted, { class: "primary" })] : []),
+    choice("Load Newer Settings", "Loading…", job.load, says.offered ? {} : { class: "primary" }),
+    choice("Save Anyway", "Saving…", job.saveAll),
+    cancelBtn, // last, and with the focus, so that pressing Enter by accident changes nothing
+  ];
+  const warn = (text) => el("p", text.startsWith("⚠") ? { class: "dialog-warning" } : {}, text);
+  dialog.replaceChildren(
+    el("h2", { id: "newer-title" }, says.title),
+    ...(changedAgain ? [warn("⚠ The settings changed again while this question was open. Nothing was saved.")] : []),
+    el("p", { id: "newer-intro" }, says.intro),
+    ...(job.repair ? [] : [el("div", { class: "preset-diff newer-changes", tabindex: "0", role: "group", "aria-label": "Comparison" }, ...newerChanges(job))]),
+    ...(says.unconflicted ? [warn(says.unconflicted)] : []), warn(says.load), warn(says.all),
+    status, error, el("div", { class: "dialog-actions" }, ...buttons));
+  if (!dialog.open) dialog.showModal();
+  cancelBtn.focus({ preventScroll: true }); // on a small screen the text must be read first
+  dialog.scrollTop = 0;
 }
 
 /* Labels of the config tabs with unsaved changes. A tab that is not in loadedData is loaded again
@@ -619,8 +933,7 @@ function renderFormEditor(wrap, name, data) {
     field.appendChild(flabel);
     let input;
     if (f.type === "select") {
-      const opts = f.options.map((opt) => (Array.isArray(opt) ? opt : [opt, prettyName(opt)]));
-      input = pickList(opts, val, { "data-key": f.key });
+      input = pickList(optionsOf(f), val, { "data-key": f.key });
     } else if (f.type === "toggle") {
       const row = el("div", { class: "toggle-row" });
       const cb = el("input", { type: "checkbox", "data-key": f.key });
@@ -648,7 +961,7 @@ function renderFormEditor(wrap, name, data) {
   if (name === "event") {
     wrap.appendChild(el("h2", { style: "margin-top:22px" }, "Sessions"));
     const table = el("table", { class: "editor", id: "sessions-table" });
-    table.innerHTML = `<thead><tr><th>Type ${tipHtml("P = Practice, Q = Qualifying, R = Race")}</th><th>Day ${tipHtml("Which weekend day the session runs on — affects grip and weather simulation")}</th><th>Hour ${tipHtml("Session start hour (0-23)")}</th><th>Duration (min) ${tipHtml("Session length in minutes")}</th><th>Time Multiplier ${tipHtml("How fast session time advances relative to real time (0-24)")}</th><th></th></tr></thead><tbody></tbody>`;
+    table.innerHTML = `<thead><tr>${headCells(SESSION_FIELDS)}<th></th></tr></thead><tbody></tbody>`;
     wrap.appendChild(table);
     const tbody = table.querySelector("tbody");
     wrap.appendChild(el("div", { style: "margin-top:8px" },
@@ -782,8 +1095,8 @@ function renderEntryListEditor(wrap, data) {
   cb.checked = data.forceEntryList === 1 || data.forceEntryList === true;
   rememberStored(cb, data.forceEntryList);
   const forceLabel = el("label", {});
-  forceLabel.appendChild(document.createTextNode("Force Entry List"));
-  forceLabel.appendChild(tipIcon("Reject drivers not on the list — private servers only"));
+  forceLabel.appendChild(document.createTextNode(FORCE_ENTRY_LIST.label));
+  forceLabel.appendChild(tipIcon(FORCE_ENTRY_LIST.hint));
   forceRow.append(cb, forceLabel);
   wrap.appendChild(forceRow);
 
@@ -804,7 +1117,9 @@ function addEntryCard(container, saved) {
   card._saved = saved;
 
   const row = el("div", { class: "form-grid" });
-  const mkField = (label, input, hint) => {
+  const fieldOf = (key) => ENTRY_FIELDS.find((f) => f.key === key);
+  const mkField = (key, input) => {
+    const { label, hint } = fieldOf(key);
     const f = el("div", { class: "field" });
     const lab = el("label", {});
     lab.appendChild(document.createTextNode(label));
@@ -830,27 +1145,26 @@ function addEntryCard(container, saved) {
   admin.checked = e.isServerAdmin === 1 || e.isServerAdmin === true;
   admin.dataset.role = "admin";
   const adminLabel = el("label", {});
-  adminLabel.appendChild(document.createTextNode("Server Admin"));
-  adminLabel.appendChild(tipIcon("Automatically elevated to server admin when this driver joins"));
+  adminLabel.appendChild(document.createTextNode(fieldOf("isServerAdmin").label));
+  adminLabel.appendChild(tipIcon(fieldOf("isServerAdmin").hint));
   adminWrap.append(admin, adminLabel);
 
-  const customModel = pickList([[1, "On"], [0, "Off"], [undefined, "Default (On)"]],
+  const customModel = pickList(fieldOf("overrideCarModelForCustomCar").options,
     typeof e.overrideCarModelForCustomCar === "boolean" ? Number(e.overrideCarModelForCustomCar) : e.overrideCarModelForCustomCar,
     { "data-role": "customModel" });
   const overrideWrap = el("div", { class: "toggle-row" });
   const override = el("input", { type: "checkbox", "data-role": "overrideInfo" });
   override.checked = e.overrideDriverInfo === 1 || e.overrideDriverInfo === true;
-  overrideWrap.append(override, el("label", {}, "Override Driver Info",
-    tipIcon("Use the names and category below instead of the player's own")));
+  overrideWrap.append(override, el("label", {}, fieldOf("overrideDriverInfo").label, tipIcon(fieldOf("overrideDriverInfo").hint)));
 
   row.append(
-    mkField("Race Number", raceNumber, "1–998, blank = driver picks"),
-    mkField("Car", car),
-    mkField("Ballast (kg)", ballast, "-40 to 100"),
-    mkField("Restrictor (%)", restrictor, "0–20"),
-    mkField("Grid Position", gridPos, "blank = auto without qualy"),
-    mkField("Custom Car", customCar, "livery file in cfg/cars/"),
-    mkField("Override Custom Car Model", customModel, "Only used with a Custom Car. On: everyone drives the car model in that file. Off: the driver picks the car, and only the team name and livery are applied."),
+    mkField("raceNumber", raceNumber),
+    mkField("forcedCarModel", car),
+    mkField("ballastKg", ballast),
+    mkField("restrictor", restrictor),
+    mkField("defaultGridPosition", gridPos),
+    mkField("customCar", customCar),
+    mkField("overrideCarModelForCustomCar", customModel),
     overrideWrap,
     adminWrap,
   );
@@ -879,12 +1193,7 @@ function addEntryCard(container, saved) {
   const dtable = el("table", { class: "editor drivers" });
   dtable.innerHTML = `<thead><tr>
     <th class="warn-cell" aria-label="Warnings"></th>
-    <th>Steam64 ID ${tipHtml("Player's Steam ID with an 'S' in front, e.g. S76561198000000000")}</th>
-    <th>First Name ${tipHtml("Used when overriding driver info")}</th>
-    <th>Last Name ${tipHtml("Used when overriding driver info")}</th>
-    <th>Short Name ${tipHtml("In-car HUD name, used when overriding driver info")}</th>
-    <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
-    <th>Nationality ${tipHtml("Not in the Kunos handbook, so the game may ignore it")}</th>
+    ${headCells(DRIVER_FIELDS)}
     <th></th>
     </tr></thead><tbody></tbody>`;
   driversWrap.appendChild(el("div", { class: "drivers-scroll" }, dtable));
@@ -946,7 +1255,7 @@ const isBlankRow = (tr) => tr._saved === undefined && !rowChanged(tr);
 
 function renderBoPEditor(wrap, data) {
   const table = el("table", { class: "editor", id: "bop-table" });
-  table.innerHTML = `<thead><tr><th>Track ${tipHtml("Circuit this BoP entry applies to")}</th><th>Car ${tipHtml("Car model this BoP entry applies to")}</th><th>Ballast (kg) ${tipHtml("Kilograms added for this track/car combination")}</th><th>Restrictor (%) ${tipHtml("Engine power reduction in %")}</th><th></th></tr></thead><tbody></tbody>`;
+  table.innerHTML = `<thead><tr>${headCells(BOP_FIELDS)}<th></th></tr></thead><tbody></tbody>`;
   wrap.appendChild(table);
   const tbody = table.querySelector("tbody");
   wrap.appendChild(emptyNote());
@@ -1384,6 +1693,7 @@ async function loadPresets() {
 /* Forget cached config tabs after the live config changed, and refresh the open one. */
 function reloadConfigTabs() {
   for (const k of Object.keys(loadedData)) delete loadedData[k];
+  for (const k of Object.keys(notSaved)) delete notSaved[k];
   const active = $(".tab.active");
   if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
 }
@@ -1774,46 +2084,82 @@ async function deletePreset(p) {
   } catch (e) { toast("Delete failed: " + e.message, "err"); }
 }
 
-/* Human-readable preview of a config value for the diff rows. */
-function fmtVal(v, exact = false) {
-  if (v == null) return "—";
-  const s = typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
-  return s.length > 60 ? s.slice(0, 57) + "…" : s;
+/* A config value as the comparisons show it: as the form does for a tick box or a list to pick from,
+   else as it is stored. `exact` shows text in quotes, for text in lists. `full` never shortens or
+   beautifies it: text in lists then has quotes around it, and nothing else is added. */
+function fmtVal(v, { field, exact = false, full = false } = {}) {
+  if (v == null || (v === "" && !exact)) return "—";
+  if (field?.type === "toggle" && [0, 1, true, false].includes(v)) return Number(v) ? "On" : "Off";
+  if (field?.options) {
+    const options = optionsOf(field), value = listValue(options, field.flag && typeof v === "boolean" ? Number(v) : v);
+    const option = options.find(([o]) => o === value);
+    if (option) return option[1];
+  }
+  const s = typeof v !== "string" ? JSON.stringify(v) : full ? (exact ? `"${v}"` : v) : exact ? JSON.stringify(v) : prettyName(v);
+  return s.length > 60 && !full ? s.slice(0, 57) + "…" : s;
 }
 
-/* One change row: key, then old → new (or just new + a "new" tag). `exact` shows text in
-   quotes as it is stored, for names and file names. */
-function diffRow(key, oldV, newV, exact = false) {
-  const row = el("div", { class: "diff-row" });
-  row.appendChild(el("span", { class: "diff-key" }, key));
-  const vals = el("span", { class: "diff-vals" });
-  if (oldV == null) {
-    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV, exact)));
-    vals.appendChild(el("span", { class: "diff-tag" }, "new"));
-  } else {
-    vals.appendChild(el("span", { class: "diff-old" }, fmtVal(oldV, exact)));
-    vals.appendChild(el("span", { class: "diff-arrow" }, "→"));
-    vals.appendChild(el("span", { class: "diff-new" }, fmtVal(newV, exact)));
-  }
-  row.appendChild(vals);
+/* One change as a row: name, then old → new (or just new + a "new" tag). `change` comes from
+   changesIn(). how: `full` as in fmtVal(); `tag` says whose change it is; `words` adds the words that
+   a screen reader needs, and a tag for a setting that is gone. `second`: another change of the same
+   setting, as [change, how]. */
+function diffRow(change, how = {}, second = null) {
+  const row = el("div", { class: "diff-row" }, el("span", { class: "diff-key" }, change.name));
+  const vals = [diffVals(change, how), ...(second ? [diffVals(...second)] : [])];
+  row.appendChild(second ? el("div", { class: "diff-sides" }, ...vals) : vals[0]);
   return row;
 }
 
-/* The changes between two values of a setting, as [name, old, new, exact]. Lists of rows are compared
-   row by row, by position, because Apply replaces the whole list:
-   ["Entry 2 › Driver 1 › nationality", 2, 14]. */
+function diffVals({ field, before, after, inList, secret }, { full, tag, words } = {}) {
+  const vals = el("span", { class: "diff-vals" });
+  const add = (cls, text) => vals.append(el("span", { class: cls }, text));
+  const say = (text) => { if (words) add("sr-only", text); };
+  if (secret) add("diff-new", "changed (not shown)");
+  else {
+    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList, full }));
+    // Different in the file but alike in the form, such as true and 1: say what the file has.
+    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true, full })));
+    if (before != null) {
+      say("from ");
+      add("diff-old", texts[0]);
+      add("diff-arrow", "→");
+      say(" to ");
+    }
+    add("diff-new", texts[1]);
+    if (before == null) add("diff-tag", "new");
+    if (words && texts[1] === "—") add("diff-tag gone", "removed");
+  }
+  if (tag) add("diff-tag " + tag, tag);
+  return vals;
+}
+
+/* The changes between two values of the setting `key`, as [{ name, field, before, after, secret,
+   inList }]. `fields` are the settings of its level, see fieldsOf(). Names are the labels of the form;
+   a setting without one keeps its own name. Lists of rows are compared row by row, by position,
+   because a save or an apply replaces the whole list: "Entry 2 › Driver 1 › Nationality", 2, 14.
+   how: `same` compares two values; `expand` lists a new row setting by setting. */
 const ROW_NAMES = { entries: "Entry", sessions: "Session", drivers: "Driver" };
-function changesIn(key, before, after, prefix = "") {
-  const same = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSON.stringify(b);
-  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const sameJson = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSON.stringify(b);
+function changesIn(fields, key, before, after, how = {}, prefix = "") {
+  const { same = sameJson, expand = false } = how;
+  const field = fields?.find((f) => f.key === key);
+  const change = (name, a, b, more) => ({ name: prefix + name, before: a, after: b, inList: prefix !== "", ...more });
   if (same(before, after)) return [];
-  if (!ROW_NAMES[key] || !Array.isArray(before) || !Array.isArray(after)) return [[prefix + key, before, after, prefix !== ""]];
+  const old = expand && before == null ? [] : before;
+  if (!ROW_NAMES[key] || !Array.isArray(old) || !Array.isArray(after)) {
+    return [change(field?.label || key, before, after, { field, secret: isPassword(key) })];
+  }
   const out = [];
-  for (let i = 0; i < Math.max(before.length, after.length); i++) {
-    const [a, b, name] = [before[i], after[i], `${prefix}${ROW_NAMES[key]} ${i + 1}`];
-    if (plain(a) && plain(b)) {
-      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out.push(...changesIn(k, a[k], b[k], name + " › "));
-    } else if (!same(a, b)) out.push([name, a, b, true]);
+  for (let i = 0; i < Math.max(old.length, after.length); i++) {
+    const [a, b, name] = [old[i], after[i], `${ROW_NAMES[key]} ${i + 1}`];
+    if (same(a, b)) continue;
+    const from = expand && a == null ? {} : a;
+    const had = out.length;
+    if (isRow(from) && isRow(b)) {
+      for (const k of new Set([...Object.keys(from), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, from[k], b[k], how, `${prefix}${name} › `));
+      if (a != null || out.length > had) continue; // else a new row that is empty
+    }
+    out.push(change(name, a, b, { inList: true }));
   }
   return out;
 }
@@ -1841,13 +2187,14 @@ async function togglePreview(p, card, btn) {
       }
       const rows = [];
       for (const [key, val] of Object.entries(values || {})) {
-        if (!(key in cur)) rows.push([key, null, val]);
-        else rows.push(...changesIn(key, cur[key], val));
+        const fields = fieldsOf(section), field = fields.find((f) => f.key === key);
+        if (!(key in cur)) rows.push({ name: field?.label || key, field, before: null, after: val });
+        else rows.push(...changesIn(fields, key, cur[key], val));
       }
       if (!rows.length) continue;
       changes += rows.length;
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
-      for (const r of rows.slice(0, MAX_PREVIEW_ROWS)) box.appendChild(diffRow(...r));
+      for (const r of rows.slice(0, MAX_PREVIEW_ROWS)) box.appendChild(diffRow(r));
       if (rows.length > MAX_PREVIEW_ROWS) box.appendChild(el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`));
     }
     if (changes) {

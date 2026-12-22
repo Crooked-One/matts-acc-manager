@@ -14,6 +14,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 | --- | --- |
 | `app/main.py` | All routes, grouped under `# ---------- name ----------`, and the login middleware |
 | `app/config_store.py` | Reads, validates and writes the seven `cfg/*.json` files; defaults; backups |
+| `app/config_compare.py` | Compares what a tab loaded, the file and what the tab saves, so that a save cannot undo a newer change |
 | `app/config_rules.py` | The one set of rules for config values: types, limits and the checks used by config saves and presets |
 | `app/preset_store.py` | Presets in `<data>/presets/<slug>.json` |
 | `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |

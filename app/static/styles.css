@@ -136,6 +136,11 @@ textarea.editor {
 }
 .toast.ok { border-color: var(--ok); } .toast.err { border-color: var(--err); }
 .hidden { display: none; }
+/* Words for screen readers only. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 /* ---------- presets ---------- */
 /* Save row: both fields keep room for hints underneath (absolutely positioned),
    so the inputs and the save button all sit on one line. */
@@ -214,6 +219,17 @@ textarea.editor {
 .repair-warning p { margin: 0; }
 .needs-fixing { color: #d9a441; }
 .repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
+
+/* ---------- a save that would undo newer changes (dialog, box above the tab) ---------- */
+.newer-dialog { width: min(700px, calc(100vw - 28px)); } /* room for four long buttons in one row */
+.newer-changes { max-height: 40vh; overflow-y: auto; margin: 12px 0; position: relative; } /* holds .sr-only */
+.newer-changes .diff-key { font-family: inherit; }
+.newer-changes .diff-key, .newer-changes .diff-old, .newer-changes .diff-new { overflow-wrap: anywhere; }
+.not-saved-box .diff-old, .not-saved-box .diff-new { white-space: pre-wrap; } /* the only copy: spaces count */
+.diff-sides { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.diff-tag.elsewhere { background: #2f4a68; color: #d6e6f7; }
+.diff-tag.yours { background: #6b5320; color: #f7e7c4; }
+.diff-tag.gone { background: #6b2f2f; color: #f7d6d6; }
 
 /* ---------- connected drivers (dashboard) ---------- */
 .client-row {
@@ -362,6 +378,9 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   /* Preset save button spans the row when the fields wrap on phones */
   .preset-save-row .primary { flex: 1 1 100%; }
   .diff-key { flex-basis: 100%; }
+  .newer-changes .diff-row { gap: 2px 10px; padding: 7px 0; } /* a name is closer to its own value than to the next name */
+  .newer-changes .diff-sides { flex-basis: 100%; }
+  .not-saved-box button { min-height: 44px; }
   .dialog-actions { flex-direction: column; flex-wrap: nowrap; }
   .dialog-actions button { width: 100%; min-height: 44px; }
 }

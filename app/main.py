@@ -14,9 +14,12 @@ Env vars:
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -26,7 +29,7 @@ from .acc_api import AccApi
 from .activity_log import ActivityLog
 from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_rules import ConfigProblems, check_all, problem
-from .config_store import CONFIG_FILES, ConfigStore, ConfigUnreadable
+from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore, slugify
@@ -90,8 +93,26 @@ class AuthMiddleware(BaseHTTPMiddleware):
 app.add_middleware(AuthMiddleware)
 
 
+@app.exception_handler(RequestValidationError)
+async def request_not_valid(request: Request, e: RequestValidationError):
+    """FastAPI's own answer repeats what was sent, and that can hold passwords."""
+    return JSONResponse({"detail": [{k: err[k] for k in ("type", "loc", "msg")} for err in e.errors()]},
+                        status_code=422)
+
+
 class ConfigUpdate(BaseModel):
     data: dict
+
+
+class ConfigSave(BaseModel):
+    """A save from a tab, with what it loaded. See ConfigStore.save(). The first four have no
+    default, so that a request without them is refused and never saved unchecked."""
+    data: dict
+    version: str
+    base: Any
+    changed: list[str]
+    choice: Literal["unconflicted", "all"] | None = None
+    seen: str = ""
 
 
 class PresetBody(BaseModel):
@@ -185,13 +206,15 @@ def status():
 
 
 @app.get("/api/config/{name}")
-def get_config(name: str):
+def get_config(name: str, response: Response):
     try:
-        return store.read(name)
+        settings, version = store.read_with_version(name)
+        response.headers["X-Config-Version"] = version  # not in the body, which is the file
+        return settings
     except ConfigUnreadable as e:  # the page offers the text for repair
         text = e.text if len(e.text) <= MAX_IMPORT_BYTES else None
         raise HTTPException(422, {"message": str(e), "unreadable": {
-            "line": e.line, "column": e.column, "text": text}}) from e
+            "line": e.line, "column": e.column, "text": text, "version": e.version}}) from e
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
@@ -217,12 +240,29 @@ def get_all_configs():
 
 @app.put("/api/config/{name}")
 def put_config(name: str, body: ConfigUpdate, request: Request):
+    """Replace a file whatever it holds by now, for scripts and for pages opened before
+    save_config() existed."""
+    return _write_config(name, request, lambda: store.write(name, body.data))
+
+
+@app.put("/api/config/{name}/save")
+def save_config(name: str, body: ConfigSave, request: Request):
+    """Save from a tab. 409 if that would undo a change made after the tab loaded the file.
+    A route of its own: a server without the check then refuses it instead of saving."""
+    return _write_config(name, request, lambda: store.save(
+        name, body.data, body.version, body.base, body.changed, body.choice, body.seen))
+
+
+def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     try:
-        result = store.write(name, body.data)
+        result = write()
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
         raise HTTPException(400, str(e)) from e
+    except ConfigChanged as e:
+        raise HTTPException(409, {"message": str(e), "changed": {
+            "state": e.state, "version": e.version, "settings": e.settings}}) from e
     except ConfigProblems as e:
         raise _refused(e, "Nothing was saved. Fix these settings and save again.") from e
     except ValueError as e:
@@ -399,23 +439,24 @@ def presets_apply(name: str, request: Request):
         raise _refused(ConfigProblems(problems), "No changes were made. Some settings in this preset are not "
                        "valid. Delete it, or save it again from corrected settings.")
     # Read and check every section before writing any, so that a bad live file
-    # cannot leave the server half changed.
+    # cannot leave the server half changed. No save may come between reading and writing.
     merged = {}
-    for section, values in configs.items():
-        try:
-            current = store.read(section)
-        except ConfigUnreadable as e:
-            problems.append(problem(section, "", str(e)))
-            continue
-        if not isinstance(current, dict):
-            problems.append(problem(section, "", "must be a JSON object"))
-            continue
-        merged[section] = {**current, **values}
-    problems += [p for section, values in merged.items() for p in store.validate(section, values)]
-    if problems:
-        raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
-                       "their tabs, then apply the preset again.")
-    store.write_many(merged)
+    with store.lock:
+        for section, values in configs.items():
+            try:
+                current = store.read(section)
+            except ConfigUnreadable as e:
+                problems.append(problem(section, "", str(e)))
+                continue
+            if not isinstance(current, dict):
+                problems.append(problem(section, "", "must be a JSON object"))
+                continue
+            merged[section] = {**current, **values}
+        problems += [p for section, values in merged.items() for p in store.validate(section, values)]
+        if problems:
+            raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
+                           "their tabs, then apply the preset again.")
+        store.write_many(merged)
     applied = list(merged)
     activity.record(
         "applied preset",

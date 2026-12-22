@@ -34,6 +34,9 @@ jobs:
       - name: Test preset import and export
         run: python test_preset_transfer.py
 
+      - name: Test saving over newer settings
+        run: python test_config_save.py
+
   build:
     needs: test # a failed test stops the image from being published
     runs-on: ubuntu-latest

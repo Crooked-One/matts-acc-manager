@@ -767,13 +767,13 @@ function diffRow(change, how = {}, second = null) {
   return row;
 }
 
-function diffVals({ field, before, after, exact, secret }, { full, tag, words } = {}) {
+function diffVals({ field, before, after, inList, secret }, { full, tag, words } = {}) {
   const vals = el("span", { class: "diff-vals" });
   const add = (cls, text) => vals.append(el("span", { class: cls }, text));
   const say = (text) => { if (words) add("sr-only", text); };
   if (secret) add("diff-new", "changed (not shown)");
   else {
-    let texts = [before, after].map((v) => fmtVal(v, { field, exact, full }));
+    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList, full }));
     // Different in the file but alike in the form, such as true and 1: say what the file has.
     if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true, full })));
     if (before != null) {
@@ -790,7 +790,7 @@ function diffVals({ field, before, after, exact, secret }, { full, tag, words } 
   return vals;
 }
 
-/* The changes between two values of the setting `key`, as [{ name, field, before, after, exact, secret,
+/* The changes between two values of the setting `key`, as [{ name, field, before, after, secret,
    inList }]. `fields` are the settings of its level, see fieldsOf(). Names are the labels of the form;
    a setting without one keeps its own name. Lists of rows are compared row by row, by position,
    because a save or an apply replaces the whole list: "Entry 2 › Driver 1 › Nationality", 2, 14.
@@ -800,7 +800,7 @@ const sameJson = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSO
 function changesIn(fields, key, before, after, how = {}, prefix = "") {
   const { same = sameJson, expand = false } = how;
   const field = fields?.find((f) => f.key === key);
-  const change = (name, a, b, more) => ({ name: prefix + name, before: a, after: b, exact: prefix !== "", inList: prefix !== "", ...more });
+  const change = (name, a, b, more) => ({ name: prefix + name, before: a, after: b, inList: prefix !== "", ...more });
   if (same(before, after)) return [];
   const old = expand && before == null ? [] : before;
   if (!ROW_NAMES[key] || !Array.isArray(old) || !Array.isArray(after)) {
@@ -816,7 +816,7 @@ function changesIn(fields, key, before, after, how = {}, prefix = "") {
       for (const k of new Set([...Object.keys(from), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, from[k], b[k], how, `${prefix}${name} › `));
       if (a != null || out.length > had) continue; // else a new row that is empty
     }
-    out.push(change(name, a, b, { exact: true, inList: true }));
+    out.push(change(name, a, b, { inList: true }));
 >>>>>>>
 <<<<<<<
         if (!(key in cur)) rows.push([key, null, val]);
@@ -1418,6 +1418,7 @@ The widths and the phone layout are calculated, not seen in a browser. QA checks
 <<<<<<<
 .repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
 =======
+.repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
 
 /* ---------- a save that would undo newer changes (dialog, box above the tab) ---------- */
 .newer-dialog { width: min(700px, calc(100vw - 28px)); } /* room for four long buttons in one row */
@@ -1429,7 +1430,6 @@ The widths and the phone layout are calculated, not seen in a browser. QA checks
 .diff-tag.elsewhere { background: #2f4a68; color: #d6e6f7; }
 .diff-tag.yours { background: #6b5320; color: #f7e7c4; }
 .diff-tag.gone { background: #6b2f2f; color: #f7d6d6; }
-.repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
 >>>>>>>
 <<<<<<<
   .dialog-actions { flex-direction: column; flex-wrap: nowrap; }
