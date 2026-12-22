@@ -43,11 +43,30 @@ Approving the design covers everything up to the QA result, so do not ask for a 
 
 **The user can move the stops.** "Stop after each stage" adds them; "if QA passes, merge and push" removes them. Write it in the state file and follow it for this issue only. A PR to the parent project always needs its own yes, because other people see it.
 
+## Levels
+
+Give every worker both a `model` and an `effort` when you start it. Without them it copies yours, so the cost and care of a stage would depend on how this conversation happened to be started.
+
+| Worker | Model | Effort | Raise the effort to high when |
+| --- | --- | --- | --- |
+| Sync | opus | medium | the trial merge conflicts in `app/` |
+| Design | opus | medium | the change touches passwords, uploads or restarts |
+| Build | opus | medium | the design describes much of the frontend instead of giving its code: this worker then writes both that code and its checks |
+| QA | opus | medium | the change has several parts, or touches passwords, uploads, live config or restarts |
+| Fix | opus | medium | it is the second round on the same problem |
+| Recheck | opus | medium | never |
+| Build and QA on the small route | sonnet | medium | never: if it needs more, it is not a small route |
+| Parent PR | sonnet | medium | never |
+
+If only one stage gets more, make it QA: it is the only independent check and the only one in a browser. Do not go above high or use another model unless the user asks. What the user says about levels goes before this table, for this issue only.
+
+You run at the level the user started you with; opus at medium is enough. Do not change your own level unless the user asks.
+
 ## Start
 
 1. Run `git worktree list`. If there is already a worktree for this issue, go to "Resume".
-2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count main...upstream/main`, `main` against `origin/main`, and `git status --short`. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
-3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking and begin.
+2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count main...upstream/main`, `main` against `origin/main`, `git status --short`, and `echo $CLAUDE_EFFORT` for your own level. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
+3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking and begin. If you are not on opus at medium, add one line saying what you are on, and carry on without waiting.
 4. Make one worktree and one branch for the whole issue. Branch from `main`, or from `origin/main` if that is ahead; if they have diverged, ask.
 
    ```bash
@@ -55,16 +74,16 @@ Approving the design covers everything up to the QA result, so do not ask for a 
    ```
 
    Then call EnterWorktree with that `path`. While you are in the worktree, Claude Code blocks edits and git commands aimed at the main checkout, for you and for every worker, so `main` cannot change before the user says so.
-5. Write `.claude/run/state.md` in the worktree (git ignores it): the issue, route, stops the user moved, and for each stage its status, commit and worker ID. Add the user's decisions in their own words, problems found and what became of each, and what is not tested. Update it whenever one of these changes.
+5. Write `.claude/run/state.md` in the worktree (git ignores it): the issue, route, stops the user moved, and for each stage its status, commit, worker ID, model and effort, with the reason if the effort was raised. Add the user's decisions in their own words, problems found and what became of each, and what is not tested. Update it whenever one of these changes.
 
 ## Run a stage
 
 1. Write the brief from the stage's section in `stages.md`. Name files, commits and decisions; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/worker-rules.md and follow it.`
-2. Start it with the Agent tool: type `general-purpose`, and a description such as "Design #5". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
-3. Tell the user what is running and what comes next, then end your turn. Its report will wake you, so do not poll.
+2. Start it with the Agent tool: type `general-purpose`, a description such as "Design #5", and the `model` and `effort` from "Levels". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
+3. Tell the user what is running, at which level if you raised it, and what comes next, then end your turn. Its report will wake you, so do not poll.
 4. The user may write while a worker runs. Answer, or do what they ask, such as filing an issue. Leave the worktree's files alone until the worker is done. If they change something about the running stage, pass it on with SendMessage.
 5. When the report comes, check it, because it is a claim: new commits, a clean tree, and only the expected files changed. Read the whole design, since you have to describe it faithfully. Read the diff of `app/` after a build or a fix. QA must not have made commits. Rerun a check only if something does not add up.
-6. **NEEDS ANSWERS:** put the worker's questions to the user with AskUserQuestion, each one complete in itself because the picker hides the text above it, then send the answers to that same worker with SendMessage. It still has its context.
+6. **NEEDS ANSWERS:** put the worker's questions to the user with AskUserQuestion, each one complete in itself because the picker hides the text above it, then send the answers to that same worker with SendMessage. It still has its context and its level.
 7. **Unfinished:** send it back once with what is missing. If that fails too, tell the user.
 
 ## Do what the user says, no more and no less
