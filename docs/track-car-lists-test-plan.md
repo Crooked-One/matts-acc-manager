@@ -8,6 +8,8 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16)** ([entry-list-settings-design.md](entry-list-settings-design.md)): empty names of a new driver are left out of the file (E6), and the driver tables are wider and scroll in their own box (W8).
 
+**Changed by [issue #17](https://github.com/Crooked-One/matts-acc-manager/issues/17)**: an empty Entry List or Balance of Performance gets no starting card or row. It shows "No entries yet" and saves as empty (E9, E12 to E14).
+
 ## 1. Start and stop the test copy
 
 ```bash
@@ -39,7 +41,7 @@ One difference is intended (§5.4): a car stored as text, such as `"99"`, is sho
 Known and not part of this feature (§6 and §7). Do not report them as failures:
 
 - The driver category numbers are wrong ([issue #7](https://github.com/Crooked-One/matts-acc-manager/issues/7)). The checks here pass whether or not that is fixed.
-- The Entry List form removes settings it does not show, and drops the category of a driver without a first name. An empty Balance of Performance or Entry List is saved with one row.
+- The Entry List form removes settings it does not show, and drops the category of a driver without a first name.
 - An on/off setting that is absent is written as 0 or its default, and an absent Meta Data as `""`.
 - A top-level setting that is `null` is left out when a form is saved, also one the app does not know.
 - In a session or a Balance of Performance row, an absent number that is not a list is filled in: hour 17, 20 minutes, multiplier 1, ballast and restrictor 0.
@@ -339,10 +341,30 @@ button(document.querySelector("#body-event"), "+ Add Session").click();
 await save("event");
 t("E8 sessions: the other row kept, new one Practice on Friday", [before.event.sessions[0], { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 20, timeMultiplier: 1 }].map((s) => diff(s, {}).sort()), cfg("event").sessions.map((s) => diff(s, {}).sort()));
 
-for (const [tab, role, first] of [["entrylist", "car", "Any (driver chooses)"], ["bop", "car", "Alpine A110 GT4"]]) {
+// E9, E12 to E14 (issue #17): a list with no entries gets no starting row.
+const count = { entrylist: () => cards().length, bop: () => document.querySelectorAll("#bop-table tbody tr").length };
+const notes = (tab) => document.querySelector("#body-" + tab).querySelectorAll("p").filter((p) => p.textContent === "No entries yet").length;
+const NEW = [
+  ["entrylist", "+ Add Car Entry", "Remove This Car", "car", "Any (driver chooses)",
+    { drivers: [{ playerID: "" }], raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 }],
+  ["bop", "+ Add BoP Entry", "✕", "car", "Alpine A110 GT4", { track: "barcelona", carModel: 50, ballastKg: 0, restrictor: 0 }],
+];
+for (const [tab, add, remove, role, first, entry] of NEW) {
+  const tabBody = () => document.querySelector("#body-" + tab);
   setCfg(tab, { entries: [] }); await open(tab);
-  t(`E9 empty ${tab}: one row with starting values`, [first], lists(tab, role).map(shown));
+  t(`E9 empty ${tab}: no row, the text and the Add button`, [0, 1, true], [count[tab](), notes(tab), Boolean(button(tabBody(), add))]);
+  t(`E9 empty ${tab}: saved as empty`, ["saved ✓", []], [await save(tab), cfg(tab).entries]);
+  button(tabBody(), add).click();
+  t(`E13 ${tab}: one row added with starting values`, [1, first], [count[tab](), shown(lists(tab, role)[0])]);
+  t(`E13 ${tab}: saved as one entry`, ["saved ✓", [entry]], [await save(tab), cfg(tab).entries]);
+  setCfg(tab, { entries: [entry] }); await open(tab);
+  button(tabBody(), remove).click();
+  t(`E14 ${tab}: the last row removed`, [0, 1], [count[tab](), notes(tab)]);
+  t(`E14 ${tab}: saved as empty`, ["saved ✓", []], [await save(tab), cfg(tab).entries]);
 }
+setCfg("entrylist", { forceEntryList: 0, entries: [] }); await open("entrylist");
+document.querySelector("#forceEntryList").checked = true;
+t("E12 Force Entry List ticked on an empty list: nothing else changes", ["saved ✓", { forceEntryList: 1, entries: [] }], [await save("entrylist"), cfg("entrylist")]);
 setCfg("event", { track: "spa", sessions: [] }); await open("event");
 t("E9 no sessions: one Practice on Friday", ["Practice", "Friday"], [shown(lists("event", "type")[0]), shown(lists("event", "day")[0])]);
 
