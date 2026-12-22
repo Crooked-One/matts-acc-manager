@@ -363,7 +363,7 @@ class PresetTransferTest(unittest.TestCase):
             self.assertNotIn(private, stored)
         configs = self.saved("mine")["configs"]
         self.assertEqual(configs["entrylist"], SOURCE["entrylist"])  # admin tick kept
-        body["configs"] = {"configuration": {"udpPort": 1}}
+        body.update(configs={"configuration": {"udpPort": 1}}, overwrite=True)
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 422)
 
     def test_old_presets_do_not_change_server_values(self):
@@ -387,6 +387,45 @@ class PresetTransferTest(unittest.TestCase):
         before = len(self.log_lines())
         self.client.post("/api/presets", json={"name": "two\nlines", "configs": EVENT})
         self.assertEqual(len(self.log_lines()), before + 1)
+
+    # ---------- saving asks before replacing (#19) ----------
+    def save_as(self, name, configs=EVENT, **extra):
+        return self.client.post("/api/presets", json={"name": name, "configs": configs, **extra})
+
+    def test_save_does_not_replace_without_overwrite(self):
+        other = {"event": {"track": "spa", "sessions": EVENT["event"]["sessions"]}}
+        for first, second, stem in (("日本", "中国", "preset"), ("Spa (Wet)", "Spa Wet", "spa-wet"),
+                                    ("same", "same", "same")):
+            with self.subTest(second):
+                self.assertEqual(self.save_as(first).status_code, 200)
+                path = DATA / "presets" / f"{stem}.json"
+                before, lines = path.read_bytes(), self.log_lines()
+                for extra in ({}, {"overwrite": False}):
+                    r = self.save_as(second, other, **extra)
+                    self.assertEqual(r.status_code, 409, r.text)
+                    self.assertIn(f"“{stem}” already exists", r.json()["detail"])
+                self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(self.log_lines(), lines)
+
+    def test_save_with_overwrite_replaces_and_says_so(self):
+        first = self.save_as("日本")
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertIs(first.json()["replaced"], False)
+        other = {"event": {"track": "spa", "sessions": EVENT["event"]["sessions"]}}
+        r = self.save_as("中国", other, overwrite=True)
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIs(r.json()["replaced"], True)
+        self.assertEqual(self.listed("preset")["name"], "中国")
+        self.assertEqual(self.listed("preset")["configs"], other)
+        new = self.save_as("brand-new", overwrite=True)  # nothing was there to replace
+        self.assertIs(new.json()["replaced"], False)
+
+    def test_new_name_saves_and_empty_name_is_still_refused(self):
+        self.assertEqual(self.save_as("日本").status_code, 200)  # takes preset.json
+        self.assertEqual(self.save_as("another").status_code, 200)
+        for name in ("", "   ", "a" * 65):
+            with self.subTest(name):
+                self.assertEqual(self.save_as(name).status_code, 422)
 
     # ---------- buttons act on the listed file (QA finding N1) ----------
     def raw_preset(self, stem, content: str):

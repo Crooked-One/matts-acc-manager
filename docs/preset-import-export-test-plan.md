@@ -220,7 +220,7 @@ imp valid-event-only.accpreset.json ev >/dev/null; code -X POST $U/api/presets/e
 q $U/api/config > .qa/cfg.json
 t "D2 missing sections left alone" "suzuka GT4 17 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
 
-t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
+t "D3 plain save still overwrites" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","overwrite":true,"configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
 t "D3 plain save drops server values (changed, Q2)" '{"carGroup":"GTC"}' "$(q $U/api/presets | jq -c '.presets[]|select(.name=="source").configs.settings')"
 t "D3 delete" 200 "$(code -X DELETE $U/api/presets/source)"
 t "D3 delete again" 404 "$(code -X DELETE $U/api/presets/source)"
@@ -300,6 +300,67 @@ t "G4 entries" true "$(ent '{"entrylist":{"entries":[{"raceNumber":5,"drivers":[
 t "G4 empty entries" true "$(ent '{"entrylist":{"entries":[]}}')"
 t "G4 forceEntryList only" false "$(ent '{"entrylist":{"forceEntryList":1}}')"
 t "G4 no entry list" false "$(ent '{"event":{"track":"spa"}}')"
+```
+
+### H. Saving asks before replacing (#19)
+
+The server checks are in `test_preset_transfer.py` (A1). This runs the save panel of the real page. `confirm()` is imitated, so check the dialog itself in a browser.
+
+```sh
+python3 docs/qa_server.py reset preset_transfer >/dev/null && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const panel = () => document.querySelector("#body-presets");
+const inputs = () => panel().querySelectorAll("input");
+const toasted = () => document.querySelector("#toast").textContent;
+const stored = async (file) => (await (await fetch("/api/presets")).json()).presets.find((p) => p.file === file);
+const posts = () => requests.filter((r) => r === "POST /api/presets").length;
+async function saveAs(name, answer = true, label = "") {
+  confirmAnswer = answer;
+  confirms.length = 0;
+  requests.length = 0;
+  document.querySelector("#toast").textContent = "";
+  edit(inputs()[0], name); edit(inputs()[1], label);
+  button(panel(), "💾 Save Current Race Settings as Preset").click();
+  await settle();
+}
+await open("presets");
+
+await saveAs("日本");
+t("H1 a new name saves without a question", [0, 1, "Preset “日本” saved"], [confirms.length, posts(), toasted()]);
+
+await saveAs("中国", false, "China");
+t("H2 another name for the same file asks, and names the preset to go", [1, true, true, true],
+  [confirms.length, confirms[0]?.includes("“日本”"), confirms[0]?.includes("presets/preset.json"), confirms[0]?.includes("cannot be undone")]);
+t("H3 cancel saves nothing, keeps the typed text, shows no toast", [1, "日本", "中国", "China", "", false],
+  [posts(), (await stored("preset")).name, inputs()[0].value, inputs()[1].value, toasted(),
+    button(panel(), "💾 Save Current Race Settings as Preset").disabled === true]);
+
+await saveAs("中国", true, "China");
+t("H4 yes replaces it", [1, 2, "中国", "China", "Preset “中国” replaced", ""],
+  [confirms.length, posts(), (await stored("preset")).name, (await stored("preset")).label, toasted(), inputs()[0].value]);
+
+// Saved elsewhere after the page loaded its list.
+await fetch("/api/presets", { method: "POST", headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ name: "Spa (Wet)", configs: { event: cfg("event") } }) });
+await saveAs("Spa Wet", false);
+t("H5 a list that is out of date still asks, by file name", [1, true, "Spa (Wet)"],
+  [confirms.length, confirms[0]?.includes("“spa-wet”"), (await stored("spa-wet")).name]);
+await saveAs("Spa Wet");
+t("H6 and then says replaced", ["Preset “Spa Wet” replaced", "Spa Wet"], [toasted(), (await stored("spa-wet")).name]);
+
+// Deleted elsewhere after the page loaded its list.
+await fetch("/api/presets/spa-wet", { method: "DELETE" });
+await saveAs("Spa Wet");
+t("H7 nothing to replace: no question, and says saved", [0, "Preset “Spa Wet” saved"], [confirms.length, toasted()]);
+
+// The second request can be refused too.
+setCfg("event", { ...cfg("event"), rain: 5 });
+confirmAnswer = true;
+await saveAs("中国");
+const said = dialog();
+t("H8 a refused replacement shows the problems and keeps the old preset", [true, true, "China", "中国"],
+  [said.includes("Preset not saved"), said.includes("rain: must be a number from 0 to 1"), (await stored("preset")).label, inputs()[0].value]);
+JS
 ```
 
 ## 4. Browser tests
