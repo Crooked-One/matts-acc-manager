@@ -382,7 +382,8 @@ function addSessionRow(tbody, s = { sessionType: "P", dayOfWeekend: 1 }) {
 | Override Driver Info | Tick box before Server Admin |
 | Line above the drivers | "Override Driver Info is off, so the server uses each player's own name and category, not the ones below." Shown only while the box is off; follows the box at once |
 | Nationality | Last column of the drivers. The tip is on the column header |
-| Phone | The driver table is at least 790px wide on screens up to 760px, including the triangle's column from commit 4, and scrolls sideways inside the page as today, when the minimum was 520px |
+| Narrow window or phone | Each column of the driver table has a minimum width, in units that follow the font size, so a full Steam ID (S and 17 digits) and ordinary names can be read at every width, also with the larger font up to 760px. The table scrolls sideways in its own box inside the card when there is no room; the page never does |
+| Hints inside that box | A box that scrolls sideways also cuts off what sticks out above it. So while a tooltip in it is open, the box reaches 80px higher over the lines above, by a padding and an equal negative margin: nothing moves, and clicks still reach those lines. The Nationality hint opens to the left, because the table ends there |
 
 ```md file=README.md
 <<<<<<<
@@ -462,6 +463,11 @@ const NATIONALITIES = [
   const dtable = el("table", { class: "editor drivers" });
 >>>>>>>
 <<<<<<<
+  driversWrap.appendChild(dtable);
+=======
+  driversWrap.appendChild(el("div", { class: "drivers-scroll" }, dtable));
+>>>>>>>
+<<<<<<<
     <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
 =======
     <th>Category ${tipHtml("Driver rating category (bronze to platinum)")}</th>
@@ -494,10 +500,29 @@ const NATIONALITIES = [
 
 ```css file=app/static/styles.css
 <<<<<<<
-  table.editor { min-width: 520px; }
+
+/* ---------- login page ---------- */
 =======
-  table.editor { min-width: 520px; }
-  table.editor.drivers { min-width: 790px; }
+
+/* The driver table never gets narrower than its texts need, here for a full Steam ID (S and 17
+   digits) and ordinary names. It scrolls inside its card when there is no room. */
+.drivers-scroll { overflow-x: auto; }
+.drivers [data-role="playerID"] { min-width: calc(19ch + 18px); }
+.drivers [data-role="firstName"], .drivers [data-role="lastName"] { min-width: 8em; }
+.drivers [data-role="shortName"] { min-width: 5em; }
+.drivers [data-role="category"] { min-width: 7em; }
+.drivers [data-role="nationality"] { min-width: 9em; }
+/* A box that scrolls sideways also cuts off what sticks out above it. While a tooltip is open, the
+   box reaches up over the lines above, so nothing moves, and lets clicks through to them. */
+.drivers-scroll:has(.tip-wrap:hover, .tip-wrap:focus-within) {
+  padding-top: 80px; margin-top: -80px; pointer-events: none;
+}
+.drivers-scroll > table { pointer-events: auto; }
+/* The last hint opens to the left, or it would make the box scroll further */
+.drivers th:nth-last-child(2) .tip-text { left: auto; right: -8px; transform: none; }
+.drivers th:nth-last-child(2) .tip-text::after { left: auto; right: 10px; transform: none; }
+
+/* ---------- login page ---------- */
 >>>>>>>
 ```
 
@@ -907,21 +932,21 @@ async function togglePreview(p, card, btn) {
 | Both views | Edit a hidden setting in Advanced JSON, save, switch to Form, save: nothing undone |
 | Import and export | Form save, save preset, export, import under a new name, apply over a different list: the entry list is equal apart from `isServerAdmin`, which is 0. Import with an override of 2 is refused by name and saves nothing. A driver without a Steam ID, a nationality of 86 and missing settings survive |
 | Preview | One line for one changed nationality, with row names; "No changes" after Apply; more than 50 changes end with "…and N more"; HTML in a name is shown as text |
-| Browser | The triangle is really invisible and not reachable with Tab when hidden; its tooltip opens on hover, Tab and tap, and is not cut off in the first row, at 375px and at about 800px; fields do not shift. The driver table at both widths; the tip on Nationality; keyboard use of the new fields |
+| Browser | The triangle is really invisible and not reachable with Tab when hidden; its tooltip opens on hover, Tab and tap, and is not cut off in the first row, at 375px and at about 800px; fields do not shift. The driver table from 375 to 1440px; the tip on Nationality; keyboard use of the new fields |
 
 **Older checks this contradicts:**
 
 | Plan | Check | Expect instead |
 | --- | --- | --- |
 | `track-car-lists-test-plan.md` | E6 "new card in the file" | The same without `"lastName": ""` and `"shortName": ""`, because empty names of a new driver are left out |
-| `track-car-lists-test-plan.md` | W8 (browser): every table is 520 wide on a phone | The driver tables of the Entry List are 790 wide, the others 520 |
+| `track-car-lists-test-plan.md` | W8 (browser): every table is 520 wide on a phone | The driver tables of the Entry List are wider than 900 and scroll in their own box, the others 520 |
 | `value-ranges-test-plan.md` | Section 2, "Known and not part of this feature": -1 is refused | Remove the line. No check tests it |
 
 No older check finds driver cells by position. Browser steps of the older plans were not run on the prototype.
 
 ## 7. Existing issues nearby
 
-- **#29:** the other hints can still be cut off at phone width, including the new ones on the car fields and the Nationality column.
+- **#29:** the other hints can still be cut off at phone width, including the new ones on the car fields. In the driver table, a column hint at the edge of the scrolling box is cut off at the side until the table is scrolled, at any width where it scrolls.
 - **#17:** an empty list still saves a starting row.
 - **#8:** solved for rows, where text in a number field is now kept and refused. Top-level fields still lose it.
 - **#18:** a form that failed to load still saves an empty list over the file.

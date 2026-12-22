@@ -271,6 +271,24 @@ textarea.editor {
 }
 .tip-wrap:hover .tip-text, .tip-wrap:focus-within .tip-text { display: block; }
 
+/* The driver table never gets narrower than its texts need, here for a full Steam ID (S and 17
+   digits) and ordinary names. It scrolls inside its card when there is no room. */
+.drivers-scroll { overflow-x: auto; }
+.drivers [data-role="playerID"] { min-width: calc(19ch + 18px); }
+.drivers [data-role="firstName"], .drivers [data-role="lastName"] { min-width: 8em; }
+.drivers [data-role="shortName"] { min-width: 5em; }
+.drivers [data-role="category"] { min-width: 7em; }
+.drivers [data-role="nationality"] { min-width: 9em; }
+/* A box that scrolls sideways also cuts off what sticks out above it. While a tooltip is open, the
+   box reaches up over the lines above, so nothing moves, and lets clicks through to them. */
+.drivers-scroll:has(.tip-wrap:hover, .tip-wrap:focus-within) {
+  padding-top: 80px; margin-top: -80px; pointer-events: none;
+}
+.drivers-scroll > table { pointer-events: auto; }
+/* The last hint opens to the left, or it would make the box scroll further */
+.drivers th:nth-last-child(2) .tip-text { left: auto; right: -8px; transform: none; }
+.drivers th:nth-last-child(2) .tip-text::after { left: auto; right: 10px; transform: none; }
+
 /* Warning triangle at the left edge of a row. The slot keeps its width while the icon is hidden. */
 .warn-wrap { margin-left: 0; cursor: help; }
 .warn-wrap.hidden { display: none; } /* .tip-wrap comes after .hidden and would win */
@@ -338,7 +356,6 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   table.editor input, table.editor select { font-size: 1rem; }
   /* Wide editor tables get a minimum width and scroll inside main */
   table.editor { min-width: 520px; }
-  table.editor.drivers { min-width: 790px; }
   /* Bigger, easier-to-tap checkboxes */
   .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
     width: 18px; height: 18px; accent-color: var(--accent);

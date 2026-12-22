@@ -498,12 +498,31 @@ Only what the command line cannot show. Run `reset entry_list_settings` first an
 | W4 | Car 2, driver 1 (the first row): show the tooltip by hover, then by focus with Tab, then after a click elsewhere by clicking the icon | The whole text can be read each time. It may cover the table header (§5.4). It closes when the pointer or the focus leaves |
 | W5 | Add a driver to car 3. Type a first name, clear it again | No triangle on the empty row, a triangle with the name, none after clearing |
 | W6 | Car 3, keyboard only: Tab to Override Custom Car Model, choose Off with the arrow keys; Tab to Override Driver Info, press Space; Tab to Nationality, type "ger". Save and reload | The line about unused names goes when the box is ticked. After the reload: Off, ticked, Germany, and no field of the other cars has changed |
-| W7 | Show the tips of Override Custom Car Model, Override Driver Info and the Nationality header | Each can be read at full width. On a phone they may be cut off, which is #29 |
-| W8 | At about 800 px wide, then at 375 px: car 1 and car 2 | The page does not scroll sideways: `document.documentElement.scrollWidth` is not larger than `clientWidth`. At 375 px the driver table is at least 790 wide and scrolls inside the page. The fields, the triangle and its tooltip can be read; the tooltip in the first row is not cut off |
+| W7 | Show the tips of Override Custom Car Model, Override Driver Info and the Nationality header | Each can be read at full width. On a phone, or at the edge of a driver table that scrolls, they may be cut off at the side, which is #29 |
+| W8 | Run snippet 1 at 375, 768, 800, 1024, 1280 and 1440 px wide. At 375 and 768 px also scroll the table of car 1 sideways, and show the tooltip of car 2, driver 1 as in W4 | `cut` is empty, `outOfCard` and `sideways` are 0 at every width. The table scrolls inside its card up to 1024 px and fits from 1280 px. At 375 px it is wider than 900. The tooltip is complete at both widths, and the fields do not move when it opens |
 | W9 | Race Weekend: look at session 1. Type 12 as its hour, Save, reload | Hour, duration and multiplier were empty and said "not set". Now the hour is 12 and the other two still say "not set" |
 | W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › nationality`, 14 → 2. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines, old values included, wrap inside the box: snippet 2 gives 0 for Many Changes at 375 px |
 | W11 | Export One Change, import the file as `copy`, choose Yes, Apply and Restart. Open Entry List | The download holds `"nationality": 2`. Car 1, driver 1 shows Germany; car 2 still shows `-1 (Custom Value)`; the ticks of Server Admin are off |
 | W12 | Read the console messages | No errors |
+
+Snippet 1. It puts a full Steam ID and ordinary names in the first row, without saving; reload afterwards:
+
+```js
+(() => {
+  const row = document.querySelector("#entrylist-entries tbody tr"), table = row.closest("table");
+  const card = document.querySelector("#entrylist-entries > *"), main = document.querySelector("main"), page = document.documentElement;
+  const cut = Object.entries({ playerID: "S76561198888888888", firstName: "Christopher", lastName: "Fittipaldi", shortName: "FIT" }).filter(([role, value]) => {
+    const input = row.querySelector(`[data-role="${role}"]`);
+    input.value = value;
+    return input.scrollWidth > input.clientWidth;
+  }).map(([role]) => role);
+  let box = table; // the part that can be seen: the table, or the box it scrolls in
+  if (getComputedStyle(table.parentElement).overflowX === "auto") box = table.parentElement;
+  return { cut, table: table.offsetWidth, box: box.clientWidth,
+    outOfCard: Math.max(0, Math.round(box.getBoundingClientRect().right - card.getBoundingClientRect().right)),
+    sideways: Math.max(page.scrollWidth - page.clientWidth, main.scrollWidth - main.clientWidth) };
+})()
+```
 
 Snippet 2, with the preview of Many Changes open. How many pixels its text sticks out of the box:
 

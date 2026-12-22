@@ -772,7 +772,7 @@ function addEntryCard(container, saved) {
     <th>Nationality ${tipHtml("Not in the Kunos handbook, so the game may ignore it")}</th>
     <th></th>
     </tr></thead><tbody></tbody>`;
-  driversWrap.appendChild(dtable);
+  driversWrap.appendChild(el("div", { class: "drivers-scroll" }, dtable));
   driversWrap.appendChild(el("div", { style: "margin-top:6px" },
     el("button", { class: "small", onclick: () => addDriverRow(dtable) }, "+ Add Driver")));
   card.appendChild(driversWrap);
