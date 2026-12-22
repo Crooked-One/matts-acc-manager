@@ -6,6 +6,8 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5)** ([value-ranges-design.md](value-ranges-design.md)): the label was `(not in list)`, and cloud level, weather randomness and session day are now refused outside their limits. Their form lists still show such a value. The checks below expect that.
 
+**Changed by [issue #16](https://github.com/Crooked-One/matts-acc-manager/issues/16)** ([entry-list-settings-design.md](entry-list-settings-design.md)): empty names of a new driver are left out of the file (E6).
+
 ## 1. Start and stop the test copy
 
 ```bash
@@ -320,7 +322,7 @@ field(newCard, "playerID").value = "S9"; field(newCard, "firstName").value = "Ne
 t("E6 saved", "saved ✓", await save("entrylist"));
 const e = cfg("entrylist").entries, old = before.entrylist.entries;
 t("E6 the other cards are unchanged", [], diff([old[0], old[2], old[3], old[4]], e.slice(0, 4)));
-t("E6 new card in the file", { drivers: [{ playerID: "S9", firstName: "New", lastName: "", shortName: "", driverCategory: DRIVER_CATEGORIES[0][0] }], raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 }, e[4]);
+t("E6 new card in the file", { drivers: [{ playerID: "S9", firstName: "New", driverCategory: DRIVER_CATEGORIES[0][0] }], raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 }, e[4]);
 
 await open("bop");
 const rows = document.querySelector("#bop-table").querySelectorAll("tbody tr");

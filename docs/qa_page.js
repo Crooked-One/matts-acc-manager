@@ -80,6 +80,7 @@ class Element {
   get textContent() { return this.childNodes.map((n) => n.textContent).join(""); }
   set textContent(v) { this._clear(); if (v !== "" && v != null) this.appendChild(new Text(v)); }
   _clear() { for (const n of [...this.childNodes]) this._drop(n); }
+  replaceChildren(...nodes) { this._clear(); this.append(...nodes); }
   set innerHTML(html) { this._clear(); parse(String(html), this); }
   _all() { return this.children.flatMap((c) => [c, ...c._all()]); }
   _matches(simple) {
