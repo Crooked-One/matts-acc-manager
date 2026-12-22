@@ -667,6 +667,9 @@ function collectSessions() {
   return $$("#sessions-table tbody tr").map((tr) => collectRow(tr));
 }
 
+/* Goes right after a list of entries; the stylesheet hides it while the list has any. */
+const emptyNote = () => el("p", { class: "muted empty-note" }, "No entries yet");
+
 function renderEntryListEditor(wrap, data) {
   const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
   const cb = el("input", { type: "checkbox", id: "forceEntryList" });
@@ -679,8 +682,9 @@ function renderEntryListEditor(wrap, data) {
 
   wrap.appendChild(el("div", { id: "entrylist-entries" }));
   const entriesContainer = wrap.querySelector("#entrylist-entries");
-  const entries = Array.isArray(data.entries) && data.entries.length ? data.entries : [undefined]; // one new card
+  const entries = Array.isArray(data.entries) ? data.entries : [];
   for (const e of entries) addEntryCard(entriesContainer, e);
+  wrap.appendChild(emptyNote());
   wrap.appendChild(el("div", { style: "margin-top:10px" },
     el("button", { class: "small", onclick: () => addEntryCard(entriesContainer) }, "+ Add Car Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
@@ -838,13 +842,13 @@ function renderBoPEditor(wrap, data) {
   table.innerHTML = `<thead><tr><th>Track ${tipHtml("Circuit this BoP entry applies to")}</th><th>Car ${tipHtml("Car model this BoP entry applies to")}</th><th>Ballast (kg) ${tipHtml("Kilograms added for this track/car combination")}</th><th>Restrictor (%) ${tipHtml("Engine power reduction in %")}</th><th></th></tr></thead><tbody></tbody>`;
   wrap.appendChild(table);
   const tbody = table.querySelector("tbody");
+  wrap.appendChild(emptyNote());
   wrap.appendChild(el("div", { style: "margin-top:8px" },
     el("button", { class: "small", onclick: () => addBoPRow(tbody) }, "+ Add BoP Entry")));
   wrap.appendChild(el("p", { class: "hint muted" },
     "Each row applies ballast/restrictor when both the track and car match. Values are additive on top of the entry list."));
   const entries = Array.isArray(data.entries) ? data.entries : [];
   entries.forEach((e) => addBoPRow(tbody, e));
-  if (!entries.length) addBoPRow(tbody);
 }
 
 function addBoPRow(tbody, saved) {

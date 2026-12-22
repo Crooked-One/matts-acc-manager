@@ -101,6 +101,7 @@ table.editor input, table.editor select {
   border-radius: 5px; padding: 6px 8px; font-size: .85rem; width: 100%;
 }
 table.editor input:focus, table.editor select:focus { outline: none; border-color: var(--accent); }
+#entrylist-entries:not(:empty) + .empty-note, #bop-table:has(tbody > tr) + .empty-note { display: none; }
 
 /* ---------- buttons ---------- */
 button {
