@@ -180,8 +180,9 @@ async function api(path, opts = {}) {
   const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
   if (r.status === 401) { window.location.href = "/login"; throw new Error("Not authenticated"); }
   const body = await r.json().catch(() => {
-    // Taken as empty, a lost or foreign reply would look like empty settings.
-    if (r.ok) throw new Error("The server's reply could not be read");
+    // Data that was asked for must not be taken as empty: a form would show it as empty settings.
+    // After a write there is nothing to show, and a good status is taken as done.
+    if (r.ok && (opts.method || "GET") === "GET") throw new Error("The server's reply could not be read");
     return {};
   });
   if (!r.ok) throw apiError(r.status, body);
@@ -1269,13 +1270,9 @@ async function applyPreset(p) {
     toast(`Applied “${presetTitle(p)}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     reloadConfigTabs();
   } catch (e) {
-    // A refusal with problems wrote nothing, so the tabs need no reload. Any other failure may
-    // come after some or all of the files were written.
+    // A refusal with problems wrote nothing, so the tabs need no reload.
     if (e.problems) showProblems("Preset not applied", e);
-    else {
-      reloadConfigTabs();
-      toast("Apply failed: " + e.message, "err");
-    }
+    else toast("Apply failed: " + e.message, "err");
   }
 }
 

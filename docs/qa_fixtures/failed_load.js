@@ -133,44 +133,96 @@ for (const tab of TABS) {
   setCfg(tab, was);
 }
 
-// A11: api() itself, for every caller.
+// A11: api() itself. Only a request that reads data needs a readable reply; after a write there
+// is nothing to read, and the write was carried out.
 const said = (path, opts) => api(path, opts).then((v) => `returned ${JSON.stringify(v)}`, (e) => e.message);
-answer("/api/x", 200, "<html></html>", "POST");
-t("A11 OK reply that is not JSON", "The server's reply could not be read", await said("/api/x", { method: "POST" }));
+for (const opts of [undefined, { method: "GET" }]) {
+  answer("/api/x", 200, "<html></html>");
+  t(`A11 OK reply that is not JSON, ${opts ? "GET" : "no method"}`, "The server's reply could not be read", await said("/api/x", opts));
+}
+for (const method of ["POST", "PUT", "DELETE"]) {
+  answer("/api/x", 200, "<html></html>", method);
+  t(`A11 OK reply that is not JSON, ${method}`, "returned {}", await said("/api/x", { method }));
+  answer("/api/x", 500, "Internal Server Error", method);
+  t(`A11 error reply that is not JSON, ${method}`, "HTTP 500", await said("/api/x", { method }));
+}
 answer("/api/x", 500, "Internal Server Error");
 t("A11 error reply that is not JSON", "HTTP 500", await said("/api/x"));
 answer("/api/x", 401, "<html></html>");
 t("A11 401", ["Not authenticated", "/login"], [await said("/api/x"), location.href]);
 recover();
 
-// A12: a save whose reply cannot be read is not reported as saved.
-await open("eventRules");
-answer(get("eventRules"), 200, "<html></html>", "PUT");
-t("A12 unreadable reply to a save", "⚠ The server's reply could not be read", await save("eventRules"));
-recover();
-
-// A13: an apply whose answer is lost, although the server has written the files. A tab that was
-// already loaded must show the preset's values, and its Save must not bring the old ones back.
-// The preset "source" has the track spa, the live file monza.
-for (const [id, lose] of [
-  ["A13 unreadable reply to an apply:", () => ({ status: 200, ok: true, json: async () => JSON.parse("") })],
-  ["A13 connection lost after an apply:", () => { throw new TypeError("Failed to fetch"); }],
-]) {
-  setCfg("event", { track: "monza", ambientTemp: 24, cloudLevel: 0.3, rain: 0.1, weatherRandomness: 2, configVersion: 1,
-    sessions: [{ sessionType: "Q", dayOfWeekend: 2, hourOfDay: 10, sessionDurationMinutes: 15, timeMultiplier: 1 }] });
-  await open("event");
-  showTab("presets"); // where Apply is pressed
-  await settle();
+const toastText = () => document.querySelector("#toast").textContent;
+/* The server carries out the request, but its good reply arrives empty. */
+function loseReply(path, method) {
   fetch = async (to, opts = {}) => {
     const r = await realFetch(to, opts);
-    return to.endsWith("/apply") ? lose() : r;
+    return to === path && opts.method === method && r.ok ? { status: 200, ok: true, json: async () => JSON.parse("") } : r;
   };
-  await applyPreset({ file: "source", name: "source" });
+}
+const EVENT = { track: "monza", ambientTemp: 24, cloudLevel: 0.3, rain: 0.1, weatherRandomness: 2, configVersion: 1,
+  sessions: [{ sessionType: "Q", dayOfWeekend: 2, hourOfDay: 10, sessionDurationMinutes: 15, timeMultiplier: 1 }] };
+const temp = () => body("event").querySelectorAll("input").find((i) => i.dataset.key === "ambientTemp");
+
+// A12: a save that worked, with a reply that cannot be read, is not reported as failed.
+setCfg("event", EVENT);
+await open("event");
+t("A12 typed", true, edit(temp(), "31"));
+loseReply(get("event"), "PUT");
+t("A12 unreadable reply to a save", ["saved ✓", "event saved"], [await save("event"), toastText()]);
+recover();
+t("A12 the save was written", 31, cfg("event").ambientTemp);
+t("A12 the form keeps the saved value", "31", String(temp().value));
+
+// A13: an apply that worked, with a reply that cannot be read. A tab that was already loaded must
+// show the preset's values, and its Save must not bring the old ones back.
+// The preset "source" has the track spa, the live file monza.
+setCfg("event", EVENT);
+await open("event");
+showTab("presets"); // where Apply is pressed
+await settle();
+loseReply("/api/presets/source/apply", "POST");
+await applyPreset({ file: "source", name: "source" });
+await settle();
+recover();
+t("A13 not reported as failed", true, toastText().startsWith("Applied "));
+t("A13 the server wrote the files", "spa", cfg("event").track);
+showTab("event");
+await settle();
+t("A13 the tab shows the preset", "spa", JSON.parse(body("event").querySelector("textarea").value).track);
+t("A13 Save keeps the preset", ["saved ✓", "spa"], [await save("event"), cfg("event").track]);
+
+// A14: a failed apply that wrote nothing keeps what was typed in a tab that is already open.
+for (const [id, file, fail, reason] of [
+  ["A14 preset is gone:", "no-such-preset", () => {}, ""],
+  ["A14 server error:", "source", () => answer("/api/presets/source/apply", 500, '{"detail":"Disk error"}', "POST"), "Disk error"],
+  ["A14 no network:", "source", () => { offline = true; }, "Failed to fetch"],
+]) {
+  setCfg("event", EVENT);
+  await open("event");
+  t(`${id} typed`, true, edit(temp(), "33"));
+  showTab("presets");
+  await settle();
+  fail();
+  await applyPreset({ file, name: file });
   await settle();
   recover();
-  t(`${id} the server wrote the files`, "spa", cfg("event").track);
+  t(`${id} reported as failed`, true, toastText().startsWith("Apply failed: " + reason));
+  t(`${id} nothing written`, [], diff(EVENT, cfg("event")));
   showTab("event");
   await settle();
-  t(`${id} the tab shows the preset`, "spa", JSON.parse(body("event").querySelector("textarea").value).track);
-  t(`${id} Save keeps the preset`, ["saved ✓", "spa"], [await save("event"), cfg("event").track]);
+  t(`${id} the typing is still there`, "33", String(temp().value));
 }
+
+// A15: the current settings cannot be read, so no preset is made from them.
+await open("presets");
+const [nameInput] = body("presets").querySelectorAll("input");
+nameInput.value = "from-nothing";
+answer("/api/config", 200, "<html>Proxy</html>");
+const sentBefore = requests.length;
+button(body("presets"), "💾 Save Current Race Settings as Preset").click();
+await settle();
+recover();
+t("A15 reported as failed", "Save failed: The server's reply could not be read", toastText());
+t("A15 nothing sent", [], requests.slice(sentBefore).filter((r) => r.startsWith("POST")));
+t("A15 no such preset", false, (await api("/api/presets")).presets.some((p) => p.file === "from-nothing"));
