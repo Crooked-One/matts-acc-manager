@@ -1,0 +1,90 @@
+# Stage briefs
+
+Each section says what to put in the brief. `worker-rules.md` already covers the worktree, `.venv`, what not to touch, cleaning up and the report, so do not repeat those.
+
+Every brief has four parts:
+
+1. `Read <full path>/worker-rules.md and follow it.`
+2. Two or three sentences of background: the issue, what is done, what comes after.
+3. The task, with files, commits and the user's decisions that affect it.
+4. What is out of scope, including issues already filed, and what done means.
+
+Give the worker what you know and say where it comes from. Do not present a guess as a fact.
+
+Some checks in older test plans only fit the change they were written for, such as check A2 in `docs/track-car-lists-test-plan.md`, which lists the app files allowed to change. Tell implementation and QA workers to report such a failure as expected, with the reason, and to leave the check as it is.
+
+## Sync
+
+- Merge `upstream/main` into the branch with a merge commit, not a rebase.
+- Say how many commits each side has that the other lacks, which files conflict in a trial merge, and what each side was trying to do there.
+- Both sides' behaviour must survive. The worker reads the history of a conflicting part before choosing, and looks for problems in the files that merged cleanly.
+- The version is the parent's, the same everywhere `CLAUDE.md` says it appears.
+- Run the command-line checks of the existing test plans, and load the config forms and presets in a browser.
+- **Done:** the merge is committed, there are no conflict markers, and each conflict is explained.
+
+## Design
+
+- Read the issue with `gh issue view`. Use the `plan-feature` skill, job "Write a design", sized to the change.
+- Restate the outcomes the issue asks for, and name the nearby code and documents it must fit in with.
+- List what must be looked up rather than remembered, such as game data. It needs a source, and disagreements between sources are flagged.
+- The worker returns its questions for the user before writing, as `plan-feature` step 1 says.
+- Prove the design with the prototype. Name the one result that would show it works.
+- No app code in the checkout and no full test plan yet.
+- **Done:** `docs/<name>-design.md` is committed and makes sense without this conversation, because later workers only have the document.
+
+## Test plan
+
+- Use `plan-feature`, job "Write a test plan for an existing design". Name the design and its commit, and say that the user approved it.
+- First the existing tests: cover current behaviour that this change could break, and correct checks that contradict the design. List the test problems earlier stages reported.
+- Then `docs/<name>-test-plan.md`. List what it must cover, starting with the central check.
+- Prefer command-line checks, including `docs/qa_page.js` for forms.
+- Run it twice: against the prototype the checks pass, and against the app as it is now the feature's checks fail. Record both counts.
+- Report design problems without changing the design.
+- **Done:** the plan, its test data and the test changes are committed, with both counts in the report.
+
+If this stage finds that the design is wrong in a way that changes what the user approved, stop and tell the user. For wording mistakes, have the implementation worker correct the document.
+
+## Implementation
+
+- Use `plan-feature`, job "Implement a design", with `python3 docs/qa_run.py apply`, so code is not retyped.
+- Read the diff afterwards as a reviewer would, including how it meets the code around it. Say which files in `app/` are expected to change.
+- List any document corrections from the test plan stage.
+- Run the command-line checks of every test plan in `docs/` and give the expected counts. Then a short browser check: the forms and dashboard load without console errors.
+- If a check fails, find the cause. If the fix would change behaviour the user approved, stop and report.
+- **Done:** committed, all command-line checks at 0 failed, and any difference from the design is listed.
+
+On the small route there is no design: describe the approved change exactly, and ask for a check that fails before it and passes after it, where that is practical.
+
+## QA
+
+Always a new worker, never the one that wrote the code.
+
+- Say so: "You did not write this code. Do not treat earlier passing results as evidence."
+- Give the commit to test, the commit before the change, and the test plan. It stands alone.
+- Run every command-line check in every plan in `docs/`, then every browser check of this feature's plan, then the browser checks in older plans that touch code this change moved. Name the ones skipped.
+- Try up to ten cases the plan does not cover. Suggest some that suit the change: saving twice quickly, switching tabs or views during a save, a refused save followed by a corrected one, an expired login, damaged files, phone width.
+- For anything wrong, check whether the earlier commit does the same, so new problems are kept apart from old ones.
+- List issues already filed, so they are not reported again.
+- Report, do not fix. No commits.
+- **Done:** a verdict (ready to merge or not), counts per plan, and problems described well enough for someone without this context.
+
+**On the small route:** the command-line checks of every plan, a look in the browser at each thing that changed, and two or three extra cases. A label change does not need a full QA run.
+
+**Recheck after a fix:** a new worker with a narrow brief: the problems, the fix commits, the code they touch, and all command-line checks. Try to break the fix, and do not repeat the full browser run.
+
+## Fix
+
+- Give each problem the user chose to fix: its ID, steps, expected and actual result, and the likely place. Name the problems they chose to file or leave as out of scope.
+- Reproduce first. You may suggest a fix, but the worker may choose a better small one and explain why.
+- Add a check for each problem that fails before the fix and passes after it. Update the design where its behaviour changed.
+- Run the command-line checks of every plan.
+- **Done:** committed, with the result of each reproduction before and after.
+
+## Parent PR
+
+Only when the user asks for it.
+
+- `git log upstream/main..main` lists what the PR would carry, which may be more than this issue. Ask the user first whether to send all of it or part, and whether to leave out the fork's own files (`docs/`, `.claude/`, `CLAUDE.md`, `.gitignore`).
+- The worker makes the PR branch, and this is the one stage where it creates a branch: from `upstream/main`, in this worktree, with only the agreed changes. It reruns the tests that still apply there.
+- It writes the title and description to `.claude/run/pr.md`: what changed and why, grouped by feature, and what was not tested.
+- **Done:** the branch is committed locally and the text is ready. Show the user the exact title, description and file list. After their yes, you push the branch to the fork and open the PR with `gh pr create -R` and the parent's name.

@@ -1,0 +1,53 @@
+# Rules for workers
+
+You are doing one stage of a larger job. A lead agent wrote your brief, checks your work and talks to the user. You cannot ask the user anything directly.
+
+## Where you work
+
+- Stay in the current worktree and on its branch. Do not switch or create branches, and leave the main checkout alone.
+- The worktree has no `.venv`. `docs/qa_server.py` and `docs/qa_run.py` find the main checkout's by themselves. For anything else, use it without changing it:
+
+  ```bash
+  "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
+  ```
+
+- `.claude/run/` holds notes between stages. Git ignores it. Read what your brief names there.
+
+## Leave to the lead and the user
+
+- Pushing, merging, opening PRs, and creating, closing or commenting on issues.
+- Starting other sessions.
+- Bumping the version or adding a dependency.
+- Fixing problems outside your task. Report them.
+
+Also: do not run `test_auth_flow.py`, do not touch `./data`, and never loosen a check to make it pass.
+
+## When a decision belongs to the user
+
+That means what data leaves the server, what gets overwritten, what restarts it, and visible behaviour that the issue leaves open. Look for these early, before building on a guess. Return with `STATUS: NEEDS ANSWERS` and at most four questions, each with two to four options, what each one leads to, and your recommendation first. You will be resumed with the answers, your context intact.
+
+For everything else, choose a sensible default and list it in your report.
+
+## Before you return
+
+- Wait for every command you started. If your turn ends while tests are running, the lead takes the stage as finished.
+- Run test plans one after another, because they share `.qa/`.
+- Stop what you started, and run `python3 docs/qa_server.py clean`.
+- Commit your work in clear commits that name the issue, and leave `git status` clean. QA makes no commits.
+
+## Your report
+
+At most 30 lines. Put longer material, such as full reproduction steps, in `.claude/run/<stage>.md` and name the file.
+
+```
+STATUS: DONE | NEEDS ANSWERS | BLOCKED
+COMMITS: hash and subject of each
+RESULT: two to four sentences
+CHECKS: each plan with passed / failed / not run
+CHOICES MADE FOR THE USER: what, and why
+NOT TESTED: what, and why
+UNEXPLAINED: anything odd you saw and could not account for
+PROBLEMS FOUND: ID, severity, new or existing, steps, expected and actual result, file and function
+```
+
+Report failures and gaps as plainly as successes. If you did not have a browser, say which browser checks were not run.
