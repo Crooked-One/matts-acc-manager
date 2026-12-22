@@ -144,6 +144,8 @@ class ConfigRulesTest(unittest.TestCase):
 
     def test_values_outside_the_lists_are_stored_as_they_are(self):
         for section, build, setting in self.LIST_SETTINGS:
+            if setting.endswith(("cloudLevel", "weatherRandomness", "dayOfWeekend")):
+                continue  # these have limits: see LIMITS
             is_text = setting.endswith(("carGroup", "track"))
             for value in ("some_new_value", "123", "", " spa") if is_text else (99, 0, -1, 0.37):
                 with self.subTest(setting=setting, value=value):
@@ -160,6 +162,127 @@ class ConfigRulesTest(unittest.TestCase):
                 with self.subTest(setting=setting, value=value):
                     self.assert_refused(self.put(section, build(value)), setting)
         self.assertEqual(self.live(), before)
+
+    # section, name of the row's list or None, setting, accepted values, refused values
+    LIMITS = [
+        ("configuration", None, "maxConnections", (1, 85, 5000), (0, -1)),
+        ("settings", None, "maxCarSlots", (1, 60), (0, -1)),
+        ("settings", None, "trackMedalsRequirement", (-1, 0, 3, 3.0), (-2, 4, 1.5)),
+        ("settings", None, "safetyRatingRequirement", (-1, 0, 99), (-2, 100, 50.5)),
+        ("settings", None, "racecraftRatingRequirement", (-1, 0, 99), (-2, 100, 50.5)),
+        ("settings", None, "formationLapType", (0, 1, 2, 3, 4, 5), (-1, 6, 1.5)),
+        ("settings", None, "latencyStrategy", (-1, 0, 9), ()),
+        ("event", None, "preRaceWaitingTimeSeconds", (5, 30, 300), (4, 0, -1)),
+        ("event", None, "sessionOverTimeSeconds", (0, 185), (-1,)),
+        ("event", None, "postQualySeconds", (0, 120), (-1,)),
+        ("event", None, "postRaceSeconds", (0, 200), (-1,)),
+        ("event", None, "ambientTemp", (-30, 5, 70, 21.5), ()),
+        ("event", None, "cloudLevel", (0, 0.25, 0.37, 0.30000001192092896, 1, 1.0), (-0.1, 1.01, 5)),
+        ("event", None, "rain", (0, 0.0, 0.45, 1), (-0.1, 1.01, 5)),
+        ("event", None, "weatherRandomness", (0, 7, 7.0), (-1, 8, 2.5)),
+        ("event", "sessions", "hourOfDay", (0, 23, 10.0), (-1, 24, 40, 10.5)),
+        ("event", "sessions", "dayOfWeekend", (1, 3), (0, 4, 1.5)),
+        ("event", "sessions", "timeMultiplier", (0, 24), (-1, 25, 1.5)),
+        ("event", "sessions", "sessionDurationMinutes", (1, 1440, 5000), (0, -5)),
+        ("eventRules", None, "qualifyStandingType", (0, 1, 2, 7), ()),
+        ("eventRules", None, "pitWindowLengthSec", (-1, 0, 600), (-2,)),
+        ("eventRules", None, "driverStintTimeSec", (-1, 0, 4200), (-2,)),
+        ("eventRules", None, "maxTotalDrivingTime", (-1, 0, 4200), (-2,)),
+        ("eventRules", None, "mandatoryPitstopCount", (0, 5), (-1,)),
+        ("eventRules", None, "maxDriversCount", (-1, 1, 5), (-2, 0)),
+        ("eventRules", None, "tyreSetCount", (1, 50), (0, -1)),
+        ("assistRules", None, "stabilityControlLevelMax", (0, 25, 100), (-1, 101)),
+        ("entrylist", "entries", "raceNumber", (-1, 1, 998), (-2, 0, 999, 7.5)),
+        ("entrylist", "entries", "defaultGridPosition", (-1, 0, 1, 60), (-2,)),
+        ("entrylist", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101)),
+        ("entrylist", "entries", "restrictor", (0, 20), (-1, 21)),
+        ("bop", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101)),
+        ("bop", "entries", "restrictor", (0, 20), (-1, 21)),
+    ]
+
+    def limit_cases(self):
+        """Section, whole section data, setting as a problem names it, value, whether it is accepted."""
+        for section, rows, key, good, bad in self.LIMITS:
+            for value, ok in [(v, True) for v in good] + [(v, False) for v in bad]:
+                if rows == "sessions":
+                    data = {**FORMS["event"], "sessions": [SESSIONS[0], {**SESSIONS[1], key: value}]}
+                    name = f"Session 2 › {key}"
+                elif rows:
+                    data, name = {"entries": [{}, {key: value}]}, f"Entry 2 › {key}"
+                else:
+                    data, name = {**FORMS[section], key: value}, key
+                yield section, data, name, value, ok
+
+    def test_limits_when_a_tab_is_saved(self):
+        for section, data, name, value, ok in self.limit_cases():
+            with self.subTest(section=section, setting=name, value=value):
+                before = self.live()
+                r = self.put(section, data)
+                if ok:
+                    self.assertEqual(r.status_code, 200, r.text)
+                    self.assertEqual(self.client.get(f"/api/config/{section}").json(), data)
+                else:
+                    self.assert_refused(r, name)
+                    self.assertEqual(self.live(), before)
+
+    def test_limits_on_every_preset_path(self):
+        def upload(configs):
+            doc = {"format": "acc-manager-preset", "formatVersion": 1, "preset": {"name": "x"}, "configs": configs}
+            return self.client.post("/api/presets/import", data={"name": "in"},
+                                    files={"file": ("x.accpreset.json", json.dumps(doc), "application/json")})
+        never = ("configuration", "maxCarSlots", "latencyStrategy")  # presets do not hold these
+        for section, data, name, value, ok in self.limit_cases():
+            if section in never or name in never:
+                continue
+            with self.subTest(section=section, setting=name, value=value):
+                shutil.rmtree(DATA / "presets", ignore_errors=True)
+                before = self.live()
+                self.preset("old", {section: data})  # as stored before there were limits
+                listed = self.client.get("/api/presets").json()["presets"][0].get("problems")
+                self.assertEqual(listed, None if ok else 1)
+                saved = self.client.post("/api/presets", json={"name": "new", "configs": {section: data}})
+                answers = {"save": saved, "import": upload({section: data}),
+                           "export": self.client.get("/api/presets/old/export"),
+                           "apply": self.client.post("/api/presets/old/apply")}
+                for path, r in answers.items():
+                    with self.subTest(path):
+                        if ok:
+                            self.assertEqual(r.status_code, 200, r.text)
+                        else:
+                            self.assert_refused(r, name)
+                if not ok:
+                    self.assertEqual(self.live(), before)
+                    self.assertEqual([p.name for p in (DATA / "presets").iterdir()], ["old.json"])
+
+    def test_limit_messages(self):
+        for section, data, message in (
+                ("event", {"rain": 5}, "must be a number from 0 to 1"),
+                ("event", {"weatherRandomness": 8}, "must be a whole number from 0 to 7"),
+                ("event", {"preRaceWaitingTimeSeconds": 4}, "must be a number of 5 or more"),
+                ("eventRules", {"maxDriversCount": 0}, "must be -1 or a number of 1 or more"),
+                ("entrylist", {"entries": [{"raceNumber": 0}]}, "must be -1 or a whole number from 1 to 998")):
+            with self.subTest(message):
+                self.assertEqual([p["message"] for p in check(section, data)], [message])
+
+    def test_live_file_out_of_range_opens_and_can_be_corrected(self):
+        bad = {**FORMS["event"], "rain": 5}
+        self.corrupt("event", json.dumps(bad))
+        self.assertEqual(self.client.get("/api/config/event").json(), bad)
+        problems = self.client.get("/api/config/event/problems").json()["problems"]
+        self.assertEqual([p["setting"] for p in problems], ["rain"])
+        # Blocked until corrected: this tab, presets that touch the file, a preset made from it.
+        self.assert_refused(self.put("event", {**bad, "ambientTemp": 20}), "rain")
+        self.preset("track", {"event": {"track": "spa"}})
+        self.assert_refused(self.client.post("/api/presets/track/apply"), "rain")
+        body = {"name": "now", "configs": self.client.get("/api/config").json()}
+        self.assert_refused(self.client.post("/api/presets", json=body), "rain")
+        # Not blocked: other tabs, presets that do not touch it, a preset that replaces the value.
+        self.assertEqual(self.put("bop", FORMS["bop"]).status_code, 200)
+        self.preset("bop", {"bop": {"entries": []}})
+        self.assertEqual(self.client.post("/api/presets/bop/apply").status_code, 200)
+        self.preset("dry", {"event": {"rain": 0}})
+        self.assertEqual(self.client.post("/api/presets/dry/apply").status_code, 200)
+        self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
 
     def test_ports(self):
         net = FORMS["configuration"]

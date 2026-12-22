@@ -1,8 +1,8 @@
 # Value ranges in config files: technical design
 
-Status: the user decided the main points on 2026-12-21; the choices marked "Design" in section 2 wait for approval. Written against commit `1d6ea99`. Fixes [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5), the follow-up to [issue #3](https://github.com/Crooked-One/matts-acc-manager/issues/3) ([its design](config-validation-design.md)).
+Status: approved by the user and implemented on 2026-12-21. Written against commit `1d6ea99`. Fixes [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5), the follow-up to [issue #3](https://github.com/Crooked-One/matts-acc-manager/issues/3) ([its design](config-validation-design.md)).
 
-Test plan: `value-ranges-test-plan.md`, to be written after approval.
+Test plan: [value-ranges-test-plan.md](value-ranges-test-plan.md).
 
 ## 1. Summary
 
@@ -12,7 +12,7 @@ The limits come from the Kunos Server Admin Handbook. Where there is evidence th
 
 The label "(not in list)" in the forms and on the dashboard becomes "(Custom Value)".
 
-**Worth knowing before approving:**
+**Worth knowing:**
 
 - **A rating requirement of 100 is refused.** The form allows it today, but the handbook stops at 99. A preset that holds 100 is marked "needs fixing".
 - **A live file that is already out of range still opens**, with the #3 warning that lists the problems, and can be corrected in its form. Until then it blocks three things: saving that tab, applying a preset that touches that file (unless the preset replaces the bad value), and saving a preset from the current settings. Bad values that presets never hold, such as those in `configuration.json`, do not block saving a preset.
@@ -341,7 +341,7 @@ Requests, answers and status codes are those of #3 (422 with `message`, `problem
 | Ambient Temperature | -10 to 60 | no limit |
 | Pre-Race Waiting | 30 or more | 5 or more; the hint still names 30 |
 | Max Drivers per Car | 1 or more | -1 or more |
-| Ballast, Entry List | 0 to 100 | -40 to 100 |
+| Ballast, Entry List | 0 to 100 | -40 to 100, and the hint says "-40 to 100" instead of "0–100" (the hint was added during implementation) |
 | Ballast, Balance of Performance | 0 or more | -40 to 100 |
 
 All others already agree. Race number and grid position keep `min: 1`: an empty field means "auto" there, and the form shows -1 as empty.
@@ -413,6 +413,11 @@ The first block below is the label.
   const ballast = el("input", { type: "number", min: 0, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
 =======
   const ballast = el("input", { type: "number", min: -40, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
+>>>>>>>
+<<<<<<<
+    mkField("Ballast (kg)", ballast, "0–100"),
+=======
+    mkField("Ballast (kg)", ballast, "-40 to 100"),
 >>>>>>>
 ```
 

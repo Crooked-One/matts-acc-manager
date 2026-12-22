@@ -1,10 +1,10 @@
 """The one set of rules for config values.
 
 Every path that writes or stores config uses check(): saving a config tab, and
-saving, applying, importing and exporting a preset. It checks the type of each
-known setting and a few rules that always hold. Unknown keys pass, so files from
-newer game versions still save. check_file() adds the settings a whole live file
-must have; presets hold parts of sections, so they use check() alone. Track,
+saving, applying, importing and exporting a preset. It checks the type and the
+limits of each known setting and a few rules that always hold. Unknown keys pass, so
+files from newer game versions still save. check_file() adds the settings a whole live
+file must have; presets hold parts of sections, so they use check() alone. Track,
 car model and car group are not limited to the lists in app.js: the game can
 add some at any time, and the forms show a value that is not in a list.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import math
-from typing import Any
+from typing import Any, NamedTuple
 
 TEXT, NUMBER, FLAG, PORT, SESSION_TYPE = "text", "number", "flag", "port", "session type"
 EXPECTED = {
@@ -27,56 +27,115 @@ EXPECTED = {
 }
 
 
-def _kinds(**groups: tuple[str, ...]) -> dict[str, str]:
+class Limits(NamedTuple):
+    """A number from `low` to `high`, or with no upper limit when `high` is None.
+    `whole` refuses 10.5 but not 10.0. `also` is one more value that is accepted."""
+    low: float
+    high: float | None = None
+    whole: bool = False
+    also: int | None = None
+
+    def allow(self, value: float) -> bool:
+        if value == self.also:
+            return True
+        return (value >= self.low and (self.high is None or value <= self.high)
+                and (not self.whole or value % 1 == 0))
+
+    def expected(self) -> str:
+        noun = "a whole number" if self.whole else "a number"
+        limits = f"of {self.low} or more" if self.high is None else f"from {self.low} to {self.high}"
+        other = "" if self.also is None else f"{self.also} or "
+        return f"must be {other}{noun} {limits}"
+
+
+def _kinds(**groups: tuple[str, ...]) -> dict[str, str | Limits]:
     return {key: kind for kind, keys in groups.items() for key in keys}
 
 
+# Limits come from the Kunos Server Admin Handbook 1.10.2. Some are wider, because the
+# game accepts more: a value that works on a server must never be refused here.
+RATING = Limits(-1, 99, whole=True)
+BALLAST = Limits(-40, 100)  # the handbook has 0 to 100; real Balance of Performance files go down to -40
+RESTRICTOR = Limits(0, 20)
+
 # Known keys of each kind of row. A key that is not listed may hold anything.
-ROWS: dict[str, dict[str, str]] = {
-    "configuration": _kinds(
-        port=("udpPort", "tcpPort"),
-        number=("maxConnections", "configVersion"),
-        flag=("registerToLobby", "lanDiscovery"),
-    ),
-    "settings": _kinds(
-        text=("serverName", "adminPassword", "password", "spectatorPassword", "carGroup",
-              "centralEntryListPath"),
-        number=("maxCarSlots", "trackMedalsRequirement", "safetyRatingRequirement",
-                "racecraftRatingRequirement", "formationLapType", "latencyStrategy", "configVersion"),
-        flag=("dumpLeaderboards", "dumpEntryList", "isRaceLocked", "isPrePhaseLocked",
-              "shortFormationLap", "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty",
-              "ignorePrematureDisconnects"),
-    ),
-    "event": _kinds(
-        text=("track", "metaData"),
-        number=("preRaceWaitingTimeSeconds", "sessionOverTimeSeconds", "ambientTemp", "cloudLevel",
-                "rain", "weatherRandomness", "postQualySeconds", "postRaceSeconds", "configVersion"),
-    ),
-    "session": {**_kinds(number=("hourOfDay", "dayOfWeekend", "timeMultiplier", "sessionDurationMinutes")),
-                "sessionType": SESSION_TYPE},
-    "eventRules": _kinds(
-        number=("qualifyStandingType", "pitWindowLengthSec", "driverStintTimeSec",
-                "mandatoryPitstopCount", "maxTotalDrivingTime", "maxDriversCount", "tyreSetCount",
-                "configVersion"),
-        flag=("isRefuellingAllowedInRace", "isRefuellingTimeFixed",
-              "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
-              "isMandatoryPitstopSwapDriverRequired"),
-    ),
-    "assistRules": _kinds(
-        number=("stabilityControlLevelMax", "configVersion"),
-        flag=("disableAutosteer", "disableAutoLights", "disableAutoWiper", "disableAutoEngineStart",
-              "disableAutoPitLimiter", "disableAutoGear", "disableAutoClutch", "disableIdealLine"),
-    ),
+ROWS: dict[str, dict[str, str | Limits]] = {
+    "configuration": {
+        **_kinds(port=("udpPort", "tcpPort"), number=("configVersion",),
+                 flag=("registerToLobby", "lanDiscovery")),
+        "maxConnections": Limits(1),
+    },
+    "settings": {
+        **_kinds(
+            text=("serverName", "adminPassword", "password", "spectatorPassword", "carGroup",
+                  "centralEntryListPath"),
+            number=("latencyStrategy", "configVersion"),
+            flag=("dumpLeaderboards", "dumpEntryList", "isRaceLocked", "isPrePhaseLocked",
+                  "shortFormationLap", "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty",
+                  "ignorePrematureDisconnects"),
+        ),
+        "maxCarSlots": Limits(1),
+        "trackMedalsRequirement": Limits(-1, 3, whole=True),
+        "safetyRatingRequirement": RATING,
+        "racecraftRatingRequirement": RATING,
+        "formationLapType": Limits(0, 5, whole=True),  # the handbook has 0, 1 and 3
+    },
+    "event": {
+        **_kinds(text=("track", "metaData"), number=("ambientTemp", "configVersion")),
+        "preRaceWaitingTimeSeconds": Limits(5),  # the handbook says 30; the game raises low values itself
+        "sessionOverTimeSeconds": Limits(0),
+        "postQualySeconds": Limits(0),
+        "postRaceSeconds": Limits(0),
+        "cloudLevel": Limits(0, 1),
+        "rain": Limits(0, 1),
+        "weatherRandomness": Limits(0, 7, whole=True),
+    },
+    "session": {
+        "sessionType": SESSION_TYPE,
+        "hourOfDay": Limits(0, 23, whole=True),
+        "dayOfWeekend": Limits(1, 3, whole=True),
+        "timeMultiplier": Limits(0, 24, whole=True),
+        "sessionDurationMinutes": Limits(1),
+    },
+    "eventRules": {
+        **_kinds(
+            number=("qualifyStandingType", "configVersion"),
+            flag=("isRefuellingAllowedInRace", "isRefuellingTimeFixed",
+                  "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
+                  "isMandatoryPitstopSwapDriverRequired"),
+        ),
+        "pitWindowLengthSec": Limits(-1),  # -1 turns this and the next two off
+        "driverStintTimeSec": Limits(-1),
+        "maxTotalDrivingTime": Limits(-1),
+        "mandatoryPitstopCount": Limits(0),
+        "maxDriversCount": Limits(1, also=-1),
+        "tyreSetCount": Limits(1),
+    },
+    "assistRules": {
+        **_kinds(
+            number=("configVersion",),
+            flag=("disableAutosteer", "disableAutoLights", "disableAutoWiper", "disableAutoEngineStart",
+                  "disableAutoPitLimiter", "disableAutoGear", "disableAutoClutch", "disableIdealLine"),
+        ),
+        "stabilityControlLevelMax": Limits(0, 100),
+    },
     "entrylist": _kinds(flag=("forceEntryList",), number=("configVersion",)),
-    "entry": _kinds(
-        text=("customCar",),
-        number=("raceNumber", "forcedCarModel", "defaultGridPosition", "ballastKg", "restrictor"),
-        flag=("overrideDriverInfo", "isServerAdmin", "overrideCarModelForCustomCar"),
-    ),
+    "entry": {
+        **_kinds(
+            text=("customCar",),
+            number=("forcedCarModel",),
+            flag=("overrideDriverInfo", "isServerAdmin", "overrideCarModelForCustomCar"),
+        ),
+        "raceNumber": Limits(1, 998, whole=True, also=-1),  # -1: the driver chooses
+        "defaultGridPosition": Limits(-1),  # below 1: no fixed position
+        "ballastKg": BALLAST,
+        "restrictor": RESTRICTOR,
+    },
     "driver": _kinds(text=("firstName", "lastName", "shortName", "playerID"),
                      number=("driverCategory", "nationality")),
     "bop": _kinds(number=("configVersion",)),
-    "bopEntry": _kinds(text=("track",), number=("carModel", "ballastKg", "restrictor")),
+    "bopEntry": {**_kinds(text=("track",), number=("carModel",)),
+                 "ballastKg": BALLAST, "restrictor": RESTRICTOR},
 }
 
 MAX_DEPTH = 32  # levels of lists and objects in an imported file's "configs"; real configs use about six
@@ -129,8 +188,10 @@ def problem(section: str, setting: str, message: str) -> dict[str, str]:
     return {"section": section, "setting": setting, "message": message}
 
 
-def _ok(kind: str, value: Any) -> bool:
+def _ok(kind: str | Limits, value: Any) -> bool:
     number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(kind, Limits):
+        return number and kind.allow(value)
     if kind == TEXT:
         return isinstance(value, str)
     if kind == NUMBER:
@@ -157,7 +218,9 @@ def _row(section: str, kind: str, prefix: str, row: dict[str, Any], out: list[di
                 else:
                     out.append(problem(section, name, "must be an object"))
         elif key in rules and not _ok(rules[key], value):
-            out.append(problem(section, prefix + key, EXPECTED[rules[key]]))
+            rule = rules[key]
+            out.append(problem(section, prefix + key,
+                               rule.expected() if isinstance(rule, Limits) else EXPECTED[rule]))
 
 
 def check(section: str, data: Any) -> list[dict[str, str]]:

@@ -56,39 +56,39 @@ const FIELDS = {
     { key: "password", label: "Join Password", type: "text", hint: "Empty = public server (visible in the lobby, 30-car cap). A password makes it private and unlocks race rules & assists" },
     { key: "adminPassword", label: "Admin Password", type: "text", hint: "Drivers type /admin <password> in chat to unlock admin commands" },
     { key: "spectatorPassword", label: "Spectator Password", type: "text", hint: "Empty = no spectator gate. Spectators don't occupy a car or pit slot" },
-    { key: "safetyRatingRequirement", label: "Min Safety Rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
-    { key: "racecraftRatingRequirement", label: "Min Racecraft Rating", type: "number", min: -1, max: 100, hint: "-1 = no requirement" },
-    { key: "trackMedalsRequirement", label: "Min Track Medals", type: "number", min: 0, hint: "Medals earned on this track; 0 = no requirement" },
+    { key: "safetyRatingRequirement", label: "Min Safety Rating", type: "number", min: -1, max: 99, hint: "-1 = no requirement" },
+    { key: "racecraftRatingRequirement", label: "Min Racecraft Rating", type: "number", min: -1, max: 99, hint: "-1 = no requirement" },
+    { key: "trackMedalsRequirement", label: "Min Track Medals", type: "number", min: -1, max: 3, hint: "Medals earned on this track, up to 3; 0 = no requirement" },
     { key: "dumpLeaderboards", label: "Dump Leaderboards", type: "toggle", hint: "Write a results JSON after each finished session — powers the Results tab" },
     { key: "dumpEntryList", label: "Dump Entry List", type: "toggle", hint: "Write the entry list to a JSON file after each session" },
     { key: "isRaceLocked", label: "Lock Race Settings", type: "toggle", hint: "Drivers keep their car once joined" },
     { key: "isPrePhaseLocked", label: "Lock Pre-Race Phase", type: "toggle", hint: "Lock car and setup choices during the pre-race phase" },
     { key: "doDriverSwapBroadcast", label: "Broadcast Driver Swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
     { key: "shortFormationLap", label: "Short Formation Lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
-    { key: "formationLapType", label: "Formation Lap Type", type: "number", min: 0, max: 3, hint: "0-3, see handbook" },
+    { key: "formationLapType", label: "Formation Lap Type", type: "number", min: 0, max: 5, hint: "3 = default, with position control; 0 = old limiter lap; 1 = free, private servers only. The handbook does not describe other values" },
     { key: "allowAutoDQ", label: "Auto Disqualify", type: "toggle", dflt: 1, hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
     { key: "randomizeTrackWhenEmpty", label: "Randomize Track When Empty", type: "toggle", dflt: 0, hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
     { key: "ignorePrematureDisconnects", label: "Ignore Premature Disconnects", type: "toggle", dflt: 1, hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
-    { key: "latencyStrategy", label: "Latency Strategy", type: "number", min: 0, hint: "0 = default" },
+    { key: "latencyStrategy", label: "Latency Strategy", type: "number", hint: "0 = default" },
     { key: "centralEntryListPath", label: "Central Entry List Path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
   ],
   configuration: [
     { key: "udpPort", label: "UDP Port", type: "number", min: 1, max: 65535, hint: "Car position streaming & ping" },
     { key: "tcpPort", label: "TCP Port", type: "number", min: 1, max: 65535, hint: "Connection handshake; must match the port published by the game container" },
-    { key: "maxConnections", label: "Max Connections", type: "number", min: 1, max: 200, hint: "Drivers + spectators that may connect" },
+    { key: "maxConnections", label: "Max Connections", type: "number", min: 1, hint: "Drivers + spectators that may connect" },
     { key: "registerToLobby", label: "Register to Lobby", type: "toggle", hint: "1 = visible in the in-game server list" },
     { key: "lanDiscovery", label: "LAN Discovery", type: "toggle", hint: "Allow LAN discovery broadcasts (UDP 8999)" },
   ],
   event: [
     { key: "track", label: "Track", type: "select", options: TRACKS, hint: "Circuit the weekend runs on" },
-    { key: "ambientTemp", label: "Ambient Temperature (°C)", type: "number", min: -10, max: 60, hint: "Baseline air temperature; track temperature is simulated from this" },
+    { key: "ambientTemp", label: "Ambient Temperature (°C)", type: "number", hint: "Baseline air temperature; track temperature is simulated from this" },
     { key: "cloudLevel", label: "Cloud Level", type: "select", options: CLOUD_LEVELS, hint: "From Clear to Overcast; large impact on rain chances (works together with weather randomness)" },
     { key: "rain", label: "Rain", type: "number", min: 0, max: 1, step: 0.1, hint: "0.0 dry … 1.0 heavy; the static level when weather randomness is 0" },
     { key: "weatherRandomness", label: "Weather Randomness", type: "select", options: [
       [0, "0 — static weather"], [1, "1 — realistic"], [2, "2 — realistic"], [3, "3 — realistic"],
       [4, "4 — realistic"], [5, "5 — dramatic"], [6, "6 — dramatic"], [7, "7 — dramatic"],
     ], hint: "0 = static, 1-4 realistic, 5-7 sensational" },
-    { key: "preRaceWaitingTimeSeconds", label: "Pre-Race Waiting (s)", type: "number", min: 30, hint: "Preparation time before the race starts (minimum 30s)" },
+    { key: "preRaceWaitingTimeSeconds", label: "Pre-Race Waiting (s)", type: "number", min: 5, hint: "Preparation time before the race starts. The handbook asks for at least 30s" },
     { key: "sessionOverTimeSeconds", label: "Session Over-Time (s)", type: "number", min: 0, hint: "Grace period after the timer hits 0:00" },
     { key: "postQualySeconds", label: "Post-Qualify (s)", type: "number", min: 0, hint: "Time between the last qualifier finishing and race start" },
     { key: "postRaceSeconds", label: "Post-Race (s)", type: "number", min: 0, hint: "Time after the race before the next weekend starts" },
@@ -100,7 +100,7 @@ const FIELDS = {
     { key: "driverStintTimeSec", label: "Driver Stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
     { key: "mandatoryPitstopCount", label: "Mandatory Pit Stops", type: "number", min: 0, hint: "Pit stops required during the race" },
     { key: "maxTotalDrivingTime", label: "Max Total Driving Time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
-    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: 1, hint: "Drivers sharing one car (endurance)" },
+    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: -1, hint: "Drivers sharing one car (endurance)" },
     { key: "isRefuellingAllowedInRace", label: "Refuelling Allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
     { key: "isRefuellingTimeFixed", label: "Refuelling Time Fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
     { key: "isMandatoryPitstopRefuellingRequired", label: "Pit Stop Must Refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
@@ -280,12 +280,12 @@ function listValue(options, value) {
   return numeric && typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : value;
 }
 
-/* Label of a value that no option has, e.g. "red_bull_ring (not in list)". Text that would be
+/* Label of a value that no option has, e.g. "red_bull_ring (Custom Value)". Text that would be
    unclear on its own ("", " spa") and other types are shown as JSON. */
 function notInList(value, numeric) {
   const plain = !numeric && typeof value === "string" && value !== "" && value === value.trim();
   const text = plain ? value : JSON.stringify(value);
-  return `${text.length > 40 ? text.slice(0, 39) + "…" : text} (not in list)`;
+  return `${text.length > 40 ? text.slice(0, 39) + "…" : text} (Custom Value)`;
 }
 
 /* A <select> for [[value, label], …] that never changes the value it was given: a value that is
@@ -614,7 +614,7 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   const raceNumber = el("input", { type: "number", min: 1, max: 998, value: e.raceNumber != null && e.raceNumber !== -1 ? e.raceNumber : "", placeholder: "auto" });
   raceNumber.dataset.role = "raceNumber";
   const car = pickList(CARS, e.forcedCarModel, { "data-role": "car" });
-  const ballast = el("input", { type: "number", min: 0, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 });
+  const ballast = el("input", { type: "number", min: -40, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 });
   ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 });
   restrictor.dataset.role = "restrictor";
@@ -634,7 +634,7 @@ function addEntryCard(container, e = { forcedCarModel: -1 }) {
   row.append(
     mkField("Race Number", raceNumber, "1–998, blank = driver picks"),
     mkField("Car", car),
-    mkField("Ballast (kg)", ballast, "0–100"),
+    mkField("Ballast (kg)", ballast, "-40 to 100"),
     mkField("Restrictor (%)", restrictor, "0–20"),
     mkField("Grid Position", gridPos, "blank = auto without qualy"),
     mkField("Custom Car", customCar, "livery file in cfg/cars/"),
@@ -697,7 +697,7 @@ function addBoPRow(tbody, e = { track: TRACKS[0], carModel: BOP_CARS[0][0] }) {
   const tr = el("tr");
   const track = pickList(TRACKS.map((t) => [t, prettyName(t)]), e.track, { "data-role": "track" });
   const car = pickList(BOP_CARS, e.carModel, { "data-role": "car" });
-  const ballast = el("input", { type: "number", min: 0, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
+  const ballast = el("input", { type: "number", min: -40, max: 100, value: e.ballastKg != null ? e.ballastKg : 0 }); ballast.dataset.role = "ballast";
   const restrictor = el("input", { type: "number", min: 0, max: 20, value: e.restrictor != null ? e.restrictor : 0 }); restrictor.dataset.role = "restrictor";
   const tdDel = el("td"); tdDel.appendChild(el("button", { class: "small danger", onclick: () => tr.remove() }, "✕"));
   tr.append(el("td", {}, track), el("td", {}, car), el("td", {}, ballast), el("td", {}, restrictor), tdDel);

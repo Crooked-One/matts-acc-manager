@@ -40,7 +40,6 @@ Known and not part of this feature. Do not report them as failures:
 
 - `overrideCarModelForCustomCar: -1` is refused since #3, and a number with more than 300 digits gives HTTP 500 ([issue #27](https://github.com/Crooked-One/matts-acc-manager/issues/27) and [issue #28](https://github.com/Crooked-One/matts-acc-manager/issues/28)).
 - An empty hour or time multiplier in the form is saved as 0 (§5.3).
-- **Open point:** the hint of Ballast in the Entry List still says "0–100", although the field and the server accept -40 to 100. §5.1 does not mention the hint. No check covers it.
 
 ## 3. Command-line tests
 
@@ -351,6 +350,7 @@ const lap = hint("formationLapType");
 t("G2 the formation lap hint names the handbook's types", [true, true, true, false], [/\b3 = default/.test(lap), /\b0 = /.test(lap), /\b1 = /.test(lap), lap.includes("0-3")]);
 t("G2 the waiting hint still names 30 s, but not as the minimum", [true, false], [hint("preRaceWaitingTimeSeconds").includes("30s"), hint("preRaceWaitingTimeSeconds").includes("(minimum 30s)")]);
 t("G2 the medals hint names the highest value", true, /up to 3/.test(hint("trackMedalsRequirement")));
+t("G2 the ballast hint in the Entry List names the limits", "-40 to 100", field("entrylist", "ballast").parentNode.querySelector(".tip-text").textContent);
 
 // A refused save keeps what was typed, and the file. Then correct it and save again.
 const refuse = async (id, tab, file, typed, corrected, names) => {
@@ -508,7 +508,9 @@ PY
 
 Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are any failure in B, C, D or F, a refused request that changes a file, a refused save that loses what was typed, and a failure in the other plans. Then run `python3 docs/qa_server.py clean`.
 
-**Validation runs, 2026-12-21**, on macOS with Node 26. "Prototype" is the design's code (`qa_run.py proto`), "unchanged app" is `1d6ea99`.
+**Implementation, 2026-12-21:** 244 pass, 0 fail: the 243 below and the ballast hint check in G2, which was added with the implementation and fails without that change. The other plans pass with the counts below. Browser: only a short check that every tab loads and that a refused save lists its problems; W1 to W10 are left to QA.
+
+**Validation runs before the implementation, 2026-12-21**, on macOS with Node 26. "Prototype" is the design's code (`qa_run.py proto`), "unchanged app" is `1d6ea99`.
 
 | Group | Prototype: pass / fail | Unchanged app: pass / fail | What passes on the unchanged app |
 | --- | --- | --- | --- |

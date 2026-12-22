@@ -298,8 +298,8 @@ class PresetTransferTest(unittest.TestCase):
         """Unlisted tracks, cars and so on pass through save, export, import and apply unchanged."""
         configs = {
             "settings": {"carGroup": "LMP"},
-            "event": {"track": "some_new_track", "cloudLevel": 0.37, "weatherRandomness": 9,
-                      "sessions": [{"sessionType": "P", "dayOfWeekend": 0}]},
+            "event": {"track": "some_new_track", "cloudLevel": 0.37,
+                      "sessions": [{"sessionType": "P"}]},
             "eventRules": {"qualifyStandingType": 7},
             "entrylist": {"entries": [{"forcedCarModel": 99, "isServerAdmin": 0,
                                        "drivers": [{"playerID": "S1", "driverCategory": 0}]}]},

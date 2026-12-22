@@ -16,7 +16,7 @@ hand-editing JSON config files.
   and `bop.json`.
   - Files are always written as **UTF-16LE with BOM**, as Kunos requires.
   - A timestamped **backup** is kept in `cfg-backups/` before every save.
-  - Every save is **checked** first: value types, ports, session types, a practice or
+  - Every save is **checked** first: value types and ranges, ports, session types, a practice or
     qualifying session, and the few settings the server needs. If anything is wrong,
     nothing is written and the page lists each problem. A tab warns about problems in
     its file, and a tab whose file is not valid JSON shows the text for repair.
