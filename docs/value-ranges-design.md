@@ -654,7 +654,7 @@ Not run: a real browser, a phone, and a real ACC server.
 
 Not part of this change.
 
-- **A number with more than about 300 digits stops the check.** `math.isfinite()` in `_ok()` raises `OverflowError`. Saving a tab and importing answer 500 and write nothing. If such a number is in a preset file that was put on the disk by hand, `GET /api/presets` answers 500, so no preset is listed.
+- **A number with more than about 300 digits stops the check.** `math.isfinite()` in `_ok()` raises `OverflowError`. Saving a tab and importing answer 500 and write nothing. If such a number is in a preset file that was put on the disk by hand, `GET /api/presets` answers 500, so no preset is listed. Fixed since, in [issue #28](https://github.com/Crooked-One/matts-acc-manager/issues/28).
 - **`overrideCarModelForCustomCar: -1` is refused since #3**, because it must be 0 or 1. The handbook names only 0 and 1, but entry lists in three of the public repositories hold -1 (74 entries). If the game writes or accepts -1, valid files are refused.
 - There is no way to edit a preset. One that needs fixing is saved again from the tabs, or deleted.
 

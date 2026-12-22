@@ -38,7 +38,7 @@ The dashboard data has three drivers: car 99, car 36 and no car.
 
 Known and not part of this feature. Do not report them as failures:
 
-- `overrideCarModelForCustomCar: -1` is refused since #3, and a number with more than 300 digits gives HTTP 500 ([issue #27](https://github.com/Crooked-One/matts-acc-manager/issues/27) and [issue #28](https://github.com/Crooked-One/matts-acc-manager/issues/28)).
+- `overrideCarModelForCustomCar: -1` is refused since #3 ([issue #27](https://github.com/Crooked-One/matts-acc-manager/issues/27)).
 - An empty hour or time multiplier in the form is saved as 0 (§5.3).
 
 ## 3. Command-line tests
