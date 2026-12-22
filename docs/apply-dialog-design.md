@@ -1,8 +1,8 @@
 # One dialog for Apply and Import: technical design
 
-Status: draft, not yet approved. Written against commit `f691135` on 2026-12-22. Covers [#10](https://github.com/Crooked-One/matts-acc-manager/issues/10), [#20](https://github.com/Crooked-One/matts-acc-manager/issues/20) and [#39](https://github.com/Crooked-One/matts-acc-manager/issues/39).
+Status: approved on 2026-12-22. Written against commit `f691135` on 2026-12-22. Covers [#10](https://github.com/Crooked-One/matts-acc-manager/issues/10), [#20](https://github.com/Crooked-One/matts-acc-manager/issues/20) and [#39](https://github.com/Crooked-One/matts-acc-manager/issues/39).
 
-Test plan: `apply-dialog-test-plan.md`, still to be written.
+Test plan: [apply-dialog-test-plan.md](apply-dialog-test-plan.md).
 
 ## 1. Summary
 
@@ -41,6 +41,7 @@ What never happens:
 | Which tabs lose their edits | All of them, as today, also those the preset does not touch | Reload only the sections the preset has. Better, but a change of its own | Design |
 | Admin ticks | Warn when a driver ticked in the live list is not ticked in the preset's list | Say it for every preset with an entry list. That is wrong for presets saved on this server, which keep their ticks | User (only when it applies), Design (rule) |
 | Closing while work is running | Not possible: Escape does nothing until the result is in. A restart that Docker does not answer takes 15 seconds. If the server never answers at all, reloading the page is the way out | Let it close, as today. The user could then type in a tab that is about to reload, which is what breaks #39 | Design |
+| Second click of a double click | Presses no button of the dialog, not even Cancel or Close | Guard only the buttons that write. A double click on Import could then cancel it, and one on Yes could close a failure message unread | Design |
 | Failures after the question | Stay in the dialog until closed | A toast, as Apply uses today. It disappears after 3.5 seconds | Design |
 | Server not running | Yes is disabled, in a different colour, with a warning that says why | Let Yes start it, because Docker's restart does that | User |
 | Which states count as not running | Docker answers and says `Running: false`: created, exited, dead, removing. Paused and restarting containers count as running, as in Docker | Go by the status text. A new or unknown word would then need a guess | Design |
@@ -319,7 +320,9 @@ async function entryListWarnings(entries, stopped) {
    an import also has save(), which stores the preset, and back(err), for when that failed. */
 async function openApplyQuestion(dialog, job) {
   const title = el("h2", { id: "import-title" }, `${job.save ? "Import" : "Apply"} “${job.label}”?`);
-  const cancelBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Cancel");
+  // detail > 1: the second click of a double click, perhaps meant for the button that was here before.
+  const closer = (label) => el("button", { type: "button", onclick: (ev) => { if (!(ev.detail > 1)) dialog.close(); } }, label);
+  const cancelBtn = closer("Cancel");
   dialog.classList.add("apply-dialog");
   dialog.replaceChildren(title, el("p", { class: "muted" }, "Checking the server…"),
     el("div", { class: "dialog-actions" }, cancelBtn));
@@ -338,7 +341,6 @@ async function openApplyQuestion(dialog, job) {
 
   const status = el("p", { class: "muted", role: "status" });
   const choice = (label, doing, apply, restart, attrs = {}) => el("button", { type: "button", ...attrs, onclick: async (ev) => {
-    // detail > 1: the second click of a double click, perhaps meant for the button that was here before.
     if (dialog._busy || ev.detail > 1) return;
     dialog._busy = true;
     for (const b of buttons) b.disabled = true;
@@ -352,7 +354,7 @@ async function openApplyQuestion(dialog, job) {
     if (!dialog.open) dialog.showModal();
     if (result.askAgain) return openApplyQuestion(dialog, job);
     if (result.notSaved) { job.back(result.notSaved); return; }
-    const closeBtn = el("button", { type: "button", onclick: () => dialog.close() }, "Close");
+    const closeBtn = closer("Close");
     title.textContent = result.title;
     dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, result.text),
       ...(result.err?.problems ? [problemList(result.err.problems, result.err.count)] : []),
@@ -472,7 +474,7 @@ function notice(msg) {
 <<<<<<<
 /* Step 1: choose a file and name it. A 409 adds the slug to existingSlugs. */
 =======
-/* Step 1: choose a file and name it. The server checks it, then openApplyQuestion() asks what to
+/* Choose a file and name it. The server checks it, then openApplyQuestion() asks what to
    do with it. A 409 adds the slug to existingSlugs. */
 >>>>>>>
 <<<<<<<

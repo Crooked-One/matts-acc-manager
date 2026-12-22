@@ -27,7 +27,9 @@ hand-editing JSON config files.
 - **Presets** — save the current race settings and re-apply them later (with a
   preview/diff of what will change). The server name, passwords, car slots and
   network settings belong to the server and are never part of a preset. Presets
-  can be **exported** to a file and **imported** on another server. Exported
+  can be **exported** to a file and **imported** on another server. Applying or
+  importing first asks whether to restart the server, because the game reads its
+  settings only when it starts. Exported
   files contain the driver names, nationalities and Steam IDs from the entry
   list.
 - **Race control** — start / restart / stop the game container via the Docker

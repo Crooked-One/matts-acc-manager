@@ -136,16 +136,6 @@ textarea.editor {
 }
 .toast.ok { border-color: var(--ok); } .toast.err { border-color: var(--err); }
 .hidden { display: none; }
-#notices {
-  position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 11;
-  width: min(560px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 8px;
-}
-.notice {
-  display: flex; gap: 12px; align-items: center; justify-content: space-between;
-  background: var(--panel2); border: 1px solid var(--err); border-radius: 8px; padding: 10px 14px; font-size: .9rem;
-}
-.notice span { overflow-wrap: anywhere; min-width: 0; }
-.notice button { flex: none; }
 /* ---------- presets ---------- */
 /* Save row: both fields keep room for hints underneath (absolutely positioned),
    so the inputs and the save button all sit on one line. */
@@ -189,22 +179,30 @@ textarea.editor {
 /* ---------- import dialog ---------- */
 /* No display rules here: they would override .hidden and the closed <dialog>. */
 .import-dialog {
-  width: min(520px, calc(100vw - 28px)); max-height: calc(100vh - 28px); overflow-y: auto;
+  width: min(520px, calc(100vw - 28px)); overflow-y: auto;
+  max-height: calc(100vh - 28px);
+  max-height: calc(100dvh - 28px); /* on a phone, 100vh reaches behind the browser's bars */
   background: var(--panel); color: var(--text);
   border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
 }
 .import-dialog::backdrop { background: rgba(0, 0, 0, .65); }
-.import-dialog p { overflow-wrap: anywhere; }
+.apply-dialog { width: min(600px, calc(100vw - 28px)); } /* room for four buttons in one row */
+.import-dialog p, .import-dialog h2 { overflow-wrap: anywhere; }
 .import-dialog fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
 .import-dialog .field, .replace-warning { margin-top: 12px; }
 .import-dialog .toggle-row { margin-top: 6px; }
 .import-dialog button:disabled { opacity: .5; cursor: not-allowed; }
+/* "Yes" while the server is not running: grey and sunken, not a faded red.
+   After the rule above, which it overrides. */
+.apply-dialog button.unavailable, .apply-dialog button.unavailable:hover {
+  background: var(--bg); border-color: var(--border); color: var(--muted); opacity: 1;
+}
 .drop-zone { border: 2px dashed var(--border); border-radius: 8px; padding: 16px; text-align: center; }
 .drop-zone.dragging { border-color: var(--accent); background: var(--panel2); }
 .drop-zone p { margin: 0 0 10px; }
 .drop-zone .import-file { margin: 10px 0 0; font-size: .82rem; }
 .dialog-warning { color: #d9a441; }
-.dialog-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
 
 /* ---------- config problems (problem list, repair warning) ---------- */
 .problem-list { max-height: 50vh; overflow: auto; margin: 10px 0 0; padding-left: 20px; overflow-wrap: anywhere; }
@@ -364,5 +362,6 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   /* Preset save button spans the row when the fields wrap on phones */
   .preset-save-row .primary { flex: 1 1 100%; }
   .diff-key { flex-basis: 100%; }
-  .dialog-actions { flex-direction: column; }
+  .dialog-actions { flex-direction: column; flex-wrap: nowrap; }
+  .dialog-actions button { width: 100%; min-height: 44px; }
 }

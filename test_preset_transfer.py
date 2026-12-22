@@ -138,6 +138,49 @@ class PresetTransferTest(unittest.TestCase):
         self.assertIsNone(self.saved("imported"))
 
     # ---------- export ----------
+    # ---------- import check ----------
+    def test_check_answers_like_the_import_and_writes_nothing(self):
+        content = self.export().content
+
+        def everything():
+            return {str(p): p.read_bytes() for p in DATA.rglob("*") if p.is_file()}
+
+        def send(path, **data):
+            return self.client.post("/api/presets/import" + path, data=data,
+                                    files={"file": ("x.json", content, "application/json")})
+
+        before = everything()
+        for data, status in (({"name": "new", "label": "New One"}, 200), ({"name": "source"}, 409),
+                             ({"name": "source", "overwrite": "true"}, 200), ({"name": ""}, 422),
+                             ({"name": "x" * 65}, 422)):
+            with self.subTest(data=data):
+                checked = send("/check", **data)
+                self.assertEqual(checked.status_code, status, checked.text)
+                self.assertEqual(everything(), before)
+        content = json.dumps({**json.loads(content), "configs": {"event": {"track": 7}}}).encode()
+        refused = send("/check", name="new")
+        self.assertEqual(refused.status_code, 422)
+        self.assertEqual(refused.json()["detail"]["problems"][0]["setting"], "track")
+        self.assertEqual(everything(), before)
+        content = self.export().content
+        for data in ({"name": "new", "label": "New One"}, {"name": "source", "overwrite": "true"}):
+            self.assertEqual(send("/check", **data).json(), send("", **data).json())
+
+    def test_check_does_not_reserve_the_name(self):
+        """A preset made by someone else after the check is not overwritten."""
+        content = self.export().content
+        files = {"file": ("x.json", content, "application/json")}
+        self.assertEqual(self.client.post("/api/presets/import/check", data={"name": "race"}, files=files).status_code, 200)
+        theirs = self.old_preset("race", EVENT)
+        was = theirs.read_bytes()
+        self.assertEqual(self.client.post("/api/presets/import", data={"name": "race"}, files=files).status_code, 409)
+        self.assertEqual(theirs.read_bytes(), was)
+
+    def test_check_needs_a_login(self):
+        self.client.cookies.clear()
+        self.assertEqual(self.client.post("/api/presets/import/check", data={"name": "x"},
+                                          files={"file": ("x.json", b"{}", "application/json")}).status_code, 401)
+
     def test_export_leaves_private_values_out(self):
         r = self.export()
         self.assertEqual(r.status_code, 200)

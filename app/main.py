@@ -298,15 +298,9 @@ def presets_export(name: str, request: Request):
     )
 
 
-@app.post("/api/presets/import")
-def presets_import(
-    request: Request,
-    file: UploadFile = File(...),
-    name: str = Form(""),
-    label: str = Form(""),
-    overwrite: bool = Form(False),
-):
-    """Save an uploaded portable file as a preset. Never touches the live config."""
+def _import_preset(file: UploadFile, name: str, label: str, overwrite: bool, *, save: bool) -> dict:
+    """Check an uploaded portable file and its name, and store it as a preset if `save` is set.
+    One function for both, so that the import accepts whatever the check accepted."""
     try:
         name = clean_text(name, "Preset Name", MAX_NAME_LEN)
         label = clean_text(label, "Display Label", MAX_LABEL_LEN) or name
@@ -316,16 +310,41 @@ def presets_import(
         replacing = presets.exists(name)
         if replacing and not overwrite:
             raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
-        presets.save({"name": name, "label": label, "configs": configs})
+        if save:
+            presets.save({"name": name, "label": label, "configs": configs})
     except ConfigProblems as e:
         raise _refused(e, "The preset was not imported. Some settings in the file are not valid.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    activity.record("imported preset", detail=name, user=_user(request))
     # Only an entries list replaces the live one; forceEntryList alone does not.
     return {"name": name, "slug": slugify(name), "label": label,
             "sections": list(configs), "replaced": replacing,
             "has_entries": "entries" in configs.get("entrylist", {})}
+
+
+@app.post("/api/presets/import/check")
+def presets_import_check(
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """The answer an import would get, without saving anything."""
+    return _import_preset(file, name, label, overwrite, save=False)
+
+
+@app.post("/api/presets/import")
+def presets_import(
+    request: Request,
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """Save an uploaded portable file as a preset. Never touches the live config."""
+    result = _import_preset(file, name, label, overwrite, save=True)
+    activity.record("imported preset", detail=result["name"], user=_user(request))
+    return result
 
 
 def _save_preset(body: PresetBody, action: str, request: Request, overwrite: bool) -> dict:
