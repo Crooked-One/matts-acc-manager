@@ -301,9 +301,9 @@ t("E5 after a reload the replaced value is gone from the list", false, labels(li
 // 2. Rows and cards.
 await open("entrylist");
 const body = document.querySelector("#body-entrylist"), cards = () => document.querySelector("#entrylist-entries").children;
-button(cards()[1], "Remove this car").click();
-button(body, "+ Add car entry").click();
-button(cards()[0], "+ Add driver").click();
+button(cards()[1], "Remove This Car").click();
+button(body, "+ Add Car Entry").click();
+button(cards()[0], "+ Add Driver").click();
 const newCard = cards().at(-1), field = (within, role) => within.querySelector(`[data-role="${role}"]`);
 t("E6 new card starts with Any and the first category", ["Any (driver chooses)", DRIVER_CATEGORIES[0][1]], [shown(field(newCard, "car")), shown(field(newCard, "category"))]);
 t("E6 new card and row offer the plain lists", [false, false], [labels(field(newCard, "car")), labels(lists("entrylist", "category")[1])].map((l) => l.some((x) => /\(not/.test(x))));
@@ -316,7 +316,7 @@ t("E6 new card in the file", { drivers: [{ playerID: "S9", firstName: "New", las
 await open("bop");
 const rows = document.querySelector("#bop-table").querySelectorAll("tbody tr");
 button(rows[1], "✕").click();
-button(document.querySelector("#body-bop"), "+ Add BoP entry").click();
+button(document.querySelector("#body-bop"), "+ Add BoP Entry").click();
 t("E7 new row starts with the first track and car", [labels(lists("bop", "track").at(-1))[0], labels(lists("bop", "car").at(-1))[0]], [shown(lists("bop", "track").at(-1)), shown(lists("bop", "car").at(-1))]);
 await save("bop");
 t("E7 the other rows are unchanged", [], diff(before.bop.entries.filter((_, i) => i !== 1), cfg("bop").entries.slice(0, -1)));
@@ -324,7 +324,7 @@ t("E7 new row in the file", { track: "barcelona", carModel: 50, ballastKg: 0, re
 
 setCfg("event", { ...before.event, track: "spa" }); await open("event");
 button(document.querySelector("#sessions-table").querySelectorAll("tbody tr")[1], "✕").click();
-button(document.querySelector("#body-event"), "+ Add session").click();
+button(document.querySelector("#body-event"), "+ Add Session").click();
 await save("event");
 t("E8 sessions: the other row kept, new one Practice on Friday", [before.event.sessions[0], { sessionType: "P", dayOfWeekend: 1, hourOfDay: 17, sessionDurationMinutes: 20, timeMultiplier: 1 }].map((s) => diff(s, {}).sort()), cfg("event").sessions.map((s) => diff(s, {}).sort()));
 

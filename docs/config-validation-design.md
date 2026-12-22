@@ -49,7 +49,7 @@ UTF-8 files without a BOM, as most text editors save them, are read correctly. T
 | Ranges | Later, in [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5). They are new kinds in `ROWS`; no caller changes. | User (review) |
 | Issue #4 | Separate, after this fix. Once the lists are complete, a value outside them warns and never fails. | User (review) |
 | Preview with an unreadable live section | That section shows "The current file cannot be read" and the error, instead of listing every value as new. | Design (review) |
-| Import, then "Yes, apply and restart" | A refused apply shows the problem list in the dialog and says that no changes were made and the server was not restarted. | Design (review) |
+| Import, then "Yes, Apply and Restart" | A refused apply shows the problem list in the dialog and says that no changes were made and the server was not restarted. | Design (review) |
 
 ## 3. Data
 
@@ -908,7 +908,7 @@ function jsonErrorLine(text, message) {
 - **Apply:** the same. `reloadConfigTabs()` runs only on success, because nothing changed otherwise.
 - **Export:** the same, through `apiError()`.
 - **Import:** `showImportResult()` and the error line show `problemList()` under the message when there are problems. The dialog stays open, so the user can pick another file.
-- **Import, then "Yes, apply and restart":** `activatePreset()` returns the error, not only a sentence. When it has `problems`, the dialog shows "The preset was imported, but it was not applied. No changes were made and the server was not restarted." with `problemList()` under it. Other errors keep today's text ("Some settings may already have changed"), because a disk error can still stop between two writes.
+- **Import, then "Yes, Apply and Restart":** `activatePreset()` returns the error, not only a sentence. When it has `problems`, the dialog shows "The preset was imported, but it was not applied. No changes were made and the server was not restarted." with `problemList()` under it. Other errors keep today's text ("Some settings may already have changed"), because a disk error can still stop between two writes.
 - **Cards of presets that fail the check:** when `p.problems` is set, the card's meta line ends with "⚠ needs fixing (N problems)" in the warning colour, with the title "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings." Apply and Export stay, so a click shows the list. Preview and Delete work as before.
 - **Preview:** for a section whose current value has `_error`, the preview shows "Current <tab label>: <the error>. Applying this preset will be refused until the file is fixed." instead of the comparison for that section, and does not count it as changes.
 
@@ -1301,7 +1301,7 @@ Every question from the first draft was answered by the user; the decisions tabl
 5. **Ranges:** later, in [issue #5](https://github.com/Crooked-One/matts-acc-manager/issues/5).
 6. **Issue #4:** separate, after this fix. Values outside the completed lists will warn, never fail.
 
-The review also found three paths the first draft missed, now covered: a config tab whose file reads but holds invalid values (section 5.2), Preview with an unreadable live section, and the import dialog's "Yes, apply and restart" (section 5.4).
+The review also found three paths the first draft missed, now covered: a config tab whose file reads but holds invalid values (section 5.2), Preview with an unreadable live section, and the import dialog's "Yes, Apply and Restart" (section 5.4).
 
 ## 9. Definition of done
 
