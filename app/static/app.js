@@ -876,7 +876,10 @@ function collectForm(name, data) {
       if (!drivers.length) drivers.push({ playerID: "" });
       // Every key a new card writes, in file order; the controls fill them in.
       const entry = collectRow(card, { drivers, raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 });
-      if (keepNone) return entry;
+      if (keepNone) {
+        if (entry?.drivers === null) delete entry.drivers; // counts as missing, like a null in a field
+        return entry;
+      }
       return { ...(isRow(entry) ? entry : {}), drivers };
     });
     return out;

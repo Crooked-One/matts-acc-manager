@@ -98,7 +98,7 @@ A field that was **changed and changed back** by the user is written as shown. T
 
 **Blank driver rows.** A row is blank, and left out, only if it is new **and** every field shows what it showed when it was added: four empty text fields, category Bronze, nationality `(not set)`. Spaces alone count as empty. A new row with only a nationality or only another category is kept. An existing row is never blank, so hidden or unknown settings are never lost this way.
 
-**Drivers of a car.** With no drivers left, the car gets `[{"playerID": ""}]`, as today. A car whose saved entry had no drivers (missing, `[]` or not a list) keeps that until a driver is added.
+**Drivers of a car.** With no drivers left, the car gets `[{"playerID": ""}]`, as today. A car whose saved entry had no drivers (missing, `[]` or not a list) keeps that until a driver is added. `null` counts as missing here too: the key is removed, and the save check accepts a car without it. Any other value that is not a list, such as `"abc"`, is kept and refused by name.
 
 **A row that is not an object**, such as `null`, shows as an empty row. Today `null` stops the form from being built. Untouched, it is kept and the save check names it ("Entry 1: must be an object"). Once edited, it becomes an object.
 
@@ -732,7 +732,10 @@ function addBoPRow(tbody, saved) {
       if (!drivers.length) drivers.push({ playerID: "" });
       // Every key a new card writes, in file order; the controls fill them in.
       const entry = collectRow(card, { drivers, raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 });
-      if (keepNone) return entry;
+      if (keepNone) {
+        if (entry?.drivers === null) delete entry.drivers; // counts as missing, like a null in a field
+        return entry;
+      }
       return { ...(isRow(entry) ? entry : {}), drivers };
 >>>>>>>
 ```

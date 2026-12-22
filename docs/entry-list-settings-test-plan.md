@@ -116,6 +116,8 @@ r = await pass("entrylist", list({ drivers: [{ playerID: "S1", ...nulls(["firstN
   ...nulls(["raceNumber", "forcedCarModel", "ballastKg", "restrictor", "defaultGridPosition", "customCar", "overrideDriverInfo", "overrideCarModelForCustomCar", "isServerAdmin", "futureKey"]) }),
   () => t("C2 null in the custom car list", "Default (On)", see(field(cards()[0], "customModel"))));
 t("C2 null in an entry", ["", { drivers: [{ playerID: "S1", futureKey: null }], futureKey: null }], [r.said, r.now.entries[0]]);
+r = await pass("entrylist", list({ drivers: null, raceNumber: 5 }), () => t("C2 null as drivers: one empty row", 1, driverRows(cards()[0]).length));
+t("C2 null as drivers", ["", { raceNumber: 5 }], [r.said, r.now.entries[0]]);
 r = await pass("event", weekend({ sessionType: "P", ...nulls(["dayOfWeekend", "hourOfDay", "sessionDurationMinutes", "timeMultiplier"]) }));
 t("C2 null in a session", ["", [{ sessionType: "P" }]], [r.said, r.now.sessions]);
 r = await pass("bop", { entries: [{ track: "spa", ...nulls(["carModel", "ballastKg", "restrictor"]) }] });
