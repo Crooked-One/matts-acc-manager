@@ -32,7 +32,7 @@ Then every other plan in `docs/`, one after the other, because they share `.qa/`
 
 ### A. Failed loads
 
-[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case.
+[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case. A13 applies a preset and loses the answer.
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh

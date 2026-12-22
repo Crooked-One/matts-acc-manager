@@ -1269,9 +1269,13 @@ async function applyPreset(p) {
     toast(`Applied “${presetTitle(p)}” — updated: ${(res.applied || []).join(", ") || "nothing"}`, "ok");
     reloadConfigTabs();
   } catch (e) {
-    // A refusal with problems wrote nothing, so the tabs need no reload.
+    // A refusal with problems wrote nothing, so the tabs need no reload. Any other failure may
+    // come after some or all of the files were written.
     if (e.problems) showProblems("Preset not applied", e);
-    else toast("Apply failed: " + e.message, "err");
+    else {
+      reloadConfigTabs();
+      toast("Apply failed: " + e.message, "err");
+    }
   }
 }
 

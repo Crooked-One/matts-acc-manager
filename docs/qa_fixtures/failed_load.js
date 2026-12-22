@@ -148,3 +148,29 @@ await open("eventRules");
 answer(get("eventRules"), 200, "<html></html>", "PUT");
 t("A12 unreadable reply to a save", "⚠ The server's reply could not be read", await save("eventRules"));
 recover();
+
+// A13: an apply whose answer is lost, although the server has written the files. A tab that was
+// already loaded must show the preset's values, and its Save must not bring the old ones back.
+// The preset "source" has the track spa, the live file monza.
+for (const [id, lose] of [
+  ["A13 unreadable reply to an apply:", () => ({ status: 200, ok: true, json: async () => JSON.parse("") })],
+  ["A13 connection lost after an apply:", () => { throw new TypeError("Failed to fetch"); }],
+]) {
+  setCfg("event", { track: "monza", ambientTemp: 24, cloudLevel: 0.3, rain: 0.1, weatherRandomness: 2, configVersion: 1,
+    sessions: [{ sessionType: "Q", dayOfWeekend: 2, hourOfDay: 10, sessionDurationMinutes: 15, timeMultiplier: 1 }] });
+  await open("event");
+  showTab("presets"); // where Apply is pressed
+  await settle();
+  fetch = async (to, opts = {}) => {
+    const r = await realFetch(to, opts);
+    return to.endsWith("/apply") ? lose() : r;
+  };
+  await applyPreset({ file: "source", name: "source" });
+  await settle();
+  recover();
+  t(`${id} the server wrote the files`, "spa", cfg("event").track);
+  showTab("event");
+  await settle();
+  t(`${id} the tab shows the preset`, "spa", JSON.parse(body("event").querySelector("textarea").value).track);
+  t(`${id} Save keeps the preset`, ["saved ✓", "spa"], [await save("event"), cfg("event").track]);
+}
