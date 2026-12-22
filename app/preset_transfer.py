@@ -128,7 +128,7 @@ def parse_import(raw: bytes) -> dict[str, dict[str, Any]]:
         raise ValueError("the file has no valid format version")
     if version > FORMAT_VERSION:
         raise ValueError("this file was made by a newer version of ACC Manager — update this server first")
-    if too_deep(doc.get("configs")):  # see section 5.5 of the preset import/export design
+    if too_deep(doc.get("configs")):  # deep nesting could be saved but would break the preset list
         raise ValueError("the file is nested too deeply")
     configs = portable_configs(doc.get("configs"))
     if not configs:

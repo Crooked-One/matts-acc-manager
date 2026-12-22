@@ -84,7 +84,7 @@ Always a new worker, never the one that wrote the code.
 
 Only when the user asks for it.
 
-- `git log upstream/main..main` lists what the PR would carry, which may be more than this issue. Ask the user first whether to send all of it or part, and whether to leave out the fork's own files (`docs/`, `.claude/`, `CLAUDE.md`, `.gitignore`).
-- The worker makes the PR branch, and this is the one stage where it creates a branch: from `upstream/main`, in this worktree, with only the agreed changes. It reruns the tests that still apply there.
+- `git log upstream/main..main` lists what the PR would carry, which may be more than this issue. Ask the user first whether to send all of it or part. Always leave out the fork's own files, listed in `CLAUDE.md` under "PRs to the parent project".
+- The worker makes the PR branch, and this is the one stage where it creates a branch: from `upstream/main`, in this worktree, with only the agreed changes. It reruns the tests that still apply there, without committing the fork's test files.
 - It writes the title and description to `.claude/run/pr.md`: what changed and why, grouped by feature, and what was not tested.
 - **Done:** the branch is committed locally and the text is ready. Show the user the exact title, description and file list. After their yes, you push the branch to the fork and open the PR with `gh pr create -R` and the parent's name.

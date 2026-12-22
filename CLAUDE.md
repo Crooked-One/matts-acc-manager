@@ -40,6 +40,16 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 
 - Issues are on the fork, `Crooked-One/matts-acc-manager` (`origin`). In a fresh clone `gh` may default to `upstream`; run `gh repo set-default Crooked-One/matts-acc-manager` once.
 
+### PRs to the parent project
+
+These files belong to the fork. They go no further than the fork's `main` and must never be in a PR to `matthewaasi/matts-acc-manager` (`upstream`):
+
+- `docs/`
+- `test_*.py` files the parent does not have (it has only `test_auth_flow.py`)
+- `CLAUDE.md`, `.claude/` and the fork's `.gitignore` changes
+
+So never open a parent PR from `main`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout main -- app README.md`. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
+
 ## Larger changes
 
 For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`.
