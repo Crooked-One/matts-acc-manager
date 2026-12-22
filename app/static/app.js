@@ -1179,7 +1179,7 @@ async function loadPresets() {
     const slug = presetSlug(raw);
     nameHint.textContent = raw ? `Saved as presets/${slug}.json` : "";
     const clash = Boolean(raw) && existingSlugs.has(slug);
-    overwriteHint.textContent = clash ? `⚠ A preset named “${slug}” already exists — saving will replace it` : "";
+    overwriteHint.textContent = clash ? `⚠ A preset named “${slug}” already exists — you will be asked before it is replaced` : "";
     overwriteHint.classList.toggle("hidden", !clash);
   };
   nameInput.addEventListener("input", refreshHints);
@@ -1187,12 +1187,23 @@ async function loadPresets() {
   saveBtn.onclick = async () => {
     const name = nameInput.value.trim();
     if (!name) { toast("Give the preset a name", "err"); nameInput.focus(); return; }
-    const replacing = existingSlugs.has(presetSlug(name));
     saveBtn.disabled = true;
     try {
       const all = await api("/api/config");
-      await api("/api/presets", { method: "POST", body: JSON.stringify({ name, label: labelInput.value.trim() || titleCase(name), configs: all }) });
-      toast(replacing ? `Preset “${name}” replaced` : `Preset “${name}” saved`, "ok");
+      const preset = { name, label: labelInput.value.trim() || titleCase(name), configs: all };
+      const send = (overwrite) => api("/api/presets", { method: "POST", body: JSON.stringify({ ...preset, overwrite }) });
+      let res;
+      try {
+        res = await send(false);
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        // The server decides: the list on this page may be out of date.
+        const slug = presetSlug(name);
+        const old = existing.find((p) => p.file === slug);
+        if (!confirm(`Saving “${name}” will replace the preset “${old ? presetTitle(old) : slug}” (presets/${slug}.json). This cannot be undone.`)) return;
+        res = await send(true);
+      }
+      toast(res.replaced ? `Preset “${name}” replaced` : `Preset “${name}” saved`, "ok");
       nameInput.value = "";
       labelInput.value = "";
       refreshHints();

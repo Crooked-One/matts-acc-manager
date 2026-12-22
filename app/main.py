@@ -98,6 +98,7 @@ class PresetBody(BaseModel):
     name: str
     label: str = ""
     configs: dict
+    overwrite: bool = False  # POST only: save over a preset that uses the same file
 
 
 class DockerAction(BaseModel):
@@ -327,27 +328,30 @@ def presets_import(
             "has_entries": "entries" in configs.get("entrylist", {})}
 
 
-def _save_preset(body: PresetBody, action: str, request: Request) -> dict:
+def _save_preset(body: PresetBody, action: str, request: Request, overwrite: bool) -> dict:
     try:
         name = clean_text(body.name, "Preset Name", MAX_NAME_LEN)
         label = clean_text(body.label, "Display Label", MAX_LABEL_LEN) or name
+        replacing = bool(name) and presets.exists(name)  # an empty name is for save() to refuse
+        if replacing and not overwrite:
+            raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
         result = presets.save({"name": name, "label": label, "configs": body.configs})
     except ConfigProblems as e:
         raise _refused(e, "The preset was not saved. Fix these settings in their tabs and save again.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     activity.record(action, detail=name, user=_user(request))
-    return result
+    return {**result, "replaced": replacing}
 
 
 @app.post("/api/presets")
 def presets_create(body: PresetBody, request: Request):
-    return _save_preset(body, "saved preset", request)
+    return _save_preset(body, "saved preset", request, body.overwrite)
 
 
 @app.put("/api/presets/{name}")
 def presets_update(name: str, body: PresetBody, request: Request):
-    return _save_preset(body, "updated preset", request)
+    return _save_preset(body, "updated preset", request, overwrite=True)
 
 
 @app.delete("/api/presets/{name}")
