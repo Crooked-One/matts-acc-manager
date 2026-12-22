@@ -90,7 +90,7 @@ An *existing* row came from the file when the form was built. A *new* row was ad
 
 A field that was **changed and changed back** by the user is written as shown. This can differ from the original only in form: a tick box that was missing becomes 0. A list set back to `(not set)` or Default (On) removes the key.
 
-**Cleared fields** write what they write today, except for names: race number -1; grid position, ballast, restrictor and custom car are removed; session and BoP numbers 0; Steam ID `""`; names are removed.
+**Cleared fields** write what they write today, except for names: race number -1; grid position, ballast, restrictor and custom car are removed; BoP numbers 0; session numbers are refused by the save check, also when the file lacked the setting and the user typed and then emptied it; Steam ID `""`; names are removed.
 
 **-1 for `overrideCarModelForCustomCar`** is a valid value: the list shows `-1 (Custom Value)` and an untouched save writes -1. It cannot be chosen where it was not in the file.
 

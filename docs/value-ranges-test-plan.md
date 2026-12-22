@@ -36,10 +36,6 @@ The dashboard data has three drivers: car 99, car 36 and no car.
 - **A live file that is already out of range (F).** It must open, be correctable, and block only what §1 names.
 - **Checks that look for an absent text.** `(not in list)` must be gone (A5), but this proves the change only together with H, which looks for `(Custom Value)`.
 
-Known and not part of this feature. Do not report them as failures:
-
-- An empty hour or time multiplier in the form is saved as 0 (§5.3).
-
 ## 3. Command-line tests
 
 ```bash
@@ -380,7 +376,8 @@ let body = await open("event");
 edit(body.querySelector('[data-role="dur"]'), "");
 t("G9 empty session minutes are refused", ["⚠ not saved", true], [await save("event"), dialog().includes("Session 1 › sessionDurationMinutes: must be a number of 1 or more")]);
 edit(body.querySelector('[data-role="dur"]'), "15"); edit(body.querySelector('[data-role="hour"]'), "");
-t("G9 an empty hour is saved as 0, as before", ["saved ✓", 0], [await save("event"), cfg("event").sessions[0].hourOfDay]);
+const hourWas = cfg("event").sessions[0].hourOfDay;
+t("G9 an empty hour is refused", ["⚠ not saved", true, hourWas], [await save("event"), dialog().includes("Session 1 › hourOfDay: must be a whole number from 0 to 23"), cfg("event").sessions[0].hourOfDay]);
 body = await open(NETWORK);
 edit(body.querySelector('[data-key="maxConnections"]'), "");
 t("G9 empty Max Connections is missing, as before", ["⚠ not saved", true], [await save(NETWORK), dialog().includes("maxConnections: is missing")]);

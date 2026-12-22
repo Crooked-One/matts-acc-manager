@@ -159,8 +159,8 @@ r = await pass("entrylist", list(car({ raceNumber: "abc", ballastKg: "x", overri
   flip(cards()[0], "overrideInfo", true, false); flip(cards()[0], "admin", true, false); set(cards()[0], "customModel", "Off");
 });
 t("C5 an entry is repaired in the form", ["", car({ raceNumber: -1, overrideDriverInfo: 0, isServerAdmin: 0, overrideCarModelForCustomCar: 0 })], [r.said, r.now.entries[0]]);
-r = await pass("event", weekend({ ...P, hourOfDay: "x" }), () => flip(sessionRows()[0], "hour", "5", ""));
-t("C5 a session is repaired in the form", ["", [{ ...P, hourOfDay: 0 }]], [r.said, r.now.sessions]);
+r = await pass("event", weekend({ ...P, hourOfDay: "x" }), () => set(sessionRows()[0], "hour", "5"));
+t("C5 a session is repaired in the form", ["", [{ ...P, hourOfDay: 5 }]], [r.said, r.now.sessions]);
 
 // Changed and changed back: the same up to its form.
 r = await pass("entrylist", list(car({})), () => {
@@ -179,11 +179,45 @@ t("C7 cleared fields of an entry", { drivers: [{ playerID: "", driverCategory: 1
 r = await pass("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 5, restrictor: 5 }] }, () => { set(bopRows()[0], "ballast", ""); set(bopRows()[0], "restrictor", ""); });
 t("C7 cleared fields of a BoP row", [{ track: "spa", carModel: 3, ballastKg: 0, restrictor: 0 }], r.now.entries);
 r = await pass("event", weekend(P), () => { set(sessionRows()[0], "hour", ""); set(sessionRows()[0], "mul", ""); });
-t("C7 cleared fields of a session", [{ ...P, hourOfDay: 0, timeMultiplier: 0 }], r.now.sessions);
+t("C7 cleared fields of a session are refused", ["⚠ not saved", true, true, [P]],
+  [r.state, r.said.includes("Session 1 › hourOfDay: "), r.said.includes("Session 1 › timeMultiplier: "), r.now.sessions]);
 
 // Settings of the whole list.
 await pass("entrylist", { forceEntryList: true, entries: [car({ isServerAdmin: true })] }, () =>
   t("C8 true is shown as ticked", [true, true], [document.querySelector("#forceEntryList").checked, see(field(cards()[0], "admin"))]));
+
+// An emptied session number is refused by name. A typed 0 is a value.
+const NUMBERS = [["hour", "hourOfDay", "11"], ["dur", "sessionDurationMinutes", "25"], ["mul", "timeMultiplier", "2"]];
+const named = (said, n) => NUMBERS.map(([, key]) => said.includes(`Session ${n} › ${key}: `));
+const only = (key) => NUMBERS.map(([, k]) => k === key);
+for (const [role, key, value] of NUMBERS) {
+  r = await pass("event", weekend(P), () => set(sessionRows()[0], role, ""));
+  t(`C10 ${key} emptied: refused, named, file kept`, ["⚠ not saved", only(key), [P], ""], [r.state, named(r.said, 1), r.now.sessions, see(field(sessionRows()[0], role))]);
+  set(sessionRows()[0], role, value);
+  t(`C10 ${key} corrected: saved`, ["saved ✓", "", [{ ...P, [key]: Number(value) }]], [await save("event"), dialog(), cfg("event").sessions]);
+
+  r = await pass("event", weekend(P), () => { addTo("event", "+ Add Session"); set(sessionRows()[1], role, ""); });
+  t(`C11 ${key} emptied in a new row: refused, named, file kept`, ["⚠ not saved", only(key), [P]], [r.state, named(r.said, 2), r.now.sessions]);
+
+  // Typed into a setting the file lacks, then emptied again: emptied by the user, so refused.
+  const { [key]: _, ...without } = P;
+  r = await pass("event", weekend(without), () => { set(sessionRows()[0], role, value); set(sessionRows()[0], role, ""); });
+  t(`C12 missing ${key} typed and emptied: refused, file kept`, ["⚠ not saved", only(key), [without]], [r.state, named(r.said, 1), r.now.sessions]);
+}
+r = await pass("event", weekend(P), () => { set(sessionRows()[0], "hour", "0"); set(sessionRows()[0], "mul", "0"); });
+t("C13 a typed 0 is saved", ["saved ✓", [{ ...P, hourOfDay: 0, timeMultiplier: 0 }]], [r.state, r.now.sessions]);
+
+// An emptied field stays empty through Advanced JSON and back.
+await pass("event", weekend(P), () => {
+  set(sessionRows()[0], "hour", "");
+  button(document.querySelector("#body-event"), "Advanced JSON").click();
+});
+const area = document.querySelector("#body-event").querySelector("textarea");
+t("C14 refused from the form before switching back", ["⚠ not saved", [P]], [await save("event"), (dialog(), cfg("event").sessions)]);
+edit(area, JSON.stringify({ ...JSON.parse(area.value), futureTop: 2 }, null, 2));
+button(document.querySelector("#body-event"), "Form").click();
+t("C14 still empty in the form", "", see(field(sessionRows()[0], "hour")));
+t("C14 after switching back: refused, named, file kept", ["⚠ not saved", only("hourOfDay"), [P]], [await save("event"), named(dialog(), 1), cfg("event").sessions]);
 JS
 cat docs/qa_fixtures/entry_list_settings.js - <<'JS' | node docs/qa_page.js
 // Rows that are not objects, and drivers that are not a list.

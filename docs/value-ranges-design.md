@@ -434,7 +434,7 @@ The label only says that the app's list does not have the value. A weather rando
 | Save with a value out of range | The #3 dialog lists the problems. The form keeps what was typed |
 | Tab opened on a file that is out of range | The #3 warning lists the problems. The form shows the values and can fix them. After a save the warning is gone |
 | Cloud level, weather randomness or day outside the limits | The list shows the value as its last, selected option, and saving it is refused by name. The user picks another |
-| Session minutes or Max Connections left empty | An empty number in a session row is sent as 0, so empty minutes are now refused. An empty hour or multiplier is still saved as 0, as today. An empty Max Connections is refused as missing, as today |
+| Session minutes or Max Connections left empty | An emptied number in a session row is sent as empty text, so the save check refuses it and names the setting. An empty Max Connections is refused as missing, as today |
 | Preset out of range | Marked "needs fixing" in the list. Apply and Export show the problems |
 | Import of a file out of range | Refused with the problems. No preset is created |
 
