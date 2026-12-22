@@ -1179,7 +1179,7 @@ async function loadPresets() {
     const slug = presetSlug(raw);
     nameHint.textContent = raw ? `Saved as presets/${slug}.json` : "";
     const clash = Boolean(raw) && existingSlugs.has(slug);
-    overwriteHint.textContent = clash ? `⚠ A preset named “${slug}” already exists — you will be asked before it is replaced` : "";
+    overwriteHint.textContent = clash ? `⚠ Preset “${slug}” exists — saving asks first` : "";
     overwriteHint.classList.toggle("hidden", !clash);
   };
   nameInput.addEventListener("input", refreshHints);
@@ -1197,9 +1197,10 @@ async function loadPresets() {
         res = await send(false);
       } catch (e) {
         if (e.status !== 409) throw e;
-        // The server decides: the list on this page may be out of date.
+        // The list on this page may be out of date, so ask the server what would be lost.
         const slug = presetSlug(name);
-        const old = existing.find((p) => p.file === slug);
+        let old;
+        try { old = (await api("/api/presets")).presets.find((p) => p.file === slug); } catch (e) { /* the question then shows the file name */ }
         if (!confirm(`Saving “${name}” will replace the preset “${old ? presetTitle(old) : slug}” (presets/${slug}.json). This cannot be undone.`)) return;
         res = await send(true);
       }
