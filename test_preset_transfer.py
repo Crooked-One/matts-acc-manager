@@ -520,6 +520,24 @@ class PresetTransferTest(AppTest):
         self.assertEqual(old.read_bytes(), before)
         self.assertIs(type(configs["eventRules"]["isRefuellingAllowedInRace"]), int)
 
+    def test_an_old_preset_with_both_wrong_settings(self):
+        """The old name of the preparation phase lock, and 1 where the game server needs true."""
+        configs = {"settings": {"carGroup": "GT4", "isPrePhaseLocked": 1},
+                   "eventRules": {"isRefuellingAllowedInRace": 1, "isRefuellingTimeFixed": 0}}
+        self.write_preset("old", configs)
+        self.assertEqual(self.upload(configs, name="in").status_code, 200)
+        for name in ("old", "in"):
+            with self.subTest(name):
+                main.store.write("settings", {**default_for("settings"), "isPrepPhaseLocked": 0})
+                main.store.write("eventRules", default_for("eventRules"))
+                self.assertEqual(self.apply(name).status_code, 200)
+                settings, rules = (json.loads((DATA / "cfg" / f"{s}.json").read_bytes().decode("utf-16"))
+                                   for s in ("settings", "eventRules"))
+                self.assertNotIn("isPrePhaseLocked", settings)
+                self.assertEqual((settings["carGroup"], settings["isPrepPhaseLocked"]), ("GT4", 0))
+                self.assertIs(rules["isRefuellingAllowedInRace"], True)
+                self.assertIs(rules["isRefuellingTimeFixed"], False)
+
     def test_save_limits(self):
         for name, label, status in (("a" * 64, "b" * 100, 200), ("a" * 65, "", 422), ("ok", "b" * 101, 422)):
             with self.subTest(len(name)):

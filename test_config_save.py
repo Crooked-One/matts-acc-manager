@@ -105,6 +105,23 @@ class ConfigSaveTest(AppTest):
             tab = {"version": r.json()["version"], "base": data}
         self.assertEqual(self.load()["version"], tab["version"])
 
+    # ---------- what the server corrects in a save, for the tab to load again ----------
+    def test_a_save_with_the_old_name_is_corrected(self):
+        """The old name is gone before write() sees it, and the tab must still hear of it."""
+        for lock in ({}, {LOCK: 0}, {LOCK: 1}):
+            with self.subTest(lock):
+                self.write_cfg("settings", {**SETTINGS, **lock})
+                tab = self.load("settings")
+                r = self.save(tab, {**tab["base"], OLD_LOCK: 1}, [OLD_LOCK], "settings")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIs(r.json()["corrected"], True)
+                self.assertEqual(self.file("settings"), {**SETTINGS, **lock})
+                again = self.load("settings")
+                self.assertEqual(r.json()["version"], again["version"])
+                r = self.edit(again, "settings", maxCarSlots=21)
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIs(r.json()["corrected"], False)
+
     # ---------- the on/off settings of Race Rules ----------
     def assert_true_and_false(self):
         """The JSON type in the file: 1 == True, so assertEqual would prove nothing."""
