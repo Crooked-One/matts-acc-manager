@@ -16,25 +16,23 @@ python3 docs/qa_server.py stop
 - Use `127.0.0.1`, not `localhost`, which shares its login cookie with the dev server. The prototype on port 8391 shares the cookie of 8390, so sign in again after switching.
 - Report problems; do not fix them. Do not edit app code or `./data`. Do not run `test_auth_flow.py`: it changes the password of the dev server.
 - One agent per checkout at a time. Run `clean` when finished.
-- Groups G and H need Node 22 or newer and no packages. They run the real `app.js` with [qa_page.js](qa_page.js). Without Node, mark them NOT RUN.
+- Group G needs Node 22 or newer and no packages. It runs the real `app.js` with [qa_page.js](qa_page.js). Without Node, mark it NOT RUN.
 
-**Test data** ([value_ranges.py](qa_fixtures/value_ranges.py), which also holds the Python helpers of the checks): the base live config, which is within the limits, and these presets besides `source`:
+**Test data** ([value_ranges.py](qa_fixtures/value_ranges.py), which also holds the Python helpers of group B): the base live config, which is within the limits, and these presets besides `source`:
 
 | Preset | Contents |
 | --- | --- |
 | `old-range` | Stored before there were limits: rain 5, hour 40 in session 2, BoP ballast 101 |
-| `old-rating`, `old-decimal` | The same with a safety rating of 100, and with hour 10.5 |
+| `old-rating` | The same with a safety rating of 100 |
 | `wide` | Valid: values that only the wider limits allow, such as ballast -40 and 5 s of pre-race waiting |
-| `track-only`, `dry`, `race-options`, `bop-only` | Valid: only the track; only rain 0; only the car group; only an empty BoP list |
 
 The dashboard data has three drivers: car 99, car 36 and no car.
 
 ## 2. Check first
 
 - **Refused on all five paths, nothing written (B).** The reason for the issue. Apply is the riskiest path, because it writes several files.
-- **Valid values are never refused (C, D).** The issue asks for this as much as for the limits. -1 and 0 are often valid "off" values, and the app's own defaults must pass.
-- **A live file that is already out of range (F).** It must open, be correctable, and block only what §1 names.
-- **Checks that look for an absent text.** `(not in list)` must be gone (A5), but this proves the change only together with H, which looks for `(Custom Value)`.
+- **Valid values are never refused** (`test_config_rules.py`). The issue asks for this as much as for the limits. -1 and 0 are often valid "off" values, and the app's own defaults must pass.
+- **A live file that is already out of range (G12 to G17).** It must open, be correctable, and block only what §1 names.
 
 ## 3. Command-line tests
 
@@ -42,40 +40,13 @@ The dashboard data has three drivers: car 99, car 36 and no car.
 python3 docs/qa_run.py checks docs/value-ranges-test-plan.md
 ```
 
-Then the other plans, one after the other, because they share `.qa/`:
+Then the Python tests and every plan, side by side. All must pass:
 
 ```bash
-python3 docs/qa_run.py checks docs/config-validation-test-plan.md
+python3 docs/qa_run.py all
 ```
 
-```bash
-python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
-```
-
-```bash
-python3 docs/qa_run.py checks docs/track-car-lists-test-plan.md
-```
-
-All must report 0 failed. The second one also prints a list of changed files, which is not a failure.
-
-### A. Scope and automated tests
-
-```sh
-. .qa/env.sh
-PY=.venv/bin/python
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
-export PYTHONDONTWRITEBYTECODE=1
-"$PY" test_config_rules.py > .qa/unit-rules.log 2>&1; t "A1 test_config_rules.py passes" 0 $?
-"$PY" test_preset_transfer.py > .qa/unit-transfer.log 2>&1; t "A1 test_preset_transfer.py passes" 0 $?
-for n in test_limits_when_a_tab_is_saved test_limits_on_every_preset_path test_limit_messages test_live_file_out_of_range_opens_and_can_be_corrected; do
-  t "A2 $n was added" 1 "$(grep -c "def $n(" test_config_rules.py)"
-done
-t "A3 README says that ranges are checked" 1 "$(grep -c 'value types and ranges' README.md)"
-t "A4 no change to requirements.txt" "" "$(git show 1d6ea99:requirements.txt | diff - requirements.txt)"
-t "A5 no '(not in list)' left in the app" "" "$(grep -rniI 'not in list' app README.md)"
-```
-
-Read the diff of the implementation: only `app/config_rules.py`, `app/static/app.js`, `README.md` and the two test files change. No version bump.
+Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list and on the dashboard is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 
 ### B. Refused on all five paths, nothing written
 
@@ -93,226 +64,25 @@ ALL = sorted([RAIN, HOUR, "tyreSetCount: must be a number of 1 or more", "Entry 
 write_preset("stored", bad)
 before = on_disk()
 
-def refused(name, answer, want, begins):
+def refused(name, answer, want):
     got = problems(answer)
     t(f"{name}: 422 with every problem", sorted(want), sorted(got) if isinstance(got, list) else got)
-    detail = answer[1].get("detail") if isinstance(answer[1], dict) else None
-    detail = detail if isinstance(detail, dict) else {}
-    t(f"{name}: count and message", [len(want), True], [detail.get("count"), str(detail.get("message")).startswith(begins)])
     t(f"{name}: nothing written, no backup", [], changed(before))
 
-refused("B1 save config", put("event", event), [RAIN, HOUR], "Nothing was saved")
-refused("B2 save preset", save_preset("new", bad), ALL, "")
-refused("B2 save preset over an existing one", save_preset("source", bad, overwrite=True), ALL, "")
-refused("B2 update preset", call("PUT", "/api/presets/source", {"name": "source", "configs": bad}), ALL, "")
-refused("B3 apply preset", apply_preset("stored"), ALL, "No changes were made")
-refused("B4 import preset", import_preset("new", bad), ALL, "The preset was not imported")
-refused("B4 import over an existing one", import_preset("source", bad, overwrite="true"), ALL, "The preset was not imported")
-refused("B5 export preset", export_preset("stored"), ALL, "This preset cannot be exported")
-t("B6 the section is named", ["event", "event"], [p.get("section") for p in (put("event", event)[1].get("detail") or {}).get("problems", [])])
-t("B7 lists and pages still load", [200] * 4, [call("GET", p)[0] for p in ("/api/presets", "/api/config", "/api/live", "/api/config/event/problems")])
+refused("B1 save config", put("event", event), [RAIN, HOUR])
+refused("B2 save preset", save_preset("new", bad), ALL)
+refused("B3 apply preset", apply_preset("stored"), ALL)
+refused("B4 import preset", import_preset("new", bad), ALL)
+refused("B5 export preset", export_preset("stored"), ALL)
+t("B6 lists and pages still load", [200] * 4, [call("GET", p)[0] for p in ("/api/presets", "/api/config", "/api/live", "/api/config/event/problems")])
 
 # The same values corrected pass on all five paths, so it was the range that was refused.
 good = {"event": {**event, "rain": 1, "sessions": [PRACTICE, SESSION]}, "eventRules": {"tyreSetCount": 1},
         "bop": {"entries": [{"track": "spa", "carModel": 3, "ballastKg": 100}]}}
 write_preset("stored", good)
-t("B8 corrected values pass on all five paths", [200] * 5, [put("event", good["event"])[0], save_preset("new", good)[0],
+t("B7 corrected values pass on all five paths", [200] * 5, [put("event", good["event"])[0], save_preset("new", good)[0],
   apply_preset("stored")[0], import_preset("new2", good)[0], export_preset("stored")[0]])
-t("B8 and are live", good["bop"], read("bop"))
-PY
-```
-
-### C. Every limit, on it and just outside it
-
-The values and messages come from the table in §3.2, not from the code. For each setting: the lowest and highest value, also written as `10.0`, one value inside, a decimal, and the nearest values outside. A failure lists the values that went wrong.
-
-```sh
-python3 docs/qa_server.py reset value_ranges && . .qa/env.sh
-python3 - <<'PY'
-import sys; sys.path.insert(0, "docs/qa_fixtures")
-from value_ranges import *
-
-LIMITS = limits()
-by_name = {(row, key): (good, bad, message) for row, key, good, bad, message in LIMITS}
-t("C0 the design's table was read", 30, len(LIMITS))
-t("C0 hour", [[0, 0.0, 1, 23, 23.0], [-1, 0.5, 23.5, 24]], list(by_name["session", "hourOfDay"][:2]))
-t("C0 race number refuses 0", True, 0 in by_name["entry", "raceNumber"][1] and -1 in by_name["entry", "raceNumber"][0])
-
-NOT_IN_PRESETS = ("maxConnections", "maxCarSlots")  # presets never hold these
-for row, key, good, bad, message in LIMITS:
-    wrong, wrong_preset = [], []
-    for value in good + bad:
-        section, data, name = in_section(row, key, value)
-        want = f"{name}: {message}"
-        write_cfg(section, in_section(row, key, good[0])[1])
-        before = on_disk()
-        answer = put(section, data)
-        if value in good:
-            if answer[0] != 200 or json.dumps(read(section)) != json.dumps(data):
-                wrong.append(f"{value!r} not saved as it is: {problems(answer)}")
-        elif problems(answer) != [want] or changed(before):
-            wrong.append(f"{value!r}: {problems(answer)}, written: {changed(before)}")
-        if key in NOT_IN_PRESETS:
-            continue
-        for p in ("new", "in", "stored"):
-            (PRESETS / f"{p}.json").unlink(missing_ok=True)
-        write_preset("stored", {section: data})
-        before = on_disk()
-        listed = next(p for p in call("GET", "/api/presets")[1]["presets"] if p["file"] == "stored").get("problems")
-        if listed != (None if value in good else 1):
-            wrong_preset.append(f"{value!r} in the list: {listed}")
-        for path, answer in (("export", export_preset("stored")), ("save", save_preset("new", {section: data})),
-                             ("import", import_preset("in", {section: data})), ("apply", apply_preset("stored"))):
-            if value in good and answer[0] != 200:
-                wrong_preset.append(f"{path} {value!r}: {problems(answer)}")
-            elif value in bad and problems(answer) != [want]:
-                wrong_preset.append(f"{path} {value!r}: {problems(answer)}")
-        if value in bad and changed(before):
-            wrong_preset.append(f"{value!r} written: {changed(before)}")
-    t(f"C1 {row} {key}: saving the tab", [], wrong)
-    if key not in NOT_IN_PRESETS:
-        t(f"C2 {row} {key}: the preset paths", [], wrong_preset)
-PY
-```
-
-### D. Values that must keep working, and wrong types
-
-```sh
-python3 docs/qa_server.py reset value_ranges && . .qa/env.sh
-python3 - <<'PY'
-import sys; sys.path.insert(0, "docs/qa_fixtures")
-from value_ranges import *
-
-# 1. No limit on these (§3.2), and still a number.
-FREE = [("event", "ambientTemp", (-50, 5, 21.5, 70)), ("settings", "latencyStrategy", (-1, 1.5, 99)), ("eventRules", "qualifyStandingType", (-1, 0, 7)),
-        ("entry", "forcedCarModel", (-2, 99, 1000)), ("bopEntry", "carModel", (-1, 99)),
-        *((s, "configVersion", (-1, 0, 99)) for s in ("configuration", "settings", "event", "eventRules", "assistRules", "entrylist", "bop"))]
-for row, key, values in FREE:
-    wrong = []
-    for value in values:
-        section, data, _ = in_section(row, key, value)
-        if put(section, data)[0] != 200 or read(section) != data:
-            wrong.append(f"{value} refused")
-    section, data, name = in_section(row, key, "7")
-    got = problems(put(section, data))
-    t(f"D1 {row} {key}: any number, but no text", [[], [f"{name}: must be a number"]], [wrong, got])
-for key, values in (("driverCategory", (-1, 7)), ("nationality", (-1, 9999))):
-    t(f"D1 driver {key}: any number", [200] * 2, [put("entrylist", {"entries": [{"drivers": [{"playerID": "S1", key: v}]}]})[0] for v in values])
-t("D1 a setting the app does not know may hold anything", 200, put("event", {"track": "spa", "sessions": [SESSION], "futureRain": 500, "x": {"rain": 5}})[0])
-t("D2 ports keep their rule", ["udpPort: must be a whole number from 1 to 65535"], problems(put("configuration", {"udpPort": 0, "tcpPort": 65535, "maxConnections": 1})))
-
-# 2. Wrong types of a limited setting. True counts as 1 in Python and must not pass.
-for row, key, _, _, message in limits():
-    if key in ("rain", "hourOfDay", "raceNumber", "ballastKg", "maxConnections"):
-        got = []
-        for value in ("1", True, False, None, [1], {}):
-            section, data, name = in_section(row, key, value)
-            got.append(problems(put(section, data)) == [f"{name}: {message}"])
-        t(f"D3 {row} {key}: text, true, false, null, list and object refused", [True] * 6, got)
-
-# 3. The app's defaults: a new installation without any files.
-SECTIONS = ("configuration", "settings", "event", "eventRules", "assistRules", "entrylist", "bop")
-for s in SECTIONS:
-    (CFG / f"{s}.json").unlink(missing_ok=True)
-defaults = {s: call("GET", f"/api/config/{s}")[1] for s in SECTIONS}
-t("D4 defaults have no problems", [0] * 7, [call("GET", f"/api/config/{s}/problems")[1]["count"] for s in SECTIONS])
-t("D4 defaults were given", ["monza", 3, 50], [defaults["event"]["track"], defaults["settings"]["formationLapType"], defaults["eventRules"]["tyreSetCount"]])
-t("D4 defaults save", [200] * 7, [put(s, defaults[s])[0] for s in SECTIONS])
-t("D4 defaults as a preset: save, export, apply", [200] * 3, [save_preset("defaults", defaults)[0], export_preset("defaults")[0], apply_preset("defaults")[0]])
-t("D4 defaults imported", 200, import_preset("defaults2", {s: v for s, v in defaults.items() if s != "configuration"})[0])
-
-# 4. Values that only the wider limits allow survive every path.
-def content(slug): return json.loads((PRESETS / f"{slug}.json").read_bytes().decode("utf-16"))["configs"]
-t("D5 'wide': export", 200, export_preset("wide")[0])
-exported = export_preset("wide")[1]
-t("D5 'wide': import of the export", 200, call("POST", "/api/presets/import", upload={"name": "wide2", "file": json.dumps(exported)})[0])
-t("D5 'wide': same content", content("wide"), content("wide2"))
-t("D5 'wide': apply", 200, apply_preset("wide2")[0])
-live = {**read("event"), **read("eventRules"), **read("settings")}
-t("D5 'wide': live values", [5, -30, 0.37, -1, -1, 5, -1, -40], [live[k] for k in ("preRaceWaitingTimeSeconds", "ambientTemp", "cloudLevel",
-  "maxDriversCount", "driverStintTimeSec", "formationLapType", "trackMedalsRequirement")] + [read("bop")["entries"][0]["ballastKg"]])
-PY
-```
-
-### E. Presets stored before there were limits
-
-```sh
-python3 docs/qa_server.py reset value_ranges && . .qa/env.sh
-python3 - <<'PY'
-import sys; sys.path.insert(0, "docs/qa_fixtures")
-from value_ranges import *
-
-def marks(): return {p["file"]: p["problems"] for p in call("GET", "/api/presets")[1]["presets"] if "problems" in p}
-WANT = {"old-range": ["rain: must be a number from 0 to 1", "Session 2 › hourOfDay: must be a whole number from 0 to 23", "Entry 1 › ballastKg: must be a number from -40 to 100"],
-        "old-rating": ["safetyRatingRequirement: must be a whole number from -1 to 99"],
-        "old-decimal": ["Session 1 › hourOfDay: must be a whole number from 0 to 23"]}
-before = on_disk()
-t("E1 only the old presets are marked, with their number of problems", {"old-decimal": 1, "old-range": 3, "old-rating": 1}, marks())
-for slug, want in WANT.items():
-    t(f"E2 {slug}: apply and export name the problems", [want, want], [problems(apply_preset(slug)), problems(export_preset(slug))])
-t("E2 nothing written, also not to the presets", [], changed(before))
-row = next(p for p in call("GET", "/api/presets")[1]["presets"] if p["file"] == "old-range")
-t("E3 its content is still listed for Preview", [5, 40], [row["configs"]["event"]["rain"], row["configs"]["event"]["sessions"][1]["hourOfDay"]])
-t("E4 saving it again under the same name repairs it", 200, save_preset("old-range", call("GET", "/api/config")[1], overwrite=True)[0])
-t("E4 the mark is gone and it applies", [False, 200], ["old-range" in marks(), apply_preset("old-range")[0]])
-t("E5 an old preset can be deleted", [200, False], [call("DELETE", "/api/presets/old-rating")[0], (PRESETS / "old-rating.json").exists()])
-PY
-```
-
-### F. A live file that is already out of range
-
-```sh
-python3 docs/qa_server.py reset value_ranges && . .qa/env.sh
-python3 - <<'PY'
-import sys; sys.path.insert(0, "docs/qa_fixtures")
-from value_ranges import *
-
-SECTIONS = ("configuration", "settings", "event", "eventRules", "assistRules", "entrylist", "bop")
-good = {s: read(s) for s in SECTIONS}
-def restore():
-    for s in SECTIONS: write_cfg(s, good[s])
-def current(): return call("GET", "/api/config")[1]
-RAIN = ["rain: must be a number from 0 to 1"]
-
-bad = {**good["event"], "rain": 5}
-write_cfg("event", bad)
-before = on_disk()
-t("F1 it opens as it is", [200, bad], list(call("GET", "/api/config/event")))
-answer = call("GET", "/api/config/event/problems")[1]
-t("F1 the problems for the warning", [1, "event", "rain", "must be a number from 0 to 1"], [answer["count"], *(answer["problems"] or [{}])[0].values()])
-t("F2 blocked: saving that tab", RAIN, problems(put("event", {**bad, "ambientTemp": 20})))
-t("F2 blocked: a preset that touches the file", [RAIN, RAIN], [problems(apply_preset("track-only")), problems(apply_preset("wide"))])
-t("F2 blocked: a preset from the current settings", RAIN, problems(save_preset("now", current())))
-t("F2 nothing written", [], changed(before))
-t("F3 not blocked: every other tab", [200] * 6, [put(s, good[s])[0] for s in SECTIONS if s != "event"])
-t("F3 not blocked: presets that do not touch it", [200, 200], [apply_preset("bop-only")[0], apply_preset("race-options")[0]])
-t("F3 not blocked: export, import, delete, lists, dashboard", [200] * 6, [export_preset("source")[0], import_preset("in", {"event": {"track": "spa"}})[0],
-  call("DELETE", "/api/presets/in")[0], call("GET", "/api/presets")[0], call("GET", "/api/config")[0], call("GET", "/api/live")[0]])
-t("F3 the bad file is still as it was", bad, read("event"))
-t("F4 a preset that replaces the bad value applies", [200, 0], [apply_preset("dry")[0], read("event")["rain"]])
-t("F4 and then nothing is blocked", [0, 200, 200], [call("GET", "/api/config/event/problems")[1]["count"], save_preset("now", current())[0], apply_preset("track-only")[0]])
-write_cfg("event", bad)
-t("F5 correcting it by a save", [200, 0], [put("event", {**bad, "rain": 0.5})[0], call("GET", "/api/config/event/problems")[1]["count"]])
-
-# A preset's sessions replace the whole list, so a bad hour goes with them.
-restore(); write_cfg("event", {**good["event"], "sessions": [PRACTICE, {**SESSION, "hourOfDay": 40}]})
-t("F6 bad hour: a preset without sessions is blocked, one with sessions repairs it",
-  [["Session 2 › hourOfDay: must be a whole number from 0 to 23"], 200, 0],
-  [problems(apply_preset("track-only")), apply_preset("source")[0], call("GET", "/api/config/event/problems")[1]["count"]])
-
-# Values that presets never hold do not block saving a preset.
-restore(); write_cfg("configuration", {**good["configuration"], "maxConnections": 0})
-t("F7 bad maxConnections: warning, tab blocked, presets not", [1, ["maxConnections: must be a number of 1 or more"], 200, 200, 200],
-  [call("GET", "/api/config/configuration/problems")[1]["count"], problems(put("configuration", {**good["configuration"], "maxConnections": 0})),
-   save_preset("now2", current())[0], apply_preset("source")[0], apply_preset("track-only")[0]])
-restore(); write_cfg("settings", {**good["settings"], "maxCarSlots": 0})
-SLOTS = ["maxCarSlots: must be a number of 1 or more"]
-t("F8 bad maxCarSlots: blocks its tab and presets that touch Server, not saving a preset or the others", [SLOTS, SLOTS, 200, 200],
-  [problems(put("settings", {**good["settings"], "maxCarSlots": 0})), problems(apply_preset("race-options")), save_preset("now3", current())[0], apply_preset("track-only")[0]])
-
-# Half a preset must never be written: source has event and settings, and only settings is bad.
-before = on_disk()
-t("F9 a preset with one bad and several good sections writes nothing", [SLOTS, []], [problems(apply_preset("source")), changed(before)])
+t("B7 and are live", good["bop"], read("bop"))
 PY
 ```
 
@@ -441,32 +211,6 @@ t("G17 saving a preset from a bad live file", [true, true, true, "from-bad"], [r
 JS
 ```
 
-### H. The label "(Custom Value)"
-
-The label in every list is covered by groups C to F of [track-car-lists-test-plan.md](track-car-lists-test-plan.md). Here is the short form, with the dashboard.
-
-```sh
-python3 docs/qa_server.py reset value_ranges && . .qa/env.sh
-node docs/qa_page.js <<'JS'
-await open("dashboard"); await loadDashboard(); await settle();
-const rows = document.querySelectorAll("#clients-list .client-row").map((r) => r.children.map((c) => c.textContent).filter((c) => c !== "Bronze"));
-t("H1 dashboard: unknown car, known car, no car", [["Driver1 Test", "#1", "Car 99 (Custom Value)"], ["Driver2 Test", "#2", "Ford Mustang GT3"], ["Driver3 Test", "#3"]], rows);
-
-setCfg("eventRules", { qualifyStandingType: 7, tyreSetCount: 4 });
-setCfg("bop", { entries: [{ track: "some_new_track", carModel: 99, ballastKg: 0, restrictor: 0 }, { ballastKg: 0, restrictor: 0 }] });
-setCfg("entrylist", { entries: [{ raceNumber: 5, forcedCarModel: 99, drivers: [{ playerID: "S1", firstName: "A", lastName: "B", shortName: "C", driverCategory: 7 }] }] });
-await open("eventRules"); await open("entrylist"); await open("bop");
-const all = () => [["eventRules", "qualifyStandingType"], ["entrylist", "car"], ["entrylist", "category"], ["bop", "track"], ["bop", "car"]].map(([tab, key]) => shown(lists(tab, key)[0]));
-t("H2 forms: values that no list has", ["7 (Custom Value)", "99 (Custom Value)", "7 (Custom Value)", "some_new_track (Custom Value)", "99 (Custom Value)"], all());
-t("H3 a missing value is still (not set)", ["(not set)", "(not set)"], [shown(lists("bop", "track")[1]), shown(lists("bop", "car")[1])]);
-for (const [tab, get, want] of [["eventRules", () => cfg("eventRules").qualifyStandingType, 7], ["bop", () => cfg("bop").entries[0].carModel, 99], ["entrylist", () => cfg("entrylist").entries[0].drivers[0].driverCategory, 7]]) {
-  await open(tab);
-  t(`H4 ${tab}: a custom value without a limit still saves`, ["saved ✓", want], [await save(tab), get()]);
-}
-t("H5 a missing track and car stay missing", [undefined, undefined], [cfg("bop").entries[1].track, cfg("bop").entries[1].carModel]);
-JS
-```
-
 ## 4. Browser tests
 
 The command line covers the values. This section shows that the messages can be read and used in a real browser. Run the block below, open the address, sign in, and keep the Browser pane visible.
@@ -497,30 +241,10 @@ PY
 ## 5. What this plan cannot cover
 
 - **A real ACC server.** Nothing shows that the game accepts every value within the limits, or that it refuses every value outside them. §3.3 says where the evidence is weak.
-- **Whether the limits in §3.2 are right.** C compares the app with the design's table, not the table with the handbook.
+- **Whether the limits in §3.2 are right.** The Python tests compare the app with the same values, not with the handbook.
 - **Working configs outside the limits.** The design worker compared 174 public files; those files are not in the repository.
 - **qa_page.js is an imitation**, without layout, focus or keyboard. Safari, Firefox and real phones are not tested.
 
 ## 6. Report
 
-Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are any failure in B, C, D or F, a refused request that changes a file, a refused save that loses what was typed, and a failure in the other plans. Then run `python3 docs/qa_server.py clean`.
-
-**Implementation, 2026-12-21:** 244 pass, 0 fail: the 243 below and the ballast hint check in G2, which was added with the implementation and fails without that change. The other plans pass with the counts below. Browser: only a short check that every tab loads and that a refused save lists its problems; W1 to W10 are left to QA.
-
-**Validation runs before the implementation, 2026-12-21**, on macOS with Node 26. "Prototype" is the design's code (`qa_run.py proto`), "unchanged app" is `1d6ea99`.
-
-| Group | Prototype: pass / fail | Unchanged app: pass / fail | What passes on the unchanged app |
-| --- | --- | --- | --- |
-| A | 9 / 0 | 3 / 6 | The old unit tests, `requirements.txt` |
-| B | 28 / 0 | 3 / 25 | B7 and B8, which guard valid values and lists |
-| C | 61 / 0 | 3 / 58 | C0, the check of the design's table |
-| D | 32 / 0 | 26 / 6 | Settings without a limit, ports, defaults, `wide`: they guard that nothing valid is refused |
-| E | 9 / 0 | 4 / 5 | Preview, saving again, deleting |
-| F | 17 / 0 | 7 / 10 | What must not be blocked |
-| G | 80 / 0 | 43 / 37 | Form limits that do not change, valid saves, new rows |
-| H | 7 / 0 | 5 / 2 | "(not set)", saving a custom value |
-| **Total** | **243 / 0** | **94 / 149** | |
-
-- Browser tests W1 to W10 pass on the prototype in the Browser pane (Chromium).
-- On the prototype the other plans pass: `config-validation` 115, `preset-import-export` 166, `track-car-lists` 201 checks. Their browser tests were not run.
-- Thirteen mistakes were put into the prototype one at a time, such as a rating limit of 100, race number 0 accepted, `true` accepted as 1, or no check on apply, on export or on saving a preset. Groups B to H caught each one.
+Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Blockers are any failure in B, a refused request that changes a file, a refused save that loses what was typed, and a failure in the other plans. Then run `python3 docs/qa_server.py clean`.

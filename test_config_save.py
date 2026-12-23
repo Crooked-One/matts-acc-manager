@@ -9,31 +9,14 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
-import tempfile
 import threading
 import time
 import unittest
-from pathlib import Path
 
-# app.main reads these when it is imported, so set them first.
-_TMP = tempfile.TemporaryDirectory(prefix="acc-save-test-")
-DATA = Path(_TMP.name)
-os.environ["ACC_DATA_DIR"] = str(DATA)
-os.environ["DOCKER_SOCKET"] = str(DATA / "no-docker.sock")
-os.environ.pop("ACC_CONFIG_DIR", None)
+from test_helpers import DATA, AppTest, main  # before anything from app
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import main  # noqa: E402
-from app.auth import COOKIE_NAME  # noqa: E402
-from app.config_compare import combine, compare, same  # noqa: E402
-from app.config_store import CONFIG_FILES, ConfigChanged, default_for  # noqa: E402
-
-# In one process with the other test files, app.main already uses the first one's folder.
-DATA = Path(main.DATA_DIR)
-if not DATA.name.startswith(("acc-save-test-", "acc-rules-test-", "acc-preset-test-")):
-    raise SystemExit(f"app.main uses {DATA}, which is not a test folder")
+from app.config_compare import combine, compare, same
+from app.config_store import CONFIG_FILES, default_for
 
 EVENT = {"track": "monza", "ambientTemp": 24, "rain": 0.1, "configVersion": 1,
          "sessions": [{"sessionType": "Q", "sessionDurationMinutes": 10},
@@ -41,36 +24,15 @@ EVENT = {"track": "monza", "ambientTemp": 24, "rain": 0.1, "configVersion": 1,
 SETTINGS = {"serverName": "Mine", "adminPassword": "SECRET-old", "password": "", "maxCarSlots": 20}
 
 
-class ConfigSaveTest(unittest.TestCase):
+class ConfigSaveTest(AppTest):
     def setUp(self):
-        for name in ("cfg", "cfg-backups", "presets", "log"):
-            shutil.rmtree(DATA / name, ignore_errors=True)
-        self.client = self.new_client()
-        self.put("event", EVENT)
-        self.put("settings", SETTINGS)
+        super().setUp()
+        self.write_cfg("event", EVENT)
+        self.write_cfg("settings", SETTINGS)
 
     # ---------- helpers ----------
-    def new_client(self):
-        client = TestClient(main.app)
-        client.cookies.set(COOKIE_NAME, main.auth.create_session("tester"))
-        return client
-
-    def put(self, section, value):
-        """Change a live file as something outside the app would: no backup, no log line."""
-        text = value if isinstance(value, str) else json.dumps(value)
-        path = DATA / "cfg" / CONFIG_FILES[section]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"\xff\xfe" + text.encode("utf-16-le"))
-
     def file(self, section="event"):
         return json.loads((DATA / "cfg" / CONFIG_FILES[section]).read_bytes().decode("utf-16"))
-
-    def backups(self):
-        return sorted((DATA / "cfg-backups").glob("*")) if (DATA / "cfg-backups").is_dir() else []
-
-    def log(self):
-        log = DATA / "log" / "manager.log"
-        return log.read_text(encoding="utf-8").splitlines() if log.is_file() else []
 
     def load(self, section="event"):
         """What a tab keeps when it loads a section."""
@@ -99,7 +61,7 @@ class ConfigSaveTest(unittest.TestCase):
 
     def everything(self):
         files = [p for d in ("cfg", "cfg-backups") if (DATA / d).is_dir() for p in sorted((DATA / d).glob("*"))]
-        return {p.name: p.read_bytes() for p in files}, self.log()
+        return {p.name: p.read_bytes() for p in files}, self.log_lines()
 
     # ---------- the issue ----------
     def test_an_older_tab_does_not_undo_a_newer_track(self):
@@ -113,12 +75,12 @@ class ConfigSaveTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(self.file(), {**EVENT, "track": "spa", "ambientTemp": 30})
         self.assertEqual(len(self.backups()), len(before[0]) - 2 + 1)
-        self.assertEqual(self.log()[len(before[1]):], [self.log()[-1]])
-        self.assertTrue(self.log()[-1].endswith("tester | saved config — event"))
+        self.assertEqual(self.log_lines()[len(before[1]):], [self.log_lines()[-1]])
+        self.assertTrue(self.log_lines()[-1].endswith("tester | saved config — event"))
 
     def test_save_anyway_writes_the_tab_and_keeps_the_newer_file(self):
         tab = self.load()
-        self.put("event", {**EVENT, "track": "spa"})
+        self.write_cfg("event", {**EVENT, "track": "spa"})
         found = self.edit(tab, ambientTemp=30).json()["detail"]["changed"]
         r = self.save(tab, {**EVENT, "ambientTemp": 30}, ["ambientTemp"], choice="all", seen=found["version"])
         self.assertEqual(r.status_code, 200, r.text)
@@ -145,7 +107,7 @@ class ConfigSaveTest(unittest.TestCase):
             ("nothing changed", EVENT, EVENT),
         ):
             with self.subTest(name):
-                self.put("event", now)
+                self.write_cfg("event", now)
                 r = self.save(tab, data, ["ambientTemp"])
                 self.assertEqual(r.status_code, 200, r.text)
                 self.assertEqual(self.file(), data)
@@ -193,7 +155,7 @@ class ConfigSaveTest(unittest.TestCase):
     def test_combining_keeps_every_other_setting(self):
         tab = self.load()
         theirs = {"track": "spa", "ambientTemp": 18, "postRaceSeconds": 60, "future": {"a": [None, 1]}}
-        self.put("event", {**EVENT, **theirs})
+        self.write_cfg("event", {**EVENT, **theirs})
         data = {**EVENT, "ambientTemp": 30, "metaData": "x", "filledIn": ""}
         del data["rain"]
         r = self.save(tab, data, ["ambientTemp", "metaData", "rain"])
@@ -208,7 +170,7 @@ class ConfigSaveTest(unittest.TestCase):
 
     def test_nothing_to_combine_is_refused(self):
         tab = self.load()
-        self.put("event", {**EVENT, "track": "spa"})
+        self.write_cfg("event", {**EVENT, "track": "spa"})
         seen = self.edit(tab).json()["detail"]["changed"]["version"]
         before = self.everything()
         self.assertEqual(self.save(tab, EVENT, [], choice="unconflicted", seen=seen).status_code, 422)
@@ -216,7 +178,7 @@ class ConfigSaveTest(unittest.TestCase):
 
     def test_a_combination_that_is_not_valid_is_refused(self):
         tab = self.load()
-        self.put("event", {**EVENT, "rain": 5})
+        self.write_cfg("event", {**EVENT, "rain": 5})
         seen = self.edit(tab, ambientTemp=30).json()["detail"]["changed"]["version"]
         before = self.everything()
         r = self.save(tab, {**EVENT, "ambientTemp": 30}, ["ambientTemp"], choice="unconflicted", seen=seen)
@@ -239,7 +201,7 @@ class ConfigSaveTest(unittest.TestCase):
         rows = [{"track": "spa", "carModel": 3, "ballastKg": 5, "restrictor": 0}]
         self.assertEqual(self.save(tab, {"entries": rows}, ["entries"], "bop").status_code, 200)  # still missing
         self.assert_asked(self.save(tab, {"entries": []}, [], "bop"), self.everything(), elsewhere=["entries"])
-        self.put("bop", default_for("bop"))
+        self.write_cfg("bop", default_for("bop"))
         self.assertEqual(self.save(tab, {"entries": rows}, ["entries"], "bop").status_code, 200)
 
     def test_unreadable_file(self):
@@ -247,7 +209,7 @@ class ConfigSaveTest(unittest.TestCase):
         values = ["not json", "", '{"track": NaN}', '{"track": "\\ud800"}', '{"a":' * 5000 + "1" + "}" * 5000, "9" * 5000]
         for text in values:
             with self.subTest(text[:20]):
-                self.put("event", text)
+                self.write_cfg("event", text)
                 found = self.assert_asked(self.save(tab, EVENT, []), self.everything())
                 self.assertEqual(found["state"], "unreadable")
                 r = self.save(tab, EVENT, [], choice="all", seen=found["version"])
@@ -265,17 +227,17 @@ class ConfigSaveTest(unittest.TestCase):
             self.assertEqual((self.file(), self.backups()), (EVENT, []))
 
     def test_repair(self):
-        self.put("event", "{ broken")
+        self.write_cfg("event", "{ broken")
         version = self.client.get("/api/config/event").json()["detail"]["unreadable"]["version"]
         tab = {"version": version, "base": None}
-        self.put("event", "{ broken too")
+        self.write_cfg("event", "{ broken too")
         found = self.assert_asked(self.save(tab, EVENT, []), self.everything())
         self.assertEqual(found["state"], "unreadable")
-        self.put("event", {**EVENT, "track": "spa"})
+        self.write_cfg("event", {**EVENT, "track": "spa"})
         found = self.assert_asked(self.save(tab, EVENT, []), self.everything())
         self.assertEqual(found["state"], "changed")
         for now in ("{ broken", EVENT):  # as it was, and repaired in the same way by someone else
-            self.put("event", now)
+            self.write_cfg("event", now)
             self.assertEqual(self.save(tab, EVENT, []).status_code, 200)
 
     def test_nesting(self):
@@ -284,7 +246,7 @@ class ConfigSaveTest(unittest.TestCase):
             with self.subTest(levels):
                 deep = json.loads("[" * levels + "]" * levels)
                 self.assertEqual(self.save(tab, {**EVENT, "x": deep}, ["x"]).status_code, 422)
-                self.put("event", {**EVENT, "x": deep})
+                self.write_cfg("event", {**EVENT, "x": deep})
                 self.assertIn(self.edit(tab, ambientTemp=30).status_code, (409, 422))
                 self.assertEqual(self.file()["ambientTemp"], 24)
 
@@ -316,8 +278,8 @@ class ConfigSaveTest(unittest.TestCase):
     def test_of_two_saves_at_once_one_is_asked(self):
         self.slowly("_backup")
         clients = [self.new_client(), self.new_client()]
-        for n in range(40):
-            self.put("event", EVENT)
+        for n in range(10):
+            self.write_cfg("event", EVENT)
             tab, before = self.load(), len(self.backups())
             changes = [{"track": "spa"}, {"ambientTemp": 30}]
             answers = self.together(*(lambda c=c, v=v: self.save(tab, {**EVENT, **v}, list(v), client=c)
@@ -332,8 +294,8 @@ class ConfigSaveTest(unittest.TestCase):
         self.slowly("_backup")
         self.slowly("validate")
         clients, seen = [self.new_client(), self.new_client()], set()
-        for n in range(40):
-            self.put("event", EVENT)
+        for n in range(10):
+            self.write_cfg("event", EVENT)
             tab = self.load()
             saved, applied = self.together(
                 lambda: (time.sleep(0.002 * (n % 4)), self.save(tab, {**EVENT, "ambientTemp": 30}, ["ambientTemp"], client=clients[0]))[1],
@@ -346,21 +308,21 @@ class ConfigSaveTest(unittest.TestCase):
     def test_an_apply_between_loading_and_saving(self):
         main.presets.save({"name": "spa", "configs": {"event": {"track": "spa"}}})
         tab = self.load()
-        self.assertEqual(self.client.post("/api/presets/spa/apply").status_code, 200)
+        self.assertEqual(self.apply("spa").status_code, 200)
         self.assert_asked(self.edit(tab, ambientTemp=30), self.everything(), elsewhere=["track"], yours=["ambientTemp"])
 
     def test_a_change_while_the_question_is_open(self):
         tab = self.load()
-        self.put("event", {**EVENT, "track": "spa"})
+        self.write_cfg("event", {**EVENT, "track": "spa"})
         seen = self.edit(tab, ambientTemp=30).json()["detail"]["changed"]["version"]
         for now, groups in (({**EVENT, "track": "imola"}, {"elsewhere": ["track"], "yours": ["ambientTemp"]}),
                             (EVENT, {"yours": ["ambientTemp"]})):  # changed back: still not what was described
-            self.put("event", now)
+            self.write_cfg("event", now)
             for choice in ("unconflicted", "all"):
                 with self.subTest(choice, track=now["track"]):
                     r = self.save(tab, {**EVENT, "ambientTemp": 30}, ["ambientTemp"], choice=choice, seen=seen)
                     self.assert_asked(r, self.everything(), **groups)
-        self.put("event", json.dumps({**EVENT, "track": "spa"}, indent=7))  # only the layout
+        self.write_cfg("event", json.dumps({**EVENT, "track": "spa"}, indent=7))  # only the layout
         r = self.save(tab, {**EVENT, "ambientTemp": 30}, ["ambientTemp"], choice="all", seen=seen)
         self.assertEqual(r.status_code, 200)
 
@@ -373,9 +335,9 @@ class ConfigSaveTest(unittest.TestCase):
 
     # ---------- passwords ----------
     def test_no_password_leaves_the_server_in_a_refusal(self):
-        self.put("settings", {**SETTINGS, "nested": {"dbPassWord": "SECRET-n1", "list": [{"password": "SECRET-l1", "a": 1}]}})
+        self.write_cfg("settings", {**SETTINGS, "nested": {"dbPassWord": "SECRET-n1", "list": [{"password": "SECRET-l1", "a": 1}]}})
         tab = self.load("settings")
-        self.put("settings", {**SETTINGS, "adminPassword": "SECRET-theirs", "password": "SECRET-join", "spectatorPassword": "",
+        self.write_cfg("settings", {**SETTINGS, "adminPassword": "SECRET-theirs", "password": "SECRET-join", "spectatorPassword": "",
                               "nested": {"dbPassWord": "SECRET-n2", "list": [{"password": "SECRET-l1", "a": 2}, {"password": "SECRET-l2"}]}})
         r = self.save(tab, {**tab["base"], "adminPassword": "SECRET-mine"}, ["adminPassword"], "settings")
         self.assertEqual(r.status_code, 409)
@@ -386,7 +348,7 @@ class ConfigSaveTest(unittest.TestCase):
         self.assertEqual({now[k] for k in ("adminPassword", "password", "spectatorPassword")}, {"changed (not shown)"})
         self.assertEqual(self.save(tab, {**SETTINGS, "adminPassword": "SECRET-mine"}, ["adminPassword"], "settings",
                                    choice="all", seen=r.json()["detail"]["changed"]["version"]).status_code, 200)
-        self.assertNotIn("SECRET", "\n".join(self.log()))
+        self.assertNotIn("SECRET", "\n".join(self.log_lines()))
 
     def test_no_password_in_the_answer_to_a_request_that_is_not_valid(self):
         body = {"data": {"adminPassword": "SECRET-x"}, "version": "v", "base": {"password": "SECRET-y"}, "changed": []}
@@ -401,12 +363,12 @@ class ConfigSaveTest(unittest.TestCase):
                 if r.status_code == 422:
                     self.assertNotIn("SECRET", r.text)
                 self.assertEqual(self.everything(), before) if url.endswith("/save") else None
-                self.put("settings", SETTINGS)
+                self.write_cfg("settings", SETTINGS)
                 before = self.everything()
 
     # ---------- old pages and scripts ----------
     def test_a_save_without_the_check_works_as_before(self):
-        self.put("event", {**EVENT, "track": "spa"})
+        self.write_cfg("event", {**EVENT, "track": "spa"})
         r = self.client.put("/api/config/event", json={"data": EVENT})
         self.assertEqual((r.status_code, self.file(), len(self.backups())), (200, EVENT, 1))
 

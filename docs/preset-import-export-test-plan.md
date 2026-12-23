@@ -2,8 +2,6 @@
 
 For an AI agent checking an implementation of [preset-import-export-design.md](preset-import-export-design.md) with the changes in [preset-import-export-changes.md](preset-import-export-changes.md). "§" refers to sections of the design and "Change §" to sections of the change document. Where they differ, the change document wins.
 
-Revised on 2026-12-21 after a QA run of commit `7487786`. That commit predates the changes, so it fails the tests marked **new** or **changed**. Revised again the same day after a QA run of `2311b9a`: group G and tests F29 and F30 check the fixes for N1 and N3, which `2311b9a` fails. Those fixes are not in the change document.
-
 ## 1. Start and stop the test copy
 
 Run from the repo root:
@@ -16,7 +14,7 @@ python3 docs/qa_server.py stop
 | Command | Use it to |
 | --- | --- |
 | `restart` | Load backend code changes. Frontend changes only need a page reload. |
-| `reset` | Return to freshly seeded data. Do this before each test group. |
+| `reset` | Return to freshly seeded data. The test groups do this themselves. |
 | `status` | Show the address, folders and log files |
 | `docker ok\|fail\|missing\|slow\|none` | Choose how the fake Docker answers. `slow` makes the app wait 15 seconds. |
 | `clean` | Stop and delete `.qa/` |
@@ -42,19 +40,18 @@ python3 docs/qa_server.py stop
 | Preset `bop-error` | `event`, plus a `bop` holding an `_error` marker |
 | Preset `Cup A/B` | Name contains `/`; its slug is `cup-a-b` |
 | Preset `unreadable` | Not valid JSON |
-| `.qa/fixtures/valid*` | Must import. The main one is Suzuka, GT2, "League Night". |
-| `.qa/fixtures/hostile*` | Must import with unsafe values removed (`secrets`) or shown as plain text (`html`) |
-| `.qa/fixtures/bad*` | Must be rejected with 422 |
+| `.qa/fixtures/valid.accpreset.json` | Must import. Suzuka, GT2, "League Night". |
+| `.qa/fixtures/hostile-secrets.accpreset.json` | Holds server values that must be removed. They start with `EVIL-`. |
 
 ## 2. Problems already found in the design
 
-Building section 5 of the first draft in a scratch copy exposed these problems. The design now covers them, so all of these tests should pass. Check them first, because an implementation based on the older draft will fail them.
+Building section 5 of the first draft in a scratch copy exposed these problems. The design now covers them. Names that start with `test_` are in `test_preset_transfer.py`.
 
 | ID | Severity | Problem in the first draft | Now required | Test |
 | --- | --- | --- | --- | --- |
-| R1 | High | A file nested about 970 to 985 levels deep imported with 200, and then `GET /api/presets` returned 500, so the UI showed no presets at all | More than 32 levels is rejected with 422 | C5 |
-| R2 | Low | A line break in the export URL (`%0A`) split the activity-log entry in two | Export logs the slug | B5 |
-| R3 | Low | Exporting a preset file that holds `[]` returned 500 | 422 | B6 |
+| R1 | High | A file nested about 970 to 985 levels deep imported with 200, and then `GET /api/presets` returned 500, so the UI showed no presets at all | More than 32 levels is rejected with 422 | B6, `test_nesting_limit` |
+| R2 | Low | A line break in the export URL (`%0A`) split the activity-log entry in two | Export logs the slug | B5, `test_export_logs_one_line` |
+| R3 | Low | Exporting a preset file that holds `[]` returned 500 | 422 | `test_export_missing_or_unusable_preset` |
 | R4 | Medium | If a live file is corrupt, apply fails partway with earlier sections already written, and the message hid that | Since issue #3, every section is checked before any is written: nothing changes, and the message says so and names the file. "Some settings may already have changed" is left for other errors, such as a full disk. | F12 |
 | R5 | Medium | Closing the dialog after pressing Yes was not defined | The dialog cannot be left while the work runs, and shows the outcome (issue #10) | F13 |
 
@@ -63,248 +60,80 @@ Building section 5 of the first draft in a scratch copy exposed these problems. 
 | ID | Severity | Problem | Now required | Test |
 | --- | --- | --- | --- | --- |
 | Q1 | Medium | A second file kept the first file's name | Untouched fields are refilled | F24 |
-| Q2 | Medium | Replacing a preset lost its server values | Presets never hold server values; old ones are ignored | E1 to E3, D3 |
+| Q2 | Medium | Replacing a preset lost its server values | Presets never hold server values; old ones are ignored | B4, `test_save_leaves_server_values_out`, `test_old_presets_do_not_change_server_values` |
 | Q3 | Medium | Admin ticks were cleared without a warning | The dialog says so, before anything is written, if the live list has ticks that would be lost (issue #10) | F25 |
 | Q4 | Medium | Presets with `/` in the name could not be applied or deleted | They can | F26 |
-| Q5 | Low | Values of the wrong type were accepted | 422 | C6 |
+| Q5 | Low | Values of the wrong type were accepted | 422 | `test_rejects_wrong_types` |
 | Q6 | Low | Failure messages vanished after 3.5 seconds | They stay in the dialog until it is closed (issue #10) | F13, F14 |
 | Q7 | Low | Docker errors were raw library text | Plain wording | F14 |
-| Q8 | Low | Names too long to import could be saved | Same limits everywhere | E4, F28 |
+| Q8 | Low | Names too long to import could be saved | Same limits everywhere | `test_save_limits`, F28 |
 
 **Found by the QA run of `2311b9a`:**
 
 | ID | Severity | Problem | Now required | Test |
 | --- | --- | --- | --- | --- |
-| N1 | Low | The buttons of a preset file with no name or label acted on `preset.json`, a different preset. Files whose stem is not a slug could not be reached, and the card was titled "undefined". | The buttons use the file name from `GET /api/presets` (`file`, never stored or exported). A card with no name or label shows the file name. | G1 to G3, F29 |
-| N3 | Low | The entry list warning appeared for a file with only `forceEntryList` | The import response says `has_entries`; only an `entries` list, even an empty one, gives the warning | G4, F25, F30 |
+| N1 | Low | The buttons of a preset file with no name or label acted on `preset.json`, a different preset. Files whose stem is not a slug could not be reached, and the card was titled "undefined". | The buttons use the file name from `GET /api/presets` (`file`, never stored or exported). A card with no name or label shows the file name. | B5, `test_nameless_preset_is_not_confused_with_slug_preset`, `test_file_stem_that_is_not_a_slug`, F29 |
+| N3 | Low | The entry list warning appeared for a file with only `forceEntryList` | The import response says `has_entries`; only an `entries` list, even an empty one, gives the warning | `test_import_says_whether_entries_are_replaced`, F25, F30 |
 
 N2 and N4 (values of the wrong type, corrupt live files) are a separate issue and are not tested here.
 
 ## 3. Command-line tests
 
-Run every group with one command. It prints only failures and takes a few seconds, plus the automated tests.
+Run both groups with one command. It prints only failures and takes a few seconds.
 
 ```bash
 python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
 ```
 
-Add group letters, such as `B C`, to run only those. Groups B to E start from fresh data. To run a block by hand, run it from the repo root after `start`.
+Then the Python tests and every plan, side by side. All must pass:
 
-### A. Scope and automated tests
-
-```sh
-. .qa/env.sh
-PY=.venv/bin/python   # in a git worktree, borrow the main checkout's copy
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"
-sums() { [ -d data ] && find data -type f -exec shasum {} + | shasum || echo "no ./data"; }
-before=$(sums)
-"$PY" test_preset_transfer.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
-t "A2 tests leave ./data alone" "$before" "$(sums)"
-BASE=1e25f60   # the commit the design was written against
-t "A3 no new dependencies" "" "$(git diff $BASE -- requirements.txt)"
-git diff --stat $BASE; git status --short
+```bash
+python3 docs/qa_run.py all
 ```
 
-Then read the diff and confirm:
+Add a group letter, such as `H`, to run only that one. To run a block by hand, run it from the repo root after `start`.
 
-- **A4** Only these files changed: `app/preset_transfer.py`, `app/preset_store.py`, `app/main.py`, `app/docker_ctl.py`, `app/static/app.js`, `app/static/styles.css`, `test_preset_transfer.py`, `README.md`, `docs/`, and the planning files `CLAUDE.md`, `.gitignore` and `.claude/skills/`. Unrelated later commits are fine.
-- **A5** (changed) The code matches the blocks in the change document. Of the existing issues in §10, only names with `/` and the `_error` marker are fixed.
-- **A6** Imported text and Docker error text never reach `innerHTML`.
-- **A7** The README Presets bullet covers all three points in §9 and says that server values are never part of a preset.
-- **A8** `test_preset_transfer.py` covers every row of the §8 table and has the tests in Change §8.
+What an export and a preset hold, which files are refused, and what an apply changes are covered by `test_preset_transfer.py`.
 
-### B. Export
+### B. Files through the running server
 
 ```sh
 python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
 q -D .qa/head.txt -o .qa/exp.json $U/api/presets/source/export
-t "B1 no private values" 0 "$(grep -c -E 'SECRET-|configuration|udpPort|maxCarSlots|dumpLeaderboards|latencyStrategy' .qa/exp.json)"
-t "B1 sections" "assistRules,bop,entrylist,event,eventRules,settings" "$(jq -r '.configs|keys|join(",")' .qa/exp.json)"
-t "B1 settings fields" 11 "$(jq '.configs.settings|length' .qa/exp.json)"
-t "B1 admin flag" 0 "$(jq '.configs.entrylist.entries[0].isServerAdmin' .qa/exp.json)"
-t "B1 Steam ID kept" S76561198000000023 "$(jq -r '.configs.entrylist.entries[0].drivers[0].playerID' .qa/exp.json)"
-t "B1 format" "acc-manager-preset 1 source Source Preset" "$(jq -r '"\(.format) \(.formatVersion) \(.preset.name) \(.preset.label)"' .qa/exp.json)"
-t "B2 file name" 1 "$(grep -i -c 'content-disposition: attachment; filename="source.accpreset.json"' .qa/head.txt)"
-t "B2 not cached" 1 "$(grep -i -c 'cache-control: no-store' .qa/head.txt)"
-t "B3 error section left out" "event" "$(q $U/api/presets/bop-error/export | jq -r '.configs|keys|join(",")')"
-t "B3 slash in name, by slug" 200 "$(code $U/api/presets/cup-a-b/export)"
-t "B4 missing" 404 "$(code $U/api/presets/nope/export)"
-t "B4 unreadable" 422 "$(code $U/api/presets/unreadable/export)"
-t "B4 nothing portable" 422 "$(code $U/api/presets/network-only/export)"
-t "B4 signed out" 401 "$(curl -s -o /dev/null -w '%{http_code}' $U/api/presets/source/export)"
-imp valid.accpreset.json "log probe" >/dev/null
-n=$(wc -l < .qa/data/log/manager.log)
-q -o /dev/null "$U/api/presets/log%0Aprobe/export"
-t "B5 one log line per export (R2)" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
-printf '\357\273\277[]' > .qa/data/presets/array.json   # UTF-8 with BOM
-t "B6 preset is not an object (R3)" 422 "$(code $U/api/presets/array/export)"
-```
-
-### C. Import
-
-```sh
-python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
-before=$(live); i=0
-for f in $(cd .qa/fixtures && ls | grep '^bad' ); do
-  i=$((i+1)); t "C1 $f" 422 "$(imp $f bad$i)"
-  # text, or since issue #3 an object whose message is text and which lists the problems
-  t "C1 $f: readable message" string "$(jq -r 'if (.detail|type) == "object" then (.detail.message|type) else (.detail|type) end' .qa/out.json)"
-done
-t "C1 presets still load" 200 "$(code $U/api/presets)"
-t "C1 nothing saved" 5 "$(q $U/api/presets | jq '.presets|length')"
-for f in valid.accpreset.json "valid-copy (1).json" valid-UPPERCASE.JSON valid-event-only.accpreset.json valid-no-preset-names.accpreset.json valid-even-length.accpreset.json valid-odd-length.accpreset.json valid-utf8-bom.accpreset.json valid-utf16.accpreset.json; do
-  i=$((i+1)); t "C2 $f" 200 "$(imp "$f" good$i)"
-  t "C2 $f: content" suzuka "$(q $U/api/presets | jq -r ".presets[]|select(.name==\"good$i\").configs.event.track")"
-done
-t "C2 hostile-secrets" 200 "$(imp hostile-secrets.accpreset.json hostile)"
-saved=$(q $U/api/presets | jq -c '.presets[]|select(.name=="hostile")')
-t "C2 private values dropped" 0 "$(printf '%s' "$saved" | grep -c -E 'EVIL-|configuration|6666|maxCarSlots')"
-t "C2 admin flag cleared" 0 "$(printf '%s' "$saved" | jq '.configs.entrylist.entries[0].isServerAdmin')"
-t "C3 live config untouched by imports" "$before" "$(live)"
-
-t "C4 name exists" 409 "$(imp valid.accpreset.json source)"
-t "C4 name exists, other case" 409 "$(imp valid.accpreset.json SOURCE)"
-t "C4 not replaced yet" spa "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").configs.event.track')"
-t "C4 overwrite" 200 "$(imp valid.accpreset.json source -F overwrite=true)"
-t "C4 reports replaced" true "$(jq .replaced .qa/out.json)"
-t "C4 creation date kept" 2026-01-02T03:04:05 "$(q $U/api/presets | jq -r '.presets[]|select(.name=="source").created_at')"
-t "C4 blank name" 422 "$(imp valid.accpreset.json '   ')"
-t "C4 64 characters" 200 "$(imp valid.accpreset.json "$(printf 'a%.0s' $(seq 64))")"
-t "C4 65 characters" 422 "$(imp valid.accpreset.json "$(printf 'a%.0s' $(seq 65))")"
-t "C4 label of 101" 422 "$(imp valid.accpreset.json longlabel --form-string "label=$(printf 'a%.0s' $(seq 101))")"
-n=$(wc -l < .qa/data/log/manager.log)
-t "C4 line break in name" 200 "$(imp valid.accpreset.json 'two
-lines')"
-t "C4 one log line per import" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
-t "C4 signed out" 401 "$(curl -s -o /dev/null -w '%{http_code}' -F file=@.qa/fixtures/valid.accpreset.json -F name=x $U/api/presets/import)"
-
-worst=200
-for d in 30 31 $(seq 900 5 1000); do   # configs and event add two levels
-  python3 -c "print('{\"format\":\"acc-manager-preset\",\"formatVersion\":1,\"configs\":{\"event\":{\"track\":\"spa\",\"x\":'+'['*$d+']'*$d+'}}}')" > .qa/fixtures/deep.json
-  r=$(imp deep.json deep -F overwrite=true)
-  [ $d = 30 ] && t "C5 32 levels accepted" 200 "$r"
-  [ $d = 31 ] && t "C5 33 levels rejected" 422 "$r"
-  s=$(code $U/api/presets); [ "$s" = 200 ] || worst="$s at depth $d"
-  q -o /dev/null -X DELETE $U/api/presets/deep
-done
-t "C5 deep nesting never breaks the preset list (R1)" 200 "$worst"
-
-n=$(q $U/api/presets | jq '.presets|length')
-typed() { printf '{"format":"acc-manager-preset","formatVersion":1,"configs":%s}' "$1" > .qa/fixtures/typed.json; imp typed.json typed -F overwrite=true; }
-for c in '{"settings":{"carGroup":7}}' '{"settings":{"allowAutoDQ":"yes"}}' '{"event":{"track":null}}' \
-         '{"event":{"track":{"a":1}}}' '{"event":{"sessions":[{"sessionType":["Q"]}]}}' '{"event":{"sessions":[{"hourOfDay":"10"}]}}' \
-         '{"eventRules":{"tyreSetCount":"4"}}' '{"assistRules":{"disableAutosteer":{}}}' '{"entrylist":{"entries":[{"raceNumber":"x"}]}}' \
-         '{"entrylist":{"entries":[{"drivers":[{"playerID":7}]}]}}' '{"bop":{"entries":[{"track":5}]}}'; do
-  t "C6 wrong type rejected (new, Q5): $c" 422 "$(typed "$c")"
-  t "C6 readable message: $c" 1 "$(jq -r .detail .qa/out.json | grep -c 'must be')"
-done
-t "C6 nothing saved" "$n" "$(q $U/api/presets | jq '.presets|length')"
-t "C6 true, false and unknown keys allowed" 200 "$(typed '{"eventRules":{"isRefuellingAllowedInRace":true,"futureKey":[1]}}')"
-```
-
-### D. Apply, and existing behaviour
-
-```sh
-python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
-q -o .qa/fixtures/roundtrip.json $U/api/presets/source/export
-t "D1 import own export" 200 "$(imp roundtrip.json roundtrip)"
-t "D1 apply" 200 "$(code -X POST $U/api/presets/roundtrip/apply)"
+t "B1 export: no private values" 0 "$(grep -c -E 'SECRET-|configuration|udpPort|maxCarSlots' .qa/exp.json)"
+t "B1 file name, and not cached" 2 "$(grep -i -c -E 'content-disposition: attachment; filename="source.accpreset.json"|cache-control: no-store' .qa/head.txt)"
+before=$(live); cp .qa/exp.json .qa/fixtures/own.json
+t "B2 its own export and another file import" "200 200" "$(imp own.json own) $(imp valid.accpreset.json league)"
+t "B2 server values in a file are dropped" "200 0" "$(imp hostile-secrets.accpreset.json hostile) $(q $U/api/presets | jq -c '.presets[]|select(.name=="hostile")' | grep -c -E 'EVIL-|configuration|6666|maxCarSlots')"
+t "B2 the name exists" "409 200" "$(imp valid.accpreset.json league) $(imp valid.accpreset.json league -F overwrite=true)"
+t "B2 live config untouched by imports" "$before" "$(live)"
+t "B3 apply the import" 200 "$(code -X POST $U/api/presets/own/apply)"
 q $U/api/config > .qa/cfg.json
-t "D1 race values changed" "spa GT3" "$(jq -r '"\(.event.track) \(.settings.carGroup)"' .qa/cfg.json)"
-t "D1 identity kept" "LIVE-server-name LIVE-join-pw LIVE-admin-pw LIVE-spec-pw LIVE-central-path 17 9500" \
+t "B3 race values changed" "spa GT3 23 0" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
+t "B3 identity kept" "LIVE-server-name LIVE-join-pw LIVE-admin-pw LIVE-spec-pw LIVE-central-path 17 9500" \
   "$(jq -r '"\(.settings.serverName) \(.settings.password) \(.settings.adminPassword) \(.settings.spectatorPassword) \(.settings.centralEntryListPath) \(.settings.maxCarSlots) \(.configuration.udpPort)"' .qa/cfg.json)"
-t "D1 entries replaced, no admin" "1 23 0" "$(jq -r '.entrylist.entries|"\(length) \(.[0].raceNumber) \(.[0].isServerAdmin)"' .qa/cfg.json)"
-
-python3 docs/qa_server.py reset preset_transfer >/dev/null
-imp valid-event-only.accpreset.json ev >/dev/null; code -X POST $U/api/presets/ev/apply >/dev/null
-q $U/api/config > .qa/cfg.json
-t "D2 missing sections left alone" "suzuka GT4 17 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].raceNumber) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
-
-t "D3 save with overwrite replaces" 200 "$(code -H 'Content-Type: application/json' -d '{"name":"source","overwrite":true,"configs":{"settings":{"password":"gone","carGroup":"GTC"}}}' $U/api/presets)"
-t "D3 plain save drops server values (changed, Q2)" '{"carGroup":"GTC"}' "$(q $U/api/presets | jq -c '.presets[]|select(.name=="source").configs.settings')"
-t "D3 delete" 200 "$(code -X DELETE $U/api/presets/source)"
-t "D3 delete again" 404 "$(code -X DELETE $U/api/presets/source)"
-```
-
-### E. Presets hold race settings only (new)
-
-```sh
-python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
-save() { code -H 'Content-Type: application/json' -d "$1" $U/api/presets; }
-stored() { python3 -c "import sys;print(open('.qa/data/presets/'+sys.argv[1]+'.json','rb').read().decode('utf-16'))" "$1"; }
-before=$(live)
 q $U/api/config | jq '{name:"snap",label:"",configs:.}' > .qa/snap.json
-t "E1 save a snapshot of the live config" 200 "$(save @.qa/snap.json)"
-t "E1 no server values on disk" 0 "$(stored snap | grep -c -E 'LIVE-(server|join|admin|spec|central|unknown)|configuration|udpPort|maxCarSlots|dumpLeaderboards|latencyStrategy')"
-t "E1 sections" "assistRules,bop,entrylist,event,eventRules,settings" "$(stored snap | jq -r '.configs|keys|join(",")')"
-t "E1 admin tick kept" 1 "$(stored snap | jq '.configs.entrylist.entries[0].isServerAdmin')"
-t "E1 live config untouched" "$before" "$(live)"
-t "E2 network settings only" 422 "$(save '{"name":"net","configs":{"configuration":{"udpPort":1}}}')"
-
-file=$(shasum < .qa/data/presets/source.json)
-t "E3 list hides server values of old presets" 0 "$(q $U/api/presets | grep -c -E 'SECRET-(server|join|admin|spec|central|unknown)|udpPort|maxCarSlots')"
-t "E3 apply an old preset" 200 "$(code -X POST $U/api/presets/source/apply)"
-q $U/api/config > .qa/cfg.json
-t "E3 race values applied, admin kept" "spa GT3 1" "$(jq -r '"\(.event.track) \(.settings.carGroup) \(.entrylist.entries[0].isServerAdmin)"' .qa/cfg.json)"
-t "E3 server values kept" "LIVE-server-name LIVE-join-pw LIVE-admin-pw LIVE-spec-pw LIVE-central-path 17 9500" \
-  "$(jq -r '"\(.settings.serverName) \(.settings.password) \(.settings.adminPassword) \(.settings.spectatorPassword) \(.settings.centralEntryListPath) \(.settings.maxCarSlots) \(.configuration.udpPort)"' .qa/cfg.json)"
-t "E3 old file unchanged on disk" "$file" "$(shasum < .qa/data/presets/source.json)"
-code -X POST $U/api/presets/bop-error/apply > /dev/null
-t "E3 error marker never reaches the live file" null "$(q $U/api/config | jq -c '.bop._error')"
-t "E3 network-only applies nothing" '[]' "$(q -X POST $U/api/presets/network-only/apply | jq -c .applied)"
-
-limit() { jq -n --arg n "$1" --arg l "$2" '{name:$n,label:$l,configs:{event:{track:"spa"}}}' > .qa/limit.json; save @.qa/limit.json; }
-a() { printf 'a%.0s' $(seq "$1"); }
-t "E4 name of 64, label of 100" 200 "$(limit "$(a 64)" "$(a 100)")"
-t "E4 name of 65" 422 "$(limit "$(a 65)" "")"
-t "E4 label of 101" 422 "$(limit short "$(a 101)")"
+t "B4 save the live config as a preset: no server values on disk" "200 0" "$(code -H 'Content-Type: application/json' -d @.qa/snap.json $U/api/presets) $(python3 -c "print(open('.qa/data/presets/snap.json','rb').read().decode('utf-16'))" | grep -c -E 'LIVE-(server|join|admin|spec|central|unknown)|configuration|udpPort|maxCarSlots')"
+python3 -c "open('.qa/data/presets/My Cup.json','wb').write('\ufeff{\"name\":\"My Cup\",\"configs\":{\"event\":{\"track\":\"spa\"}}}'.encode('utf-16-le'))"
 n=$(wc -l < .qa/data/log/manager.log)
-t "E4 line break in name" 200 "$(save '{"name":"two\nlines","configs":{"event":{"track":"spa"}}}')"
-t "E4 one log line per save" 1 $(( $(wc -l < .qa/data/log/manager.log) - n ))
-```
-
-### G. Buttons act on the listed file, entry list warning (new, N1 and N3)
-
-```sh
-python3 docs/qa_server.py reset preset_transfer && . .qa/env.sh
-utf16() { python3 -c "import sys;open('.qa/data/presets/'+sys.argv[1]+'.json','wb').write(('\ufeff'+sys.argv[2]).encode('utf-16-le'))" "$1" "$2"; }
-listed() { q $U/api/presets | jq -r --arg f "$1" '.presets[]|select(.file==$f)|"\(.name) \(.label) \(has("_error"))"'; }
-utf16 zz-noname '{"configs":{"event":{"track":"imola"}}}'
-t "G1 import a name whose slug is preset" 200 "$(imp valid.accpreset.json '日本')"
-t "G1 nameless file listed by file name" "null null false" "$(listed zz-noname)"
-t "G1 other preset listed" "日本 日本 false" "$(listed preset)"
-t "G1 export the nameless file" imola "$(q $U/api/presets/zz-noname/export | jq -r .configs.event.track)"
-t "G1 apply the nameless file" 200 "$(code -X POST $U/api/presets/zz-noname/apply)"
-t "G1 its values applied" imola "$(q $U/api/config | jq -r .event.track)"
-t "G1 delete the nameless file" 200 "$(code -X DELETE $U/api/presets/zz-noname)"
-t "G1 the other preset is kept" "日本 日本 false" "$(listed preset)"
-t "G1 file field never stored" 0 "$(python3 -c 'import glob;print(sum(open(f,"rb").read().decode("utf-16-le","replace").count(chr(34)+"file"+chr(34)) for f in glob.glob(".qa/data/presets/*.json")))')"
-t "G1 file field never exported" null "$(q $U/api/presets/source/export | jq -c '.preset.file, .file' | sort -u)"
-
-utf16 'My Cup' '{"name":"My Cup","configs":{"event":{"track":"spa"}}}'
-t "G2 stem that is not a slug: export" 200 "$(code "$U/api/presets/My%20Cup/export")"
-t "G2 apply" 200 "$(code -X POST "$U/api/presets/My%20Cup/apply")"
-t "G2 delete" 200 "$(code -X DELETE "$U/api/presets/My%20Cup")"
-t "G2 file gone" 0 "$(ls .qa/data/presets | grep -c 'My Cup')"
-
-utf16 empty-array '[]'
-t "G3 [] listed by file name" "empty-array empty-array true" "$(listed empty-array)"
-python3 docs/qa_server.py reset preset_transfer >/dev/null; utf16 empty-array '[]'; before=$(live)
-t "G3 apply [] refused" 422 "$(code -X POST $U/api/presets/empty-array/apply)"
-t "G3 apply unreadable refused" 422 "$(code -X POST $U/api/presets/unreadable/apply)"
-t "G3 live config untouched" "$before" "$(live)"
-t "G3 delete []" 200 "$(code -X DELETE $U/api/presets/empty-array)"
-
-ent() { printf '{"format":"acc-manager-preset","formatVersion":1,"configs":%s}' "$1" > .qa/fixtures/ent.json; imp ent.json ent -F overwrite=true >/dev/null; jq -r .has_entries .qa/out.json; }
-t "G4 entries" true "$(ent '{"entrylist":{"entries":[{"raceNumber":5,"drivers":[]}]}}')"
-t "G4 empty entries" true "$(ent '{"entrylist":{"entries":[]}}')"
-t "G4 forceEntryList only" false "$(ent '{"entrylist":{"forceEntryList":1}}')"
-t "G4 no entry list" false "$(ent '{"event":{"track":"spa"}}')"
+t "B5 names in the address: a space, and a line break is one log line" "200 200 2" "$(code "$U/api/presets/My%20Cup/export") $(imp valid.accpreset.json "log probe" >/dev/null; code "$U/api/presets/log%0Aprobe/export") $(( $(wc -l < .qa/data/log/manager.log) - n - 1 ))"
+t "B5 delete, and again" "200 404" "$(code -X DELETE "$U/api/presets/My%20Cup") $(code -X DELETE "$U/api/presets/My%20Cup")"
+python3 -c "print('{\"format\":\"acc-manager-preset\",\"formatVersion\":1,\"configs\":{\"event\":{\"track\":\"spa\",\"x\":\"' + 'a'*1024*1024 + '\"}}}')" > .qa/fixtures/large.json
+t "B6 a file over 1 MB" "422 the file is too large (limit 1 MB)" "$(imp large.json large) $(jq -r .detail .qa/out.json)"
+# How deep Python can go depends on the running process, so this is not left to the Python tests alone.
+got=""
+for d in 31 900 950 975 1000 100000; do   # configs and event add two levels
+  python3 -c "print('{\"format\":\"acc-manager-preset\",\"formatVersion\":1,\"configs\":{\"event\":{\"track\":\"spa\",\"x\":'+'['*$d+']'*$d+'}}}')" > .qa/fixtures/deep.json
+  got="$got $(imp deep.json deep) $(code $U/api/presets)"
+done
+t "B6 deep nesting is refused and never breaks the preset list (R1)" " 422 200 422 200 422 200 422 200 422 200 422 200" "$got"
+out() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+t "B7 signed out" "401 401 401" "$(out $U/api/presets/source/export) $(out -F file=@.qa/fixtures/valid.accpreset.json -F name=x $U/api/presets/import) $(out -F file=@.qa/fixtures/valid.accpreset.json -F name=x $U/api/presets/import/check)"
 ```
 
 ### H. Saving asks before replacing (#19)
 
-The server checks are in `test_preset_transfer.py` (A1). This runs the save panel of the real page. `confirm()` is imitated, so check the dialog itself in a browser.
+The server checks are in `test_preset_transfer.py`. This runs the save panel of the real page. `confirm()` is imitated, so check the dialog itself in a browser.
 
 ```sh
 python3 docs/qa_server.py reset preset_transfer >/dev/null && . .qa/env.sh

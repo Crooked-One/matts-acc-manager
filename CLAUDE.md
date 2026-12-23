@@ -27,6 +27,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 
 ## Run and test
 
+- Everything: `python3 docs/qa_run.py all`. It runs the Python tests and every test plan side by side, each in its own copy, in about half a minute. It prints only problems.
+- One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin. Use this for testing.
 - `node docs/qa_page.js` runs the real `app.js` against that copy from the command line, for checks of forms and lists. No packages needed.
 - Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages. Starting the `docs/qa_*.py` scripts with it is fine: they switch to `.venv` themselves.

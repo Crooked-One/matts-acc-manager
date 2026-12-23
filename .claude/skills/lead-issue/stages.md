@@ -11,7 +11,7 @@ Every brief has four parts:
 
 Give the worker what you know and say where it comes from. Do not present a guess as a fact.
 
-Some checks in older test plans only fit the change they were written for, such as check A2 in `docs/track-car-lists-test-plan.md`, which lists the app files allowed to change. Tell build and QA workers to report such a failure as expected, with the reason, and to leave the check as it is.
+Every check in every test plan must pass, on any branch. A check that fails because the design changes what it expects is corrected with the change, never loosened.
 
 ## Sync
 

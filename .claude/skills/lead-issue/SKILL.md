@@ -41,7 +41,7 @@ Approving the design covers everything up to the QA result, so do not ask for a 
 | How the app looks and behaves today, and the mock-up | User experience, in the browser |
 | The risky parts of the design, and what it breaks in older plans | Design, on the prototype |
 | The new checks on the app as it was, where they must fail | Build |
-| Every command-line check of every plan | Build, and again in QA: it takes about a minute, and QA must not rest on the builder's word |
+| The Python tests and every command-line check of every plan (`python3 docs/qa_run.py all`) | Build, and again in QA: it takes about half a minute, and QA must not rest on the builder's word |
 | The finished change in the browser | QA |
 | Cases no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
@@ -144,7 +144,7 @@ Before asking, confirm that the branch is ahead of `main` with nothing missing (
 
 1. ExitWorktree with `keep`.
 2. In the main checkout: it is on `main`, the tree is clean, and `origin/main` is an ancestor of `main`. If the user has uncommitted work there, stop and name the files.
-3. `git merge --ff-only <branch>`, then run the Python tests the test plans name. If they fail, do not push; say so.
+3. `git merge --ff-only <branch>`, then run the Python tests: `.venv/bin/python -m unittest` with the files the workflow names. If they fail, do not push; say so.
 4. Push or close only if the user said so. Report the commit.
 
 If `main` has moved, do not force it. Have a worker merge `main` into the branch and rerun the checks, then ask again.
