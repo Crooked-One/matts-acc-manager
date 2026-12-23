@@ -83,7 +83,7 @@ const FIELDS = {
     { key: "dumpLeaderboards", label: "Dump Leaderboards", type: "toggle", hint: "Write a results JSON after each finished session — powers the Results tab" },
     { key: "dumpEntryList", label: "Dump Entry List", type: "toggle", hint: "Write the entry list to a JSON file after each session" },
     { key: "isRaceLocked", label: "Lock Race Settings", type: "toggle", hint: "Drivers keep their car once joined" },
-    { key: "isPrePhaseLocked", label: "Lock Pre-Race Phase", type: "toggle", hint: "Lock car and setup choices during the pre-race phase" },
+    { key: "isPrepPhaseLocked", label: "Lock Preparation Phase", type: "toggle", hint: "On = drivers who did not take part in qualifying cannot join before the grid forms (ACC 1.5.1 changelog)" },
     { key: "doDriverSwapBroadcast", label: "Broadcast Driver Swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
     { key: "shortFormationLap", label: "Short Formation Lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
     { key: "formationLapType", label: "Formation Lap Type", type: "number", min: 0, max: 5, hint: "3 = default, with position control; 0 = old limiter lap; 1 = free, private servers only. The handbook does not describe other values" },
