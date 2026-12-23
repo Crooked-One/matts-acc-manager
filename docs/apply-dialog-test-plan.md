@@ -40,19 +40,7 @@ Then every other plan in `docs/`, one after the other. A2 in [track-car-lists-te
 
 [apply_dialog.js](qa_fixtures/apply_dialog.js) holds the helpers and the texts of §5.4. `changed()` compares the presets, `cfg/`, `.qa/docker.log` and `manager.log` with an earlier state.
 
-### A. Scope and automated tests
-
-What the check route accepts, refuses and leaves alone is covered by the Python tests.
-
-```sh
-. .qa/env.sh
-PY=.venv/bin/python   # in a git worktree, borrow the main checkout's copy
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
-"$PY" test_preset_transfer.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
-t "A2 the check route is there" 422 "$(code -X POST $U/api/presets/import/check)"
-t "A3 nothing is left of the removed code" 0 "$(grep -cE 'showImportResult|activatePreset|#notices|[^a-z]notice\(|\.notice' app/static/app.js app/static/styles.css | awk -F: '{ n += $2 } END { print n }')"
-t "A4 the app does not refer to docs/" 0 "$(grep -rlE 'docs/|qa_(page|server|run)' app --include='*.py' --include='*.js' --include='*.css' --include='*.html' | wc -l | tr -d ' ')"
-```
+What the check route accepts, refuses and leaves alone is covered by `test_preset_transfer.py`.
 
 ### B. What each button does
 

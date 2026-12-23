@@ -34,26 +34,23 @@ Then every other plan in `docs/`, one after the other. A2 in [track-car-lists-te
 
 [stale_save.js](qa_fixtures/stale_save.js) holds the helpers and the texts. A comparison is written as lines: `Track: Monza → Spa`, with `new`, `removed`, `elsewhere` and `yours` for the tags.
 
-### A. Scope and automated tests
+What the server asks, refuses, combines, backs up and logs, two saves at once, and unreadable, missing and deeply nested files are covered by `test_config_save.py`.
 
-What the server asks, refuses, combines, backs up and logs, two saves at once, and unreadable, missing and deeply nested files are covered by the Python tests.
+### A. Rules of the project
+
+These are about every change, not only this one. They are here once, for all plans.
 
 ```sh
 . .qa/env.sh
-PY=.venv/bin/python   # in a git worktree, borrow the main checkout's copy
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
-export PYTHONDONTWRITEBYTECODE=1
-for n in config_save config_rules preset_transfer; do
-  "$PY" test_$n.py > .qa/unit-$n.log 2>&1; t "A1 test_$n.py passes" 0 $?
+t "A1 the app does not refer to docs/ or to tests" "" "$(grep -rlE 'docs/|qa_(page|server|run)|test_[a-z_]+\.py' app --include='*.py' --include='*.js' --include='*.css' --include='*.html')"
+missing=""
+for f in test_*.py; do
+  case $f in test_auth_flow.py|test_helpers.py) continue ;; esac   # needs a server; has no tests
+  grep -qw "${f%.py}" .github/workflows/docker.yml || missing="$missing $f"
 done
-t "A2 the workflow runs the new tests" 1 "$(grep -c 'python test_config_save.py' .github/workflows/docker.yml)"
-t "A3 README says what a save does" 1 "$(tr '\n' ' ' < README.md | tr -s ' ' | grep -c 'never silently undoes a newer change')"
-t "A4 the map names the new file" 1 "$(grep -c 'app/config_compare.py' CLAUDE.md)"
-t "A5 the app does not refer to docs/ or to tests" 0 "$(grep -rlE 'docs/|qa_(page|server|run)|test_[a-z]+\.py' app --include='*.py' --include='*.js' --include='*.css' --include='*.html' | wc -l | tr -d ' ')"
-t "A6 no new dependencies" "" "$(git show f6f814a:requirements.txt | diff - requirements.txt)"
+t "A2 the workflow runs every Python test file" "" "$missing"
+t "A3 the map in CLAUDE.md names every Python file of the app" "" "$(for f in app/*.py; do grep -q "$f" CLAUDE.md || echo $f; done | grep -v __init__)"
 ```
-
-Read the diff: only `app/config_compare.py`, `app/config_store.py`, `app/main.py`, `app/static/app.js`, `app/static/styles.css`, `README.md`, `.github/workflows/docker.yml`, `test_config_save.py` and one line in `CLAUDE.md` change, besides `docs/`. No version bump.
 
 ### B. Two pages, and what each button does
 

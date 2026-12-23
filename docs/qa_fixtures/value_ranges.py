@@ -26,17 +26,12 @@ def seed(qa):
         "event": {"track": "spa", "rain": 5, "sessions": [PRACTICE, {**SESSION, "hourOfDay": 40}]},
         "bop": {"entries": [{"track": "spa", "carModel": 3, "ballastKg": 101, "restrictor": 0}]}})
     qa.preset("old-rating", "old-rating", "Old Rating", {"settings": {"carGroup": "GT3", "safetyRatingRequirement": 100}})
-    qa.preset("old-decimal", "old-decimal", "Old Decimal", {"event": {"sessions": [{**SESSION, "hourOfDay": 10.5}]}})
     # Within the limits, among them values that only the wider limits allow.
     qa.preset("wide", "wide", "Wide", {
         "settings": {"formationLapType": 5, "trackMedalsRequirement": -1},
         "event": {"preRaceWaitingTimeSeconds": 5, "ambientTemp": -30, "cloudLevel": 0.37},
         "eventRules": {"maxDriversCount": -1, "driverStintTimeSec": -1},
         "bop": {"entries": [{"track": "spa", "carModel": 3, "ballastKg": -40, "restrictor": 0}]}})
-    qa.preset("track-only", "track-only", "Track Only", {"event": {"track": "suzuka"}})
-    qa.preset("dry", "dry", "Dry", {"event": {"rain": 0}})
-    qa.preset("race-options", "race-options", "Race Options", {"settings": {"carGroup": "GT3"}})
-    qa.preset("bop-only", "bop-only", "BoP Only", {"bop": {"entries": []}})
     # What the running game server reports, for the dashboard: an unknown car, a known one, no car.
     qa.put_json(QA / "data/cfg/current/entrylist.txt", {"entries": [
         {"raceNumber": n, "forcedCarModel": car, "drivers": [{"playerID": qa.steam(n), "firstName": f"Driver{n}", "lastName": "Test"}]}
@@ -135,44 +130,3 @@ def write_cfg(section, value):
 
 def write_preset(slug, configs):
     write(PRESETS / f"{slug}.json", {"name": slug, "label": slug, "configs": configs})
-
-
-def in_section(row, key, value):
-    """The section to save, its data with this one value, and the setting as a problem names it."""
-    if row == "session":
-        return "event", {"track": "spa", "sessions": [PRACTICE, {**SESSION, key: value}]}, f"Session 2 › {key}"
-    if row in ("entry", "bopEntry"):
-        section = "entrylist" if row == "entry" else "bop"
-        return section, {"entries": [{}, {key: value}]}, f"Entry 2 › {key}"
-    whole = {"configuration": {"udpPort": 9201, "tcpPort": 9201, "maxConnections": 30},
-             "settings": {"serverName": "QA"}, "event": {"track": "spa", "sessions": [PRACTICE, SESSION]}}
-    return row, {**whole.get(row, {}), key: value}, key
-
-
-def limits():
-    """The table in section 3.2 of the design: (row kind, setting, accepted, refused, message)."""
-    text = (ROOT / "docs/value-ranges-design.md").read_text()
-    table = text[text.index("### 3.2"):text.index("### 3.3")]
-    kinds = {"event, session": "session", "entrylist, entry": "entry", "bop, entry": "bopEntry"}
-    out = []
-    for where, key, accepted, whole in re.findall(r"^\| ([\w, ]+) \| `(\w+)` \| ([^|]+) \| (yes)? ?\|", table, re.M):
-        m = re.fullmatch(r"(?:(-?\d+), or )?(-?\d+) (?:to (-?\d+)|or more)", accepted)
-        also, low, high = (None if g is None else int(g) for g in m.groups())
-        good, bad = [low, float(low), low + 1], [low - 1]
-        (bad if whole else good).append(low + 0.5)
-        if not whole:
-            bad.append(low - 0.01)
-        if high is None:
-            good.append(100000)
-        else:
-            good += [high, float(high)]
-            bad += [high + 1, high + (0.5 if whole else 0.01)]
-        if also is not None:
-            good += [also, float(also)]
-            bad += [also - 1, also + 0.5]
-        good = [v for i, v in enumerate(good) if (high is None or v <= high) and repr(v) not in map(repr, good[:i])]
-        noun = "a whole number" if whole else "a number"
-        text_ = f"of {low} or more" if high is None else f"from {low} to {high}"
-        message = f"must be {'' if also is None else f'{also} or '}{noun} {text_}"
-        out.append((kinds.get(where, where), key, good, sorted(set(bad)), message))
-    return out

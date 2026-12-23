@@ -22,7 +22,6 @@ python3 docs/qa_server.py stop
 - Use `127.0.0.1`, not `localhost`, which shares its login cookie with the dev server. The prototype on port 8391 shares the cookie of 8390, so sign in again after switching.
 - Report problems; do not fix them. Do not edit app code or `./data`. Do not run `test_auth_flow.py`: it changes the password of the dev server.
 - One agent per checkout at a time. Run `clean` when finished.
-- In a git worktree there may be no `.venv`. The commands below then use the main checkout's copy.
 
 **Node is needed for groups B to I.** They run the real `app/static/app.js` against the test copy with [qa_page.js](qa_page.js), which imitates the parts of a browser that the forms use. It needs Node 22 or newer on this computer (`node --version`) and no packages. It is a test tool only; the project gets no dependency. Without Node, mark those groups NOT RUN and say so.
 
@@ -63,31 +62,6 @@ python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
 ```
 
 All must report 0 failed. The last one also prints a list of changed files, which is not a failure.
-
-### A. Scope and automated tests
-
-```sh
-. .qa/env.sh
-PY=.venv/bin/python
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --git-common-dir)")/.venv/bin/python"
-export PYTHONDONTWRITEBYTECODE=1
-"$PY" test_config_rules.py > .qa/unit-rules.log 2>&1; t "A1 test_config_rules.py passes" 0 $?
-"$PY" test_preset_transfer.py > .qa/unit-transfer.log 2>&1; t "A1 test_preset_transfer.py passes" 0 $?
-"$PY" -m unittest test_config_rules test_preset_transfer > .qa/unit-both.log 2>&1; t "A1 both in one process" 0 $?
-```
-
-**A2 and A3 are history and are not run.** They showed that the change for issue #4 touched only `app.js` and the comment at the top of `config_rules.py`. They fit only that change: A2 already fails on `1d6ea99`, because later work changed other files, and issue #5 changes the code of `config_rules.py`. They passed on the prototype of issue #4, as:
-
-```text
-BASE=8362c4b   # the commit the design was written against
-# Compares contents, not git status, so that it also works in the prototype.
-changed=$(git ls-tree -r --full-tree --name-only $BASE app requirements.txt Dockerfile unraid | while IFS= read -r f; do
-  git show "$BASE:$f" 2>/dev/null | cmp -s - "$f" || printf '%s ' "$f"; done)
-t "A2 only these app files changed" "app/config_rules.py app/static/app.js " "$changed"
-t "A2 no new app files" "$(git ls-tree -r --full-tree --name-only $BASE app | wc -l | tr -d ' ')" "$(find app -type f ! -path '*__pycache__*' ! -name .DS_Store | wc -l | tr -d ' ')"
-code_only() { "$PY" -c "import ast,sys; t=ast.parse(sys.stdin.read()); t.body=t.body[1:]; print(ast.dump(t))" | shasum; }
-t "A3 config_rules.py: only the comment at the top changed" "$(git show $BASE:app/config_rules.py | code_only)" "$(code_only < app/config_rules.py)"
-```
 
 ### B. The lists
 
@@ -940,7 +914,6 @@ Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / 
 
 | Group | Prototype | Unchanged app: pass / fail | What passes on the unchanged app |
 | --- | --- | --- | --- |
-| A | 6 pass, 0 fail | 5 / 1 | The unit tests, no other files changed |
 | B | 11 pass, 0 fail | 3 / 8 | The design's own tables, and saving |
 | C | 21 pass, 0 fail | 8 / 13 | Listed values (C5), HTML as text |
 | D | 68 pass, 0 fail | 8 / 60 | Listed values of the seven lists that get no new entries, and the self-check D0 |
@@ -948,7 +921,7 @@ Write `.qa/report.md` and summarise it in your reply: the commit tested, PASS / 
 | F | 36 pass, 0 fail | 14 / 22 | JSON saves, refusals, applying presets |
 | G | 6 pass, 0 fail | 4 / 2 | Drivers, race numbers, HTML as text |
 | H | 7 pass, 0 fail | 7 / 0 | All: these guard #3 |
-| **Total** | **180 pass, 0 fail** | **61 / 119** | |
+| **Total** | **174 pass, 0 fail** | **56 / 118** | |
 
 - On the unchanged app each value picked that its lists lack also prints a `FAIL pick "…"` line. Those lines are not counted above.
 - Browser tests W1 to W9 pass on the prototype in the Browser pane (Chromium). On the unchanged app W1 fails for all five files. There the browser and `qa_page.js` wrote the same bytes.

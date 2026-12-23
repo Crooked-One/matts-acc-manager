@@ -47,23 +47,6 @@ python3 docs/qa_run.py checks docs/entry-list-settings-test-plan.md
 
 Then every other plan in `docs/`, one after the other, because they share `.qa/`. All must report 0 failed.
 
-### A. Scope and automated tests
-
-```sh
-. .qa/env.sh
-PY=.venv/bin/python
-[ -x "$PY" ] || PY="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.venv/bin/python"
-export PYTHONDONTWRITEBYTECODE=1
-"$PY" test_config_rules.py > .qa/unit-rules.log 2>&1; t "A1 test_config_rules.py passes" 0 $?
-"$PY" test_preset_transfer.py > .qa/unit-transfer.log 2>&1; t "A1 test_preset_transfer.py passes" 0 $?
-t "A2 the test for -1 was added" 1 "$(grep -c 'def test_custom_car_override_accepts_minus_1(' test_config_rules.py)"
-t "A2 the round trip test was added" 1 "$(grep -c 'def test_entry_list_details_survive_the_round_trip(' test_preset_transfer.py)"
-t "A3 README names nationalities" 1 "$(tr '\n' ' ' < README.md | tr -s ' ' | grep -c 'driver names, nationalities and Steam IDs')"
-t "A4 no change to requirements.txt" "" "$(git show 5c64444:requirements.txt | diff - requirements.txt)"
-```
-
-Read the diff of the implementation: only `app/config_rules.py`, `app/static/app.js`, `app/static/styles.css`, `README.md` and the two test files change. No version bump.
-
 ### B. An unedited save keeps the file
 
 ```sh
