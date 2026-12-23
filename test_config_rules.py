@@ -8,31 +8,13 @@ or a running server. Cases follow section 6 of docs/config-validation-design.md.
 from __future__ import annotations
 
 import json
-import os
 import re
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
 
-# app.main reads these when it is imported, so set them first.
-_TMP = tempfile.TemporaryDirectory(prefix="acc-rules-test-")
-DATA = Path(_TMP.name)
-os.environ["ACC_DATA_DIR"] = str(DATA)
-os.environ["DOCKER_SOCKET"] = str(DATA / "no-docker.sock")
-os.environ.pop("ACC_CONFIG_DIR", None)
+from test_helpers import DATA, AppTest, main  # before anything from app
 
-from fastapi.testclient import TestClient  # noqa: E402
-
-from app import main  # noqa: E402
-from app.auth import COOKIE_NAME  # noqa: E402
-from app.config_rules import check  # noqa: E402
-from app.config_store import CONFIG_FILES, default_for  # noqa: E402
-
-# In one process with the other test file, app.main already uses that file's folder.
-DATA = Path(main.DATA_DIR)
-if not DATA.name.startswith(("acc-rules-test-", "acc-preset-test-")):
-    raise SystemExit(f"app.main uses {DATA}, which is not a test folder")
+from app.config_rules import check
+from app.config_store import CONFIG_FILES, default_for
 
 SESSIONS = [{"sessionType": "Q", "hourOfDay": 10, "dayOfWeekend": 2, "timeMultiplier": 1,
              "sessionDurationMinutes": 15},
@@ -67,21 +49,15 @@ FORMS = {
 }
 
 
-class ConfigRulesTest(unittest.TestCase):
+class ConfigRulesTest(AppTest):
     def setUp(self):
-        for name in ("cfg", "cfg-backups", "presets", "log"):
-            shutil.rmtree(DATA / name, ignore_errors=True)
-        for section, values in FORMS.items():
-            main.store.write(section, values, backup=False)
-        self.client = TestClient(main.app)
-        self.client.cookies.set(COOKIE_NAME, main.auth.create_session("tester"))
+        super().setUp()
+        self.write_forms()
 
     # ---------- helpers ----------
-    def live(self):
-        return {p.name: p.read_bytes() for p in (DATA / "cfg").glob("*.json")}
-
-    def backups(self):
-        return sorted(p.name for p in (DATA / "cfg-backups").glob("*")) if (DATA / "cfg-backups").is_dir() else []
+    def write_forms(self):
+        for section, values in FORMS.items():
+            main.store.write(section, values, backup=False)
 
     def put(self, section, data):
         return self.client.put(f"/api/config/{section}", json={"data": data})
@@ -98,14 +74,6 @@ class ConfigRulesTest(unittest.TestCase):
     def assert_everything_loads(self):
         for path in ("/api/presets", "/api/config", "/api/live"):
             self.assertEqual(self.client.get(path).status_code, 200, path)
-
-    def corrupt(self, section, text="not json"):
-        (DATA / "cfg" / CONFIG_FILES[section]).write_bytes(("\ufeff" + text).encode("utf-16-le"))
-
-    def preset(self, slug, configs):
-        path = DATA / "presets" / f"{slug}.json"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(("\ufeff" + json.dumps({"name": slug, "configs": configs})).encode("utf-16-le"))
 
     # ---------- saving a config tab ----------
     def test_issue_examples_are_refused_and_nothing_is_written(self):
@@ -315,6 +283,7 @@ class ConfigRulesTest(unittest.TestCase):
         ("settings", None, "maxCarSlots", 1, 0),
         ("settings", None, "safetyRatingRequirement", 99, 100),
         ("event", None, "rain", 1.0, 1.01),
+        ("event", None, "track", "some_new_track", 5),
         ("event", "sessions", "hourOfDay", 23, 24),
         ("eventRules", None, "maxDriversCount", -1, 0),
         ("assistRules", None, "stabilityControlLevelMax", 100, 101),
@@ -324,30 +293,27 @@ class ConfigRulesTest(unittest.TestCase):
     ]
 
     def test_one_value_of_each_row_on_every_path(self):
-        def upload(configs):
-            doc = {"format": "acc-manager-preset", "formatVersion": 1, "preset": {"name": "x"}, "configs": configs}
-            return self.client.post("/api/presets/import", data={"name": "in"},
-                                    files={"file": ("x.accpreset.json", json.dumps(doc), "application/json")})
         never = ("configuration", "maxCarSlots")  # presets do not hold these
         for section, rows, key, good, bad in self.ONE_OF_EACH_ROW:
             for value, ok in ((good, True), (bad, False)):
                 data, name = self.with_value(section, rows, key, value)
                 with self.subTest(section=section, setting=name, value=value):
-                    self.setUp()
+                    self.empty_folder()
+                    self.write_forms()
                     before = self.live()
                     answers = {"save tab": self.put(section, data)}
                     stored = json.loads(self.client.get(f"/api/config/{section}").text)
                     if ok:  # compared as text, because 1 == 1.0
                         self.assertEqual(json.dumps(stored), json.dumps(data))
                     if section not in never and key not in never:
-                        self.preset("old", {section: data})  # as stored before there were limits
+                        self.write_preset("old", {section: data})  # as stored before there were limits
                         listed = self.client.get("/api/presets").json()["presets"][0].get("problems")
                         self.assertEqual(listed, None if ok else 1)
                         body = {"name": "new", "configs": {section: data}}
                         answers.update({"save": self.client.post("/api/presets", json=body),
-                                        "import": upload({section: data}),
-                                        "export": self.client.get("/api/presets/old/export"),
-                                        "apply": self.client.post("/api/presets/old/apply")})
+                                        "import": self.upload({section: data}, name="in"),
+                                        "export": self.export("old"),
+                                        "apply": self.apply("old")})
                     for path, r in answers.items():
                         with self.subTest(path):
                             if ok:
@@ -388,15 +354,15 @@ class ConfigRulesTest(unittest.TestCase):
 
     def test_live_file_out_of_range_opens_and_can_be_corrected(self):
         bad = {**FORMS["event"], "rain": 5}
-        self.corrupt("event", json.dumps(bad))
+        self.write_cfg("event", bad)
         self.assertEqual(self.client.get("/api/config/event").json(), bad)
         problems = self.client.get("/api/config/event/problems").json()["problems"]
         self.assertEqual(problems, [{"section": "event", "setting": "rain", "message": "must be a number from 0 to 1"}])
         before = self.live()
         # Blocked until corrected: this tab, presets that touch the file, a preset made from it.
         self.assert_refused(self.put("event", {**bad, "ambientTemp": 20}), "rain")
-        self.preset("track", {"event": {"track": "spa"}})
-        self.assert_refused(self.client.post("/api/presets/track/apply"), "rain")
+        self.write_preset("track", {"event": {"track": "spa"}})
+        self.assert_refused(self.apply("track"), "rain")
         body = {"name": "now", "configs": self.client.get("/api/config").json()}
         self.assert_refused(self.client.post("/api/presets", json=body), "rain")
         self.assertEqual((self.live(), self.backups()), (before, []))
@@ -405,44 +371,44 @@ class ConfigRulesTest(unittest.TestCase):
         for section in CONFIG_FILES:
             if section != "event":
                 self.assertEqual(self.put(section, FORMS[section]).status_code, 200, section)
-        self.preset("bop", {"bop": {"entries": []}})
-        self.preset("options", {"settings": {"carGroup": "GT4"}})
+        self.write_preset("bop", {"bop": {"entries": []}})
+        self.write_preset("options", {"settings": {"carGroup": "GT4"}})
         for name in ("bop", "options"):
-            self.assertEqual(self.client.post(f"/api/presets/{name}/apply").status_code, 200, name)
-        self.assertEqual(self.client.get("/api/presets/track/export").status_code, 200)
+            self.assertEqual(self.apply(name).status_code, 200, name)
+        self.assertEqual(self.export("track").status_code, 200)
         self.assert_everything_loads()
         self.assertEqual(self.client.get("/api/config/event").json(), bad)
-        self.preset("dry", {"event": {"rain": 0}})
-        self.assertEqual(self.client.post("/api/presets/dry/apply").status_code, 200)
+        self.write_preset("dry", {"event": {"rain": 0}})
+        self.assertEqual(self.apply("dry").status_code, 200)
         self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
         self.assertEqual(main.store.read("event")["rain"], 0)
         # And then nothing is blocked. A save corrects the value too.
         body["configs"] = self.client.get("/api/config").json()
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
-        self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
-        self.corrupt("event", json.dumps(bad))
+        self.assertEqual(self.apply("track").status_code, 200)
+        self.write_cfg("event", bad)
         self.assertEqual(self.put("event", {**bad, "rain": 0.5}).status_code, 200)
         self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
 
     def test_a_preset_with_sessions_repairs_a_bad_session(self):
         bad = {**FORMS["event"], "sessions": [SESSIONS[0], {**SESSIONS[1], "hourOfDay": 40}]}
-        self.corrupt("event", json.dumps(bad))
-        self.preset("track", {"event": {"track": "spa"}})
-        self.assert_refused(self.client.post("/api/presets/track/apply"), "Session 2 › hourOfDay")
-        self.preset("weekend", {"event": {"sessions": SESSIONS}})  # a list is replaced as a whole
-        self.assertEqual(self.client.post("/api/presets/weekend/apply").status_code, 200)
+        self.write_cfg("event", bad)
+        self.write_preset("track", {"event": {"track": "spa"}})
+        self.assert_refused(self.apply("track"), "Session 2 › hourOfDay")
+        self.write_preset("weekend", {"event": {"sessions": SESSIONS}})  # a list is replaced as a whole
+        self.assertEqual(self.apply("weekend").status_code, 200)
         self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
 
     def test_bad_live_values_that_presets_never_hold(self):
-        self.preset("track", {"event": {"track": "spa"}})
-        self.preset("both", {"event": {"track": "imola"}, "settings": {"carGroup": "GT4"}})  # event comes later
+        self.write_preset("track", {"event": {"track": "spa"}})
+        self.write_preset("both", {"event": {"track": "imola"}, "settings": {"carGroup": "GT4"}})  # event comes later
         for section, key, blocked in (("configuration", "maxConnections", False), ("settings", "maxCarSlots", True)):
             with self.subTest(key):
                 bad = {**FORMS[section], key: 0}
-                self.corrupt(section, json.dumps(bad))
+                self.write_cfg(section, bad)
                 self.assertEqual(self.client.get(f"/api/config/{section}/problems").json()["count"], 1)
                 self.assert_refused(self.put(section, bad), key)
-                before, r = self.live(), self.client.post("/api/presets/both/apply")
+                before, r = self.live(), self.apply("both")
                 if blocked:  # a preset that touches the file, also its sections that are fine
                     self.assert_refused(r, key)
                     self.assertEqual(self.live(), before)
@@ -450,11 +416,11 @@ class ConfigRulesTest(unittest.TestCase):
                     self.assertEqual(r.status_code, 200, r.text)
                 body = {"name": "now", "overwrite": True, "configs": self.client.get("/api/config").json()}
                 self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
-                self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
+                self.assertEqual(self.apply("track").status_code, 200)
 
     def test_ports(self):
         net = FORMS["configuration"]
-        for value in (True, 0, 70000, 9201.0, "9201", None):
+        for value in (True, 0, 65536, 70000, 9201.0, "9201", None):
             with self.subTest(value):
                 detail = self.assert_refused(self.put("configuration", {**net, "udpPort": value}), "udpPort")
                 self.assertEqual(detail["problems"][0]["message"], "must be a whole number from 1 to 65535")
@@ -483,13 +449,13 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(self.live(), before)
 
     def test_apply_checks_required_settings_on_the_merged_file(self):
-        self.corrupt("event", json.dumps({k: v for k, v in FORMS["event"].items() if k != "track"}))
-        self.preset("p", {"event": {"ambientTemp": 20}})
+        self.write_cfg("event", {k: v for k, v in FORMS["event"].items() if k != "track"})
+        self.write_preset("p", {"event": {"ambientTemp": 20}})
         before = self.live()
-        self.assert_refused(self.client.post("/api/presets/p/apply"), "track")
+        self.assert_refused(self.apply("p"), "track")
         self.assertEqual(self.live(), before)
-        self.preset("q", {"event": {"track": "spa"}})  # supplies what is missing
-        self.assertEqual(self.client.post("/api/presets/q/apply").status_code, 200)
+        self.write_preset("q", {"event": {"track": "spa"}})  # supplies what is missing
+        self.assertEqual(self.apply("q").status_code, 200)
 
     def test_flags_and_numbers(self):
         for value in (True, False, 0, 1, 1.0):
@@ -504,10 +470,6 @@ class ConfigRulesTest(unittest.TestCase):
         """Entry lists in use hold -1 (#27). It passes every path unchanged; the other flags refuse it."""
         def entrylist(**more):
             return {"forceEntryList": 0, "entries": [{"drivers": [{"playerID": "S1"}], **more}]}
-
-        def upload(content):
-            return self.client.post("/api/presets/import", data={"name": "in"},
-                                    files={"file": ("x.accpreset.json", content, "application/json")})
 
         name = "overrideCarModelForCustomCar"
         for value in (-1, 0, 1, True, False):
@@ -525,10 +487,10 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(self.put("entrylist", data).status_code, 200)
         saved = self.client.post("/api/presets", json={"name": "minus", "configs": {"entrylist": data}})
         self.assertEqual(saved.status_code, 200, saved.text)
-        r = upload(self.client.get("/api/presets/minus/export").content)
+        r = self.upload(self.export("minus").content, name="in")
         self.assertEqual(r.status_code, 200, r.text)
         self.assertEqual(self.put("entrylist", entrylist()).status_code, 200)
-        self.assertEqual(self.client.post("/api/presets/in/apply").status_code, 200)
+        self.assertEqual(self.apply("in").status_code, 200)
         self.assertEqual(self.client.get("/api/config/entrylist").json(), data)
 
     def test_race_weekend_needs_a_practice_or_qualifying_session(self):
@@ -558,9 +520,7 @@ class ConfigRulesTest(unittest.TestCase):
             return {"entries": [], "x": json.loads("[" * (levels - 1) + "]" * (levels - 1))}
         self.assertEqual(self.put("bop", deep(31)).status_code, 200)
         self.assertEqual(self.client.post("/api/presets", json={"name": "deep", "configs": {"bop": deep(31)}}).status_code, 200)
-        exported = self.client.get("/api/presets/deep/export")
-        r = self.client.post("/api/presets/import", data={"name": "deep2"},
-                             files={"file": ("x.accpreset.json", exported.content, "application/json")})
+        r = self.upload(self.export("deep").content, name="deep2")
         self.assertEqual(r.status_code, 200, r.text)
         for levels in (32, 900):
             with self.subTest(levels):
@@ -580,7 +540,7 @@ class ConfigRulesTest(unittest.TestCase):
 
     # ---------- unreadable live files ----------
     def test_unreadable_file_is_offered_for_repair(self):
-        self.corrupt("bop", '{"entries": [\n  {"track": "spa" "carModel": 3}\n]}')
+        self.write_cfg("bop", '{"entries": [\n  {"track": "spa" "carModel": 3}\n]}')
         r = self.client.get("/api/config/bop")
         self.assertEqual(r.status_code, 422)
         detail = r.json()["detail"]
@@ -592,7 +552,7 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(everything["event"], FORMS["event"])
         broken = self.live()["bop.json"]
         self.assertEqual(self.put("bop", {"entries": []}).status_code, 200)  # repair works
-        self.assertEqual([p.read_bytes() for p in (DATA / "cfg-backups").iterdir()], [broken])
+        self.assertEqual([p.read_bytes() for p in self.backups()], [broken])
         self.assertEqual(self.client.get("/api/config/bop").status_code, 200)
 
     def test_files_without_a_bom(self):
@@ -611,16 +571,20 @@ class ConfigRulesTest(unittest.TestCase):
 
     def test_problems_of_a_live_file(self):
         self.assertEqual(self.client.get("/api/config/event/problems").json(), {"problems": [], "count": 0})
-        self.corrupt("event", json.dumps({**FORMS["event"], "ambientTemp": "hot"}))
+        self.write_cfg("event", {**FORMS["event"], "ambientTemp": "hot"})
         r = self.client.get("/api/config/event/problems").json()
         self.assertEqual(([p["setting"] for p in r["problems"]], r["count"]), (["ambientTemp"], 1))
+        self.write_preset("track", {"event": {"track": "spa"}})  # does not replace the bad value
+        before = self.live()
+        self.assert_refused(self.apply("track"), "ambientTemp")
+        self.assertEqual(self.live(), before)
         hand_edited = {**FORMS["event"], "ambientTemp": "hot"}
         del hand_edited["track"]
-        self.corrupt("event", json.dumps(hand_edited))
+        self.write_cfg("event", hand_edited)
         r = self.client.get("/api/config/event/problems").json()
         self.assertEqual([p["setting"] for p in r["problems"]], ["ambientTemp", "track"])
         self.assertEqual(self.client.get("/api/config/event").json(), hand_edited)
-        self.corrupt("bop")
+        self.write_cfg("bop", "not json")
         r = self.client.get("/api/config/bop/problems").json()
         self.assertIn("bop.json is not valid JSON", r["problems"][0]["message"])
         self.assertEqual(self.client.get("/api/config/nope/problems").status_code, 400)
@@ -635,11 +599,6 @@ class ConfigRulesTest(unittest.TestCase):
         everywhere = [*in_event, "tyreSetCount: must be a number of 1 or more",
                       "Entry 1 › ballastKg: must be a number from -40 to 100"]
 
-        def upload(name, configs, **data):
-            content = json.dumps({"format": "acc-manager-preset", "formatVersion": 1, "configs": configs})
-            return self.client.post("/api/presets/import", data={"name": name, **data},
-                                    files={"file": ("x.accpreset.json", content, "application/json")})
-
         def answers(configs):
             """Path, answer, problems when refused, how the message starts."""
             def body(name, **more):
@@ -649,16 +608,16 @@ class ConfigRulesTest(unittest.TestCase):
             yield ("save over", self.client.post("/api/presets", json=body("old", overwrite=True)), everywhere,
                    "The preset was not saved")
             yield "update", self.client.put("/api/presets/old", json=body("old")), everywhere, "The preset was not saved"
-            yield "import", upload("in", configs), everywhere, "The preset was not imported"
-            yield "import over", upload("old", configs, overwrite="true"), everywhere, "The preset was not imported"
-            yield "export", self.client.get("/api/presets/stored/export"), everywhere, "This preset cannot be exported"
-            yield "apply", self.client.post("/api/presets/stored/apply"), everywhere, "No changes were made"
+            yield "import", self.upload(configs, name="in"), everywhere, "The preset was not imported"
+            yield "import over", self.upload(configs, name="old", overwrite="true"), everywhere, "The preset was not imported"
+            yield "export", self.export("stored"), everywhere, "This preset cannot be exported"
+            yield "apply", self.apply("stored"), everywhere, "No changes were made"
 
         def on_disk():
             return self.live(), self.backups(), {p.name: p.read_bytes() for p in (DATA / "presets").iterdir()}
 
-        self.preset("stored", bad)
-        self.preset("old", {"event": {"track": "imola"}})
+        self.write_preset("stored", bad)
+        self.write_preset("old", {"event": {"track": "imola"}})
         listed = {p["file"]: p for p in self.client.get("/api/presets").json()["presets"]}
         self.assertEqual((listed["stored"]["problems"], listed["stored"]["configs"]), (4, bad))  # Preview still shows it
         before = on_disk()
@@ -672,7 +631,7 @@ class ConfigRulesTest(unittest.TestCase):
                 self.assertTrue(detail["message"].startswith(message), detail["message"])
                 self.assertEqual(on_disk(), before)
         self.assert_everything_loads()
-        self.preset("stored", good)  # the same with the values corrected
+        self.write_preset("stored", good)  # the same with the values corrected
         for path, r, _, _ in answers(good):
             with self.subTest(path, corrected=True):
                 self.assertEqual(r.status_code, 200, r.text)
@@ -680,15 +639,15 @@ class ConfigRulesTest(unittest.TestCase):
                          {"event": good["event"], "bop": {**FORMS["bop"], **good["bop"]}})
 
     def test_saving_a_refused_preset_again_repairs_it(self):
-        self.preset("old", {"event": {"rain": 5}})
+        self.write_preset("old", {"event": {"rain": 5}})
         body = {"name": "old", "overwrite": True, "configs": self.client.get("/api/config").json()}
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
         self.assertNotIn("problems", self.client.get("/api/presets").json()["presets"][0])
-        self.assertEqual(self.client.post("/api/presets/old/apply").status_code, 200)
+        self.assertEqual(self.apply("old").status_code, 200)
 
     def test_preset_list_marks_presets_that_fail_the_check(self):
-        self.preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
-        self.preset("good", {"event": {"track": "spa"}})
+        self.write_preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
+        self.write_preset("good", {"event": {"track": "spa"}})
         listed = {p["file"]: p for p in self.client.get("/api/presets").json()["presets"]}
         self.assertEqual(listed["race-only"].get("problems"), 1)
         self.assertNotIn("problems", listed["good"])
@@ -696,62 +655,38 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertNotIn('"problems"', stored)  # added by list() only, never written
 
     def test_saving_a_preset_refuses_an_unreadable_section(self):
-        self.corrupt("bop")
+        self.write_cfg("bop", "not json")
         body = {"name": "n4", "configs": self.client.get("/api/config").json()}
         detail = self.assert_refused(self.client.post("/api/presets", json=body), "")
         self.assertEqual(detail["problems"][0]["section"], "bop")
         self.assertFalse((DATA / "presets" / "n4.json").exists())
 
     def test_saving_a_preset_ignores_sections_presets_never_hold(self):
-        self.corrupt("configuration")
+        self.write_cfg("configuration", "not json")
         body = {"name": "fine", "configs": self.client.get("/api/config").json()}
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
 
-    def test_saving_a_preset_refuses_invalid_values(self):
-        body = {"name": "bad", "configs": {"event": {"track": 5, "sessions": SESSIONS}}}
-        self.assert_refused(self.client.post("/api/presets", json=body), "track")
-        self.assertFalse((DATA / "presets" / "bad.json").exists())
-
     def test_apply_writes_nothing_when_a_live_file_is_bad(self):
-        self.preset("p", {"event": {"track": "spa"}, "bop": {"entries": []}})
+        self.write_preset("p", {"event": {"track": "spa"}, "bop": {"entries": []}})
         for text, message in (("not json", "bop.json is not valid JSON"), ("[1, 2]", "must be a JSON object")):
             with self.subTest(text):
-                self.corrupt("bop", text)
+                self.write_cfg("bop", text)
                 before = self.live()
-                detail = self.assert_refused(self.client.post("/api/presets/p/apply"), "")
+                detail = self.assert_refused(self.apply("p"), "")
                 self.assertIn(message, detail["problems"][0]["message"])
                 self.assertTrue(detail["message"].startswith("No changes were made"))
                 self.assertEqual(self.live(), before)
                 self.assertEqual(self.backups(), [])
-        self.preset("track", {"event": {"track": "spa"}})  # does not touch the bad file
-        self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
-
-    def test_apply_checks_live_values_the_preset_does_not_replace(self):
-        self.corrupt("event", json.dumps({**FORMS["event"], "ambientTemp": "hot"}))
-        self.preset("p", {"event": {"track": "spa"}})
-        before = self.live()
-        self.assert_refused(self.client.post("/api/presets/p/apply"), "ambientTemp")
-        self.assertEqual(self.live(), before)
+        self.write_preset("track", {"event": {"track": "spa"}})  # does not touch the bad file
+        self.assertEqual(self.apply("track").status_code, 200)
 
     def test_old_invalid_presets_are_refused_by_apply_and_export(self):
-        self.preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
+        self.write_preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
         before = self.live()
-        self.assert_refused(self.client.post("/api/presets/race-only/apply"), "sessions")
-        self.assert_refused(self.client.get("/api/presets/race-only/export"), "sessions")
+        self.assert_refused(self.apply("race-only"), "sessions")
+        self.assert_refused(self.export("race-only"), "sessions")
         self.assertEqual(self.live(), before)
         self.assertEqual(self.client.delete("/api/presets/race-only").status_code, 200)
-
-    def test_apply_and_round_trip_still_work(self):
-        self.preset("good", {"event": {"track": "spa", "sessions": SESSIONS}, "bop": FORMS["bop"]})
-        r = self.client.post("/api/presets/good/apply")
-        self.assertEqual(r.status_code, 200, r.text)
-        self.assertEqual(sorted(r.json()["applied"]), ["bop", "event"])
-        self.assertEqual(main.store.read("event")["track"], "spa")
-        exported = self.client.get("/api/presets/good/export")
-        self.assertEqual(exported.status_code, 200)
-        r = self.client.post("/api/presets/import", data={"name": "again"},
-                             files={"file": ("x.accpreset.json", exported.content, "application/json")})
-        self.assertEqual(r.status_code, 200, r.text)
 
 
 if __name__ == "__main__":
