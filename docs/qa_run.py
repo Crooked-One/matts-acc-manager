@@ -13,6 +13,8 @@
 Only problems are printed. The full output of checks goes to .qa/checks.log, and that of
 all to .qa/logs/. all runs each plan, and the Python tests, in a copy of its own with its
 own port and .qa/, so it can run beside a test copy that is in use. It removes the copies.
+It opens about 7,000 connections. macOS has 16,000 ports for them and frees each after half a
+minute, so three or more runs at the same moment can fail with "can't assign address".
 
 Design code: a fence that names a file is applied; any other fence is ignored.
 
