@@ -21,8 +21,9 @@ is a small fake that records restart requests in .qa/docker.log. MODE is one of
   slow     Docker never answers in time (the app gives up after 15 seconds)
   none     there is no Docker socket
 
-Standard library only. The app itself needs the repo's .venv; set QA_PYTHON to
-use another interpreter, and QA_PORT to use another port (default 8390).
+Whichever python3 starts it, this script and the app both run on the repo's
+.venv. Set QA_PYTHON to use another interpreter, and QA_PORT to use another port
+(default 8390). Standard library only, so stop and clean work without a .venv.
 """
 from __future__ import annotations
 
@@ -227,7 +228,7 @@ def spawn(kind: str, cmd: list[str], env: dict[str, str] | None = None) -> None:
     (QA / f"{kind}.pid").write_text(str(p.pid))
 
 
-def python_for_app() -> str:
+def find_python() -> str | None:
     options = [os.environ.get("QA_PYTHON"), ROOT / ".venv/bin/python"]
     git = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
                          cwd=ROOT, capture_output=True, text=True)
@@ -236,6 +237,24 @@ def python_for_app() -> str:
     for option in options:
         if option and Path(option).exists():
             return str(option)
+    return None
+
+
+def use_app_python() -> None:
+    """Restart the running script on the app's Python; the system python3 may be too old."""
+    pid = str(os.getpid())
+    python = find_python()
+    # The restart keeps the process id, so a matching id means it already happened.
+    # Child processes inherit the variable but have their own id.
+    if python and os.environ.get("QA_RESTARTED") != pid:
+        os.environ["QA_RESTARTED"] = pid
+        os.execv(python, [python, os.path.abspath(sys.argv[0]), *sys.argv[1:]])
+
+
+def python_for_app() -> str:
+    python = find_python()
+    if python:
+        return python
     sys.exit("No Python environment found. Create it with:\n"
              "  /opt/homebrew/bin/python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt")
 
@@ -379,4 +398,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    use_app_python()
     main()

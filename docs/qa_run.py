@@ -22,6 +22,9 @@ Design code: a fence that names a file is applied; any other fence is ignored.
 
 Checks: each "### B. Title" heading in the plan starts a group. Its ```sh fences
 run together in one bash shell and print PASS/FAIL through t() from .qa/env.sh.
+
+Whichever python3 starts it, this script and any python3 in the checks run on
+the repo's .venv, found the same way as in qa_server.py.
 """
 from __future__ import annotations
 
@@ -31,6 +34,8 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from qa_server import use_app_python
 
 ROOT = Path(__file__).resolve().parent.parent
 PROTO = ROOT / ".qa" / "proto"
@@ -94,6 +99,7 @@ def proto(design: Path) -> None:
 
 def environment(root: Path) -> dict[str, str]:
     env = {**os.environ, "QA_QUIET": "1"}
+    env["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{env.get('PATH', os.defpath)}"
     if root == PROTO:  # its own port, so it can run beside the normal test copy
         env["QA_PORT"] = str(int(os.environ.get("QA_PORT", "8390")) + 1)
     return env
@@ -162,4 +168,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    use_app_python()
     main()
