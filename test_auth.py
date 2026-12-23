@@ -5,8 +5,6 @@ Run:  .venv/bin/python test_auth.py
 Uses a temporary data folder and no Docker socket, so it never touches ./data
 or a running server. test_auth_flow.py is something else: it needs a server.
 
-A test marked expectedFailure shows a known bug. When the bug is fixed the test
-is reported as an unexpected success, and the mark has to go.
 """
 from __future__ import annotations
 
@@ -152,9 +150,16 @@ class AuthTest(unittest.TestCase):
         self.assert_signed_in(self.sign_in("admin", "admin"))
         self.assertEqual(main.auth.current_username(), "admin")
 
-    @unittest.expectedFailure  # issue #64: compare_digest() refuses text that is not ASCII
     def test_a_wrong_password_with_an_accent_is_refused(self):
         self.assert_refused(self.sign_in("pässword"))
+
+    def test_the_password_from_the_environment_may_have_an_accent(self):
+        os.environ["ACC_AUTH_PASS"] = "pässword"
+        for wrong in ("password", "pàssword"):
+            self.assert_refused(self.sign_in(wrong))
+        self.assert_signed_in(self.sign_in("pässword"))
+        self.assertEqual(self.change(current="pàssword").status_code, 401)
+        self.assertEqual(self.change(current="pässword").status_code, 200)
 
     # ---------- signing out ----------
     def test_logout_ends_this_session_only(self):
@@ -310,12 +315,69 @@ class AuthTest(unittest.TestCase):
                 self.assertIsNone(self.me())
                 self.assert_signed_in(self.sign_in())
 
-    def test_a_damaged_password_file_falls_back_to_the_environment(self):
-        for text in ("", "{", "{}", json.dumps({"username": USER, "salt": "00"})):
-            with self.subTest(text):
-                (self.dir / "auth.json").write_text(text)
-                self.assertEqual(main.auth.current_username(), USER)
-                self.assert_signed_in(self.sign_in(client=self.new_client()))
+    def test_a_damaged_password_file_refuses_every_sign_in(self):
+        path = self.dir / "auth.json"
+        main.auth.set_password(USER, NEW)
+        whole = path.read_text()
+        good = json.loads(whole)
+        damaged = [b"", b"{", b"{}", b"[]", b"null", b"\xff\xfe", whole[:len(whole) // 2].encode()]
+        damaged += [json.dumps({k: v for k, v in good.items() if k != gone}).encode()
+                    for gone in ("username", "salt", "password_hash")]
+        damaged += [json.dumps({**good, **bad}).encode() for bad in (
+            {"username": ""}, {"username": 1}, {"salt": "xyz"}, {"salt": 1},
+            {"password_hash": good["password_hash"][:20]}, {"password_hash": "ä"},
+            {"iterations": 0}, {"iterations": "many"}, {"iterations": None})]
+        for content in damaged:
+            with self.subTest(content):
+                path.write_bytes(content)
+                with self.assertLogs("uvicorn.error", "ERROR"):
+                    self.restart()
+                    for password in (PASSWORD, NEW, "admin"):
+                        self.assert_refused(self.sign_in(password, client=self.new_client()))
+                self.assertEqual(main.auth.current_username(), "")
+                self.assertEqual(path.read_bytes(), content)
+        path.unlink()
+        self.assert_signed_in(self.sign_in())  # deleting the file is the way back in
+
+    def test_a_password_file_that_cannot_be_opened_refuses_every_sign_in(self):
+        (self.dir / "auth.json").mkdir()
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            self.assert_refused(self.sign_in())
+
+    def test_a_damaged_password_file_is_logged_without_its_contents_or_a_flood(self):
+        (self.dir / "auth.json").write_text('{"username": "secret-name", "salt": "secret-salt"')
+        with self.assertLogs("uvicorn.error", "ERROR") as at_start:
+            self.restart()
+        with self.assertLogs("uvicorn.error", "ERROR") as at_sign_in:
+            for _ in range(5):
+                self.sign_in()
+        with self.at(3600), self.assertLogs("uvicorn.error", "ERROR") as later:
+            self.sign_in()
+        for logged in (at_start, at_sign_in, later):
+            self.assertEqual(len(logged.output), 1)
+            self.assertIn("auth.json", logged.output[0])
+            self.assertIn("Delete the file", logged.output[0])
+            self.assertNotIn("secret", logged.output[0])
+
+    def test_a_password_change_says_that_the_password_file_is_damaged(self):
+        self.sign_in()
+        (self.dir / "auth.json").write_text("{")
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            r = self.change()
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("auth.json cannot be read", r.json()["detail"])
+        self.assertEqual((self.dir / "auth.json").read_text(), "{")
+        self.assertEqual(self.me(), USER)  # still signed in
+
+    def test_an_interrupted_password_change_keeps_the_old_password(self):
+        main.auth.set_password(USER, NEW)
+        for step in ("fsync", "replace"):
+            with self.subTest(step), mock.patch(f"app.auth.os.{step}", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    main.auth.set_password(USER, "third-pass")
+            self.assertEqual([p.name for p in self.dir.glob("auth.json*")], ["auth.json"])
+            self.assert_refused(self.sign_in("third-pass", client=self.new_client()))
+            self.assert_signed_in(self.sign_in(NEW, client=self.new_client()))
 
 
 if __name__ == "__main__":

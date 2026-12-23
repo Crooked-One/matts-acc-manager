@@ -158,7 +158,9 @@ browser's Basic-auth popup.
   container just means signing in again.
 
 To reset a forgotten password, delete `<data>/auth.json` (then sign in with the
-env-var credentials, or the `admin` / `admin` defaults).
+env-var credentials, or the `admin` / `admin` defaults). Set `ACC_AUTH_PASS`
+before you delete the file: without it, anyone who can reach the page can use
+`admin` / `admin` until you change the password.
 
 ## Run locally (development)
 
@@ -197,6 +199,9 @@ Then open http://localhost:8383 and sign in with `admin` / `admin`.
   shown in the Docker tab, not its image name).
 - **Forgot the password** — delete `<appdata>/auth.json` and sign in with the
   env-var credentials (defaults `admin` / `admin`).
+- **The right password is refused** — check the container log. If it says that
+  the password file cannot be read, `auth.json` is damaged and every sign-in is
+  refused. Reset it as for a forgotten password.
 
 ## Notes / assumptions
 
