@@ -44,7 +44,7 @@ def default_for(name: str) -> dict[str, Any]:
             "spectatorPassword": "", "carGroup": "GT3", "maxCarSlots": 30,
             "trackMedalsRequirement": 0, "safetyRatingRequirement": -1,
             "racecraftRatingRequirement": -1, "dumpLeaderboards": 1,
-            "dumpEntryList": 0, "isRaceLocked": 0, "isPrePhaseLocked": 0,
+            "dumpEntryList": 0, "isRaceLocked": 0, "isPrepPhaseLocked": 0,
             "shortFormationLap": 1, "formationLapType": 3,
             "doDriverSwapBroadcast": 1, "allowAutoDQ": 1,
             "randomizeTrackWhenEmpty": 0, "ignorePrematureDisconnects": 1,
@@ -85,6 +85,15 @@ def default_for(name: str) -> dict[str, Any]:
     }
     # fresh copy each call so callers can mutate freely
     return json.loads(json.dumps(defaults.get(name, {})))
+
+
+def without_old_names(name: str, settings: Any) -> Any:
+    """Server settings without isPrePhaseLocked. Older versions of the app wrote this name and
+    the game never read it. Its value is dropped on purpose: a lock that never had an effect
+    must not start to work by itself."""
+    if name != "settings" or not isinstance(settings, dict):
+        return settings
+    return {k: v for k, v in settings.items() if k != "isPrePhaseLocked"}
 
 
 class ConfigUnreadable(ValueError):
@@ -184,6 +193,7 @@ class ConfigStore:
             settings = json.loads(text)
         except json.JSONDecodeError as e:
             raise ConfigUnreadable(name, p.name, e, text, _bytes_version(raw)) from e
+        settings = without_old_names(name, settings)
         return settings, _settings_version(settings, raw)
 
     def _live(self, name: str) -> Live:
@@ -201,6 +211,7 @@ class ConfigStore:
             json.dumps(settings, ensure_ascii=False, allow_nan=False).encode()  # what an answer cannot hold
         except (ValueError, RecursionError):
             return Live(UNREADABLE, _bytes_version(raw))
+        settings = without_old_names(name, settings)
         return Live(CHANGED, _settings_version(settings), settings)
 
     def read_all_present(self) -> dict[str, Any]:
@@ -233,6 +244,7 @@ class ConfigStore:
         """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems."""
         if name not in CONFIG_FILES:
             raise KeyError(f"Unknown config section '{name}'")
+        data = without_old_names(name, data)
         problems = self.validate(name, data)
         if problems:
             raise ConfigProblems(problems)
@@ -258,6 +270,7 @@ class ConfigStore:
         """
         if too_deep(data, MAX_DEPTH - 1):  # before anything here goes through it level by level
             raise ConfigProblems([problem(name, "", "is nested too deeply")])
+        data = without_old_names(name, data)
         with self.lock:
             live = self._live(name)
             try:
