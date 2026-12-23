@@ -22,7 +22,7 @@ function failedView(id, tab, reason) {
 }
 /* The tab shows the form with its Save button. */
 const formView = (id, tab) => t(`${id} form with Save`, [true, true, false],
-  [buttons(tab).includes("💾 Save"), fields(tab) > 0, body(tab).textContent.includes("Could not load")]);
+  [buttons(tab).includes("Save"), fields(tab) > 0, body(tab).textContent.includes("Could not load")]);
 /* Press Save if the tab has one, then compare the file. */
 async function fileKept(id, tab, was) {
   body(tab).querySelector(".save-bar button")?.click();
@@ -129,7 +129,7 @@ for (const tab of TABS) {
   setCfg(tab, "{ broken");
   await open(tab);
   t(`A10 ${tab}: repair mode`, [true, "{ broken", true],
-    [!!body(tab).querySelector(".repair-warning"), body(tab).querySelector("textarea")?.value, buttons(tab).includes("💾 Save")]);
+    [!!body(tab).querySelector(".repair-warning"), body(tab).querySelector("textarea")?.value, buttons(tab).includes("Save")]);
   setCfg(tab, was);
 }
 
@@ -233,7 +233,7 @@ const [nameInput] = body("presets").querySelectorAll("input");
 nameInput.value = "from-nothing";
 answer("/api/config", 200, "<html>Proxy</html>");
 const sentBefore = requests.length;
-button(body("presets"), "💾 Save Current Race Settings as Preset").click();
+button(body("presets"), "Save Current Race Settings as Preset").click();
 await settle();
 recover();
 t("A15 reported as failed", "Save failed: The server's reply could not be read", toastText());

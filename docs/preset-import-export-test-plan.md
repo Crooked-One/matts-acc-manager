@@ -149,7 +149,7 @@ async function saveAs(name, answer = true, label = "") {
   requests.length = 0;
   document.querySelector("#toast").textContent = "";
   edit(inputs()[0], name); edit(inputs()[1], label);
-  button(panel(), "💾 Save Current Race Settings as Preset").click();
+  button(panel(), "Save Current Race Settings as Preset").click();
   await settle();
 }
 await open("presets");
@@ -162,7 +162,7 @@ t("H2 another name for the same file asks, and names the preset to go", [1, true
   [confirms.length, confirms[0]?.includes("“日本”"), confirms[0]?.includes("presets/preset.json"), confirms[0]?.includes("cannot be undone")]);
 t("H3 cancel saves nothing, keeps the typed text, shows no toast", [1, "日本", "中国", "China", "", false],
   [posts(), (await stored("preset")).name, inputs()[0].value, inputs()[1].value, toasted(),
-    button(panel(), "💾 Save Current Race Settings as Preset").disabled === true]);
+    button(panel(), "Save Current Race Settings as Preset").disabled === true]);
 
 await saveAs("中国", true, "China");
 t("H4 yes replaces it", [1, 2, "中国", "China", "Preset “中国” replaced", ""],

@@ -205,7 +205,7 @@ for (const [b, title] of [["Apply", "Preset not applied"], ["Export", "Preset no
 }
 setCfg("event", { ...cfg("event"), rain: 5 });
 const name = body.querySelectorAll("input")[0];
-edit(name, "from-bad"); button(body, "💾 Save Current Race Settings as Preset").click(); await settle();
+edit(name, "from-bad"); button(body, "Save Current Race Settings as Preset").click(); await settle();
 const refused = dialog();
 t("G17 saving a preset from a bad live file", [true, true, true, "from-bad"], [refused.includes("Preset not saved"), refused.includes("rain: must be a number from 0 to 1"), refused.includes("Open the tabs named"), name.value]);
 JS
