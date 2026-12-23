@@ -21,7 +21,7 @@ def seed(qa):
 
     portable = {k: v for k, v in qa.configs("FRIEND", "suzuka", "GT2", 0, 31, 9900).items() if k != "configuration"}
     keep = ("carGroup", "safetyRatingRequirement", "racecraftRatingRequirement", "trackMedalsRequirement",
-            "isRaceLocked", "isPrePhaseLocked", "shortFormationLap", "formationLapType",
+            "isRaceLocked", "isPrepPhaseLocked", "shortFormationLap", "formationLapType",
             "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty")
     portable["settings"] = {k: portable["settings"][k] for k in keep}
     (qa.FIXTURES / "valid.accpreset.json").write_bytes(doc(portable, "league-night", "League Night"))

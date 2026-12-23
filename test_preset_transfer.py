@@ -151,7 +151,7 @@ class PresetTransferTest(AppTest):
     def test_which_server_settings_travel(self):
         """Exactly these. Adding one here means that it leaves the server."""
         travel = {"carGroup", "safetyRatingRequirement", "racecraftRatingRequirement", "trackMedalsRequirement",
-                  "isRaceLocked", "isPrePhaseLocked", "shortFormationLap", "formationLapType",
+                  "isRaceLocked", "isPrepPhaseLocked", "shortFormationLap", "formationLapType",
                   "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty"}
         values = {k: "x" if kind == "text" else 1 for k, kind in ROWS["settings"].items()}
         self.assertLess(travel, set(values))
@@ -161,6 +161,35 @@ class PresetTransferTest(AppTest):
         self.assertEqual(self.client.post("/api/presets", json={"name": "saved", "configs": {"settings": values}}).status_code, 200)
         for name in ("all", "imported", "saved"):
             self.assertEqual(set(self.saved(name)["configs"]["settings"]), travel, name)
+
+    def test_the_preparation_phase_lock_travels(self):
+        body = {"name": "locked", "configs": {"settings": {"isPrepPhaseLocked": 1}}}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        r = self.export("locked")
+        self.assertEqual(r.json()["configs"], body["configs"])
+        self.assertEqual(self.upload(r.content).status_code, 200)
+        self.assertEqual(self.apply("imported").status_code, 200)
+        self.assertEqual(main.store.read("settings")["isPrepPhaseLocked"], 1)
+
+    def test_the_old_lock_name_is_dropped_from_presets(self):
+        """Older versions wrote a name that the game never read. It locks nothing now."""
+        old = {"settings": {"carGroup": "GT3", "isPrePhaseLocked": 1}}
+        kept = {"settings": {"carGroup": "GT3"}}
+        self.write_preset("stored", old)
+        self.assertEqual(self.saved("stored")["configs"], kept)
+        self.assertEqual(self.export("stored").json()["configs"], kept)
+        for value in (1, "yes"):
+            with self.subTest(value):
+                configs = {"settings": {**old["settings"], "isPrePhaseLocked": value}}
+                r = self.upload(text(doc(configs)), overwrite="true")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(self.saved("imported")["configs"], kept)
+        for name in ("stored", "imported"):
+            with self.subTest(name):
+                self.assertEqual(self.apply(name).status_code, 200)
+                settings = main.store.read("settings")
+                self.assertNotIn("isPrePhaseLocked", settings)
+                self.assertFalse(settings.get("isPrepPhaseLocked"))
 
     def test_export_skips_section_with_error_marker(self):
         self.write_preset("p", {**EVENT, "bop": {"_error": "Invalid JSON"}})

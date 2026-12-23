@@ -83,7 +83,7 @@ def configs(prefix: str, track: str, group: str, admin: int, slots: int, port: i
             "centralEntryListPath": f"{prefix}-central-path", "customUnknownKey": f"{prefix}-unknown-key",
             "carGroup": group, "maxCarSlots": slots, "safetyRatingRequirement": 50,
             "racecraftRatingRequirement": -1, "trackMedalsRequirement": 1, "isRaceLocked": 1,
-            "isPrePhaseLocked": 0, "shortFormationLap": 1, "formationLapType": 3,
+            "isPrepPhaseLocked": 0, "shortFormationLap": 1, "formationLapType": 3,
             "doDriverSwapBroadcast": 1, "allowAutoDQ": 0, "randomizeTrackWhenEmpty": 0,
             "dumpLeaderboards": 1, "dumpEntryList": 0, "ignorePrematureDisconnects": 1,
             "latencyStrategy": 0, "configVersion": 1},

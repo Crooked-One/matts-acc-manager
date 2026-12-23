@@ -27,7 +27,7 @@ FORMS = {
     "settings": {"serverName": "Mine", "carGroup": "GT3", "maxCarSlots": 30, "password": "",
                  "adminPassword": "x", "spectatorPassword": "", "safetyRatingRequirement": -1,
                  "racecraftRatingRequirement": -1, "trackMedalsRequirement": 0, "dumpLeaderboards": 1,
-                 "dumpEntryList": 0, "isRaceLocked": 0, "isPrePhaseLocked": 1, "doDriverSwapBroadcast": 1,
+                 "dumpEntryList": 0, "isRaceLocked": 0, "isPrepPhaseLocked": 1, "doDriverSwapBroadcast": 1,
                  "shortFormationLap": 1, "formationLapType": 3, "allowAutoDQ": 1,
                  "randomizeTrackWhenEmpty": 0, "ignorePrematureDisconnects": 1, "latencyStrategy": 0,
                  "centralEntryListPath": "", "futureKey": {"a": 1}},
