@@ -463,6 +463,17 @@ class PresetTransferTest(AppTest):
         self.client.post("/api/presets", json={"name": "two\nlines", "configs": EVENT})
         self.assertEqual(len(self.log_lines()), before + 1)
 
+    def test_a_preset_without_a_label_shows_its_name(self):
+        for route, send in (
+                ("save", lambda label: self.save_as("日本", label=label, overwrite=True)),
+                ("update", lambda label: self.client.put("/api/presets/x", json={"name": "日本", "label": label, "configs": EVENT})),
+                ("import", lambda label: self.upload(EVENT, name="日本", label=label, overwrite="true"))):
+            for label in ("", "  "):
+                with self.subTest(route, label=label):
+                    self.write_preset("preset", {})  # the file all three replace
+                    self.assertEqual(send(label).status_code, 200)
+                    self.assertEqual(self.saved("日本")["label"], "日本")
+
     # ---------- saving asks before replacing (#19) ----------
     def save_as(self, name, configs=EVENT, **extra):
         return self.client.post("/api/presets", json={"name": name, "configs": configs, **extra})
