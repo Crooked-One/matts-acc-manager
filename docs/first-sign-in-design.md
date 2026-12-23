@@ -1,6 +1,6 @@
 # First sign-in: technical design
 
-Status: draft. Written against commit `c95ec6a` on 2026-12-23. Covers [#75](https://github.com/Crooked-One/matts-acc-manager/issues/75).
+Status: approved by the user on 2026-12-23. Written against commit `c95ec6a` on 2026-12-23. Covers [#75](https://github.com/Crooked-One/matts-acc-manager/issues/75).
 
 It delivers [first-sign-in-ux.md](first-sign-in-ux.md), which is approved and which this document calls "the UX". Texts, states and the requirements UX-1 to UX-14 and R1 to R16 are defined there and are not repeated here. The test plan will be `first-sign-in-test-plan.md`.
 
