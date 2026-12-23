@@ -3,23 +3,24 @@
    Nothing here stops the script when the app has no such dialog: the checks then fail one by one. */
 const UNCONFLICTED = "Save Unconflicted Changes", LOAD = "Load Newer Settings", ANYWAY = "Save Anyway", CANCEL = "Cancel";
 
-/* What the dialog and the box must say (sections 3.1, 3.2 and 3.4 of the UX, 5.5 of the design). */
+/* What the dialog must say (sections 3.1, 3.2 and 3.4 of the UX, 5.5 of the design). */
 const BACKUP = " A copy of the replaced file is kept in cfg-backups.";
 const SAYS = {
   intro: "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet.",
   again: "⚠ The settings changed again while this question was open. Nothing was saved.",
   unconflicted: "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together.",
-  conflicts: "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together. Conflicts keep the newer value, and yours is listed above the settings.",
+  conflicts: "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together. Conflicts keep the newer value, and yours is discarded.",
   only: "All your changes conflict with newer ones.",
-  load: "Load Newer Settings saves nothing. It shows the newer settings and lists your changes above them.",
+  load: "⚠ Load Newer Settings discards your changes and shows the newer settings.",
+  loadDefaults: "⚠ Load Newer Settings discards your changes and shows the default settings.",
+  loadRepair: "⚠ Load Newer Settings discards your changes and opens the file's text for repair.",
   loadOnly: "Load Newer Settings shows the newer settings in this tab.",
+  loadOnlyDefaults: "Load Newer Settings shows the default settings in this tab.",
+  loadOnlyRepair: "Load Newer Settings opens the file's text for repair.",
   anyway: "⚠ Save Anyway saves this tab as it is and undoes the newer changes shown here." + BACKUP,
   replace: "⚠ Save Anyway replaces the whole file with what this tab shows." + BACKUP,
   create: "⚠ Save Anyway creates the file again from what this tab shows.",
   discard: "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first.",
-  partly: "Partly saved. These changes were not saved, because the settings were also changed somewhere else. The newer values were kept. Enter yours again if you still need them:",
-  loaded: "Newer settings loaded. Your changes were not saved. Enter them again if you still need them:",
-  rows: "Row numbers are those of your list before the newer settings were loaded.",
 };
 const CONFLICTS = "Conflicts: Changed in Both Places", THEIRS = "Changed Elsewhere", YOURS = "Your Changes", NONE = "You have no unsaved changes.";
 
@@ -47,9 +48,13 @@ const compared = () => asked()?.querySelector(".newer-changes")?.children.map(li
 /* The paragraphs of the dialog, and its buttons from first to last; the red one has a star. */
 const says = () => (asked()?.querySelectorAll("p") ?? []).map((p) => p.textContent).filter(Boolean);
 const choices = () => (asked()?.querySelectorAll("button") ?? []).map((b) => b.textContent + (b.classList.contains("primary") ? "*" : ""));
-/* The boxes above a tab, from the top, each as its lines. */
-const boxes = (tab) => body(tab).querySelectorAll(".not-saved-box").map((b) => b.querySelector(".newer-changes").children.map(line));
-const boxText = (tab) => body(tab).querySelector(".not-saved-box")?.querySelectorAll("p").map((p) => p.textContent) ?? null;
+/* The paragraphs in the yellow warning style. */
+const warned = () => (asked()?.querySelectorAll("p.dialog-warning") ?? []).map((p) => p.textContent);
+/* The texts of everything above the Form button. Only a file with problems or in repair has any. */
+const above = (tab) => { const all = body(tab).children, at = all.findIndex((n) => n.querySelectorAll("button").some((b) => b.textContent === "Form")); return all.slice(0, at < 0 ? all.length : at).map((n) => n.textContent); };
+/* The text of what the page gave the focus to last. What a browser does with the focus by itself is not seen here. */
+let focusedOn = "nothing";
+Object.getPrototypeOf(document.body).focus = function () { focusedOn = this.textContent.slice(0, 60); };
 
 /* Press a button of the dialog and wait for what follows. */
 async function choose(label) {
@@ -58,7 +63,7 @@ async function choose(label) {
   b.click();
   await settle();
 }
-/* Close every dialog, let requests through again, and forget all tabs and boxes, as after a page reload. */
+/* Close every dialog, let requests through again, and forget all tabs, as after a page reload. */
 async function fresh(tab, value) {
   fetch = realFetch; offline = false;
   while (asked()) { const d = asked(); d._busy = false; d.close(); d.remove(); }
