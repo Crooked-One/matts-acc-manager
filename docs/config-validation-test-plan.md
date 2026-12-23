@@ -90,7 +90,7 @@ setCfg("eventRules", { ...cfg("eventRules"), ...Object.fromEntries(KEYS.map((k, 
 const before = cfg("eventRules"), body = await open("eventRules");
 const warning = () => body.querySelector(".repair-warning")?.textContent ?? "";
 t("C1 the warning names each setting that holds 1, and no other", [true, false, true, false, true],
-  KEYS.map((k) => warning().includes(`${k}: is 1, which the server reads as off. Save this tab to correct it`)));
+  KEYS.map((k) => warning().includes(`${k}: is 1, which the server reads as off. Saving this tab turns it on, unless you turn it off first`)));
 await save("eventRules");
 t("C2 saved without changes: true and false, no dialog", [[true, false, true, false, true], ""], [written(), dialog()]);
 t("C2 nothing else changed", KEYS.length, diff(before, cfg("eventRules")).length);

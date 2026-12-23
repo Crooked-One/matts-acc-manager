@@ -598,7 +598,8 @@ class ConfigRulesTest(AppTest):
         found = ask()
         self.assertEqual((found["count"], [p["setting"] for p in found["problems"]]), (5, on))
         self.assertEqual({(p["section"], p["message"]) for p in found["problems"]},
-                         {("eventRules", "is 1, which the server reads as off. Save this tab to correct it")})
+                         {("eventRules", "is 1, which the server reads as off. "
+                                         "Saving this tab turns it on, unless you turn it off first")})
         for value in (0, True, False):
             with self.subTest(value):
                 self.write_cfg("eventRules", dict.fromkeys(on, value))
