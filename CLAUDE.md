@@ -23,13 +23,14 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 | `app/docker_ctl.py` | Start, stop and restart the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per tab: `loadPresets`, `loadDashboard`, … |
+| `app/static/login.html`, `app/static/new-password.html` | Sign-in; the page that asks for a new password while there is no `auth.json`. Each has its script inside |
 | `app/static/styles.css` | Colours are variables in `:root`; the phone layout starts at 760px |
 
 ## Run and test
 
 - Everything: `python3 docs/qa_run.py all`. It runs the Python tests and every test plan side by side, each in its own copy, in about half a minute. It prints only problems.
 - One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
-- Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin. Use this for testing.
+- Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin, which its `auth.json` holds. Use this for testing. Delete `.qa/data/auth.json` to see the first sign-in.
 - `node docs/qa_page.js` runs the real `app.js` against that copy from the command line, for checks of forms and lists. No packages needed.
 - Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages. Starting the `docs/qa_*.py` scripts with it is fine: they switch to `.venv` themselves.
 - Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
@@ -42,6 +43,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 
 - Files in `cfg/` and `presets/` are UTF-16LE with a BOM. Go through `ConfigStore` or `PresetStore`.
 - A failed Docker action returns HTTP 200 with `ok: false`.
+- Every request but three is refused with 401 while `<data>/auth.json` is missing. A test with a data folder of its own needs `set_password()` first.
+- A 401 from the API sends the page to `/login`. Use another status for anything but "not signed in".
 - `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
 - Show user or file text with `el()` or `textContent`, never `innerHTML`.
 - The version number appears in five files; do not bump it unless asked.

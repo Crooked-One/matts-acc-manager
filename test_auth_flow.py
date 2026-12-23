@@ -1,4 +1,5 @@
-"""End-to-end check of the v0.2.3 login flow. Run with the dev server up:
+"""End-to-end check of the login flow, from the first sign-in on. It chooses a password for the
+dev server, so delete ./data/auth.json first. Run with the dev server up:
     python test_auth_flow.py
 """
 import os
@@ -18,23 +19,22 @@ def main():
     r = anon.get("/api/status")
     print(f"2. Unauth GET /api/status  -> {r.status_code}")
 
-    # 3. Login with the defaults
+    # 3. Login with the defaults leads to the page that asks for a new password
     r = client.post("/login", data={"username": "admin", "password": "admin"})
-    print(f"3. POST /login admin/admin -> {r.status_code} | dashboard: {'Dashboard' in r.text}")
+    print(f"3. POST /login admin/admin -> {r.status_code} | new password page: {'Choose a new password' in r.text}")
 
-    # 4. Identity endpoint reflects the session
+    # 4. Nothing else works before that
     r = client.get("/api/auth/me")
-    print(f"4. GET /api/auth/me        -> {r.text}")
+    print(f"4. GET /api/auth/me        -> {r.status_code} {r.text}")
 
-    # 5. Change the password in-app
-    r = client.post("/api/auth/password", json={
-        "current_password": "admin",
+    # 5. Choose the password
+    r = client.post("/api/auth/first-password", json={
         "new_password": "racecar99",
         "confirm_password": "racecar99",
     })
-    print(f"5. POST /api/auth/password -> {r.text}")
+    print(f"5. POST first-password     -> {r.text} | now signed in: {client.get('/api/auth/me').text}")
 
-    # 6. The override file is persisted to the data dir
+    # 6. The password file is persisted to the data dir
     print(f"6. auth.json created: {os.path.exists('./data/auth.json')}")
 
     # 7. Sign out, then sign back in with the NEW password

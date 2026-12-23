@@ -6,9 +6,9 @@ hand-editing JSON config files.
 
 ## What it does
 
-- **Built-in login** — a sign-in page gates the GUI (no browser popup). Default
-  credentials are `admin` / `admin`; change the password from the **Account**
-  tab. Sessions last 30 days.
+- **Built-in login** — a sign-in page gates the GUI (no browser popup). Sign in
+  with `admin` / `admin` the first time, then choose your own password. Sessions
+  last 30 days.
 - **Config editing** — friendly, form-driven tabs for the seven ACC config
   files: `settings.json` (server name, passwords, car group, rating gates),
   `configuration.json` (ports, lobby registration), `event.json` (track,
@@ -80,7 +80,6 @@ hand-editing JSON config files.
    | ACC appdata folder | Your ACC server's appdata folder, e.g. `/mnt/cache/appdata/assettocorsacompetizione`. For the ich777 container this is its **ServerFiles** path — it must contain `cfg/`, `log/` and `results/`. |
    | Docker socket | `/var/run/docker.sock` — keep the default to enable the start/stop/restart buttons |
    | Game container name | The exact name of your ACC game container as shown in the Docker tab (default `AssettoCorsaCompetizione`) |
-   | Login username / password | Credentials for the GUI sign-in page (defaults `admin` / `admin`) |
 
 5. Click **Apply**. Unraid pulls `ghcr.io/matthewaasi/acc-manager:latest` and
    starts the container.
@@ -98,7 +97,6 @@ Container → Add Container** and configure:
 - **Environment variables:**
   - `ACC_DATA_DIR` = `/data`
   - `ACC_DOCKER_CONTAINER` = `AssettoCorsaCompetizione` (your game container's name)
-  - `ACC_AUTH_USER` / `ACC_AUTH_PASS` (optional; defaults `admin` / `admin`)
 
 ### Other Docker hosts
 
@@ -119,7 +117,8 @@ docker run -d \
 ## First steps after installing
 
 1. Open `http://<unraid-ip>:8383` and sign in with `admin` / `admin`.
-2. Go to the **Account** tab and change the password straight away.
+2. Choose a new password when asked. Do this straight after installing: until
+   then, anyone who can reach the page can do it instead of you.
 3. Check the **Server** tab — if it shows your server name, track and
    sessions, the appdata mapping is correct. Empty fields mean the mapped
    folder isn't the one containing `cfg/`.
@@ -148,19 +147,22 @@ To expose the dashboard at a domain like `https://acc.example.com`:
 The GUI is protected by a built-in login — a styled sign-in page, not the
 browser's Basic-auth popup.
 
-- **Default credentials:** `admin` / `admin`.
-- **Set them at deploy time** with the `ACC_AUTH_USER` / `ACC_AUTH_PASS`
-  environment variables (the Unraid template exposes both as form fields).
-- **Change the password in-app** from the **Account** tab. The new password is
-  stored hashed (PBKDF2-SHA256) in `<data>/auth.json`, so it survives container
-  updates. Once that file exists it takes precedence over the env vars.
-- Sessions live in an HttpOnly cookie and last 30 days. Restarting the
-  container just means signing in again.
+- **First sign-in:** `admin` / `admin`. The app then asks for a new password and
+  opens only after that.
+- **Change the password later** in the **Account** tab. It is stored hashed
+  (PBKDF2-SHA256) in `<data>/auth.json`, so it survives container updates.
+- Sessions live in an HttpOnly cookie and last 30 days. They survive a restart
+  or an update of the container.
 
-To reset a forgotten password, delete `<data>/auth.json` (then sign in with the
-env-var credentials, or the `admin` / `admin` defaults). Set `ACC_AUTH_PASS`
-before you delete the file: without it, anyone who can reach the page can use
-`admin` / `admin` until you change the password.
+To reset a forgotten password, delete `<data>/auth.json`. Then sign in with
+`admin` / `admin` and choose a new password straight away: until you do, anyone
+who can reach the page can do it instead of you.
+
+**Updating from a version with `ACC_AUTH_USER` and `ACC_AUTH_PASS`:** they no
+longer have any effect, so remove them from the container settings. If you never
+changed the password in the app, the login is `admin` / `admin` after the
+update. To keep your login instead, change the password in the **Account** tab
+before you update.
 
 ## Run locally (development)
 
@@ -173,7 +175,8 @@ $env:ACC_CONFIG_DIR = "data\cfg"   # point at your ACC server's cfg folder
 uvicorn app.main:app --reload --port 8383
 ```
 
-Then open http://localhost:8383 and sign in with `admin` / `admin`.
+Then open http://localhost:8383, sign in with `admin` / `admin` and choose a new
+password.
 
 ## Environment variables
 
@@ -183,8 +186,6 @@ Then open http://localhost:8383 and sign in with `admin` / `admin`.
 | `ACC_CONFIG_DIR` | `<ACC_DATA_DIR>/cfg` | Override for the cfg folder path. |
 | `ACC_DOCKER_CONTAINER` | `AssettoCorsaCompetizione` | Game container name to control. |
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket path. |
-| `ACC_AUTH_USER` | `admin` | GUI login username. |
-| `ACC_AUTH_PASS` | `admin` | GUI login password. |
 
 ## Troubleshooting
 
@@ -197,11 +198,12 @@ Then open http://localhost:8383 and sign in with `admin` / `admin`.
 - **Start/stop/restart buttons fail** — the Docker socket must be mounted, and
   *Game container name* must match your game container's name exactly (as
   shown in the Docker tab, not its image name).
-- **Forgot the password** — delete `<appdata>/auth.json` and sign in with the
-  env-var credentials (defaults `admin` / `admin`).
+- **Forgot the password** — delete `<appdata>/auth.json`, sign in with `admin` /
+  `admin` and choose a new password straight away.
 - **The right password is refused** — check the container log. If it says that
   the password file cannot be read, `auth.json` is damaged and every sign-in is
-  refused. Reset it as for a forgotten password.
+  refused. Reset it as for a forgotten password. If the password was set with
+  `ACC_AUTH_PASS`, see **Authentication**: that variable is no longer used.
 
 ## Notes / assumptions
 

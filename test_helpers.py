@@ -29,6 +29,7 @@ from app.config_store import CONFIG_FILES  # noqa: E402
 DATA = Path(main.DATA_DIR)
 if not re.match(r"acc-[a-z]+-test-", DATA.name):
     raise SystemExit(f"app.main uses {DATA}, which is not a test folder")
+main.auth.set_password("tester", "test-pass")  # without one, a session can only choose a password
 
 
 def as_file(text: str) -> bytes:

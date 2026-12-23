@@ -1402,6 +1402,15 @@ In `test_auth.py`, changed by the code above:
 
 ```markdown file=README.md
 <<<<<<<
+- **Built-in login** — a sign-in page gates the GUI (no browser popup). Default
+  credentials are `admin` / `admin`; change the password from the **Account**
+  tab. Sessions last 30 days.
+=======
+- **Built-in login** — a sign-in page gates the GUI (no browser popup). Sign in
+  with `admin` / `admin` the first time, then choose your own password. Sessions
+  last 30 days.
+>>>>>>>
+<<<<<<<
    | Login username / password | Credentials for the GUI sign-in page (defaults `admin` / `admin`) |
 =======
 >>>>>>>
@@ -1487,7 +1496,7 @@ password.
 >>>>>>>
 ```
 
-One place in the README that UX 5.7 does not name goes as well, under UX-11: the row "Login username / password" in the table for the Unraid form. No new entry is added to the template's list of changes, because it belongs to the next release.
+Two places in the README that UX 5.7 does not name change as well: the row "Login username / password" in the table for the Unraid form goes, under UX-11, and "Built-in login" under "What it does" no longer sends the reader to the Account tab to replace admin / admin. No new entry is added to the template's list of changes, because it belongs to the next release.
 
 ## 8. How each requirement is met
 

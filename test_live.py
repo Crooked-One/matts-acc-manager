@@ -50,6 +50,7 @@ class LiveTestCase(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.patch(mock.patch.object(main, "live", LiveStore(self.dir)))
         self.patch(mock.patch.object(main, "auth", AuthManager(self.dir)))
+        main.auth.set_password("tester", "test-pass")  # without one, a session can only choose a password
         self.client = TestClient(main.app)
         self.client.cookies.set(COOKIE_NAME, main.auth.create_session("tester"))
 
