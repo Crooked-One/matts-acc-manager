@@ -7,12 +7,15 @@ We also keep a timestamped backup before every write.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import shutil
+import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
-from .config_rules import ConfigProblems, check_file
+from .config_compare import COMBINED, canonical, combine, compare, same
+from .config_rules import MAX_DEPTH, ConfigProblems, check_file, problem, too_deep, true_false
 
 # Logical name -> filename in the cfg folder
 CONFIG_FILES: dict[str, str] = {
@@ -41,7 +44,7 @@ def default_for(name: str) -> dict[str, Any]:
             "spectatorPassword": "", "carGroup": "GT3", "maxCarSlots": 30,
             "trackMedalsRequirement": 0, "safetyRatingRequirement": -1,
             "racecraftRatingRequirement": -1, "dumpLeaderboards": 1,
-            "dumpEntryList": 0, "isRaceLocked": 0, "isPrePhaseLocked": 0,
+            "dumpEntryList": 0, "isRaceLocked": 0, "isPrepPhaseLocked": 0,
             "shortFormationLap": 1, "formationLapType": 3,
             "doDriverSwapBroadcast": 1, "allowAutoDQ": 1,
             "randomizeTrackWhenEmpty": 0, "ignorePrematureDisconnects": 1,
@@ -84,18 +87,65 @@ def default_for(name: str) -> dict[str, Any]:
     return json.loads(json.dumps(defaults.get(name, {})))
 
 
+def without_old_names(name: str, settings: Any) -> Any:
+    """Server settings without isPrePhaseLocked. Older versions of the app wrote this name and
+    the game never read it. Its value is dropped on purpose: a lock that never had an effect
+    must not start to work by itself."""
+    if name != "settings" or not isinstance(settings, dict):
+        return settings
+    return {k: v for k, v in settings.items() if k != "isPrePhaseLocked"}
+
+
 class ConfigUnreadable(ValueError):
     """A live file that is not valid JSON. `line` and `column` count from 1 in `text`."""
 
-    def __init__(self, name: str, filename: str, error: json.JSONDecodeError, text: str):
+    def __init__(self, name: str, filename: str, error: json.JSONDecodeError, text: str, version: str):
         self.name, self.text, self.line, self.column = name, text, error.lineno, error.colno
+        self.version = version
         super().__init__(f"{filename} is not valid JSON: {error.msg} (line {error.lineno}, column {error.colno})")
+
+
+# States of a live file, as a refused save reports them.
+CHANGED, DELETED, UNREADABLE = "changed", "deleted", "unreadable"
+NO_FILE = "no file"  # the version of a file that does not exist
+
+
+def _bytes_version(raw: bytes) -> str:
+    """Names the content of a file that cannot be read or compared."""
+    return "bytes-" + hashlib.sha256(raw).hexdigest()
+
+
+def _settings_version(settings: Any, raw: bytes = b"") -> str:
+    """Names the settings in a file, whatever its layout."""
+    try:
+        return "settings-" + hashlib.sha256(canonical(settings).encode()).hexdigest()
+    except RecursionError:  # nested far deeper than any save allows
+        return _bytes_version(raw)
+
+
+class Live(NamedTuple):
+    """What one read of a live file found. `settings` is for the state CHANGED only."""
+    state: str
+    version: str
+    settings: Any = None
+
+
+class ConfigChanged(ValueError):
+    """Raised instead of writing anything when a save would undo a newer change. `settings`
+    is the answer of compare(), or empty when the file cannot be compared."""
+
+    def __init__(self, live: Live, settings: list[dict[str, Any]]):
+        self.state, self.version, self.settings = live.state, live.version, settings
+        super().__init__("Nothing was saved, because the settings were changed after they were loaded.")
 
 
 class ConfigStore:
     def __init__(self, cfg_dir: str | Path):
         self.cfg_dir = Path(cfg_dir)
         self.backup_dir = self.cfg_dir.parent / "cfg-backups"
+        # Held from reading a file until it is written, by everything that writes one: the
+        # routes run in threads. Reentrant, because write_many() and save() call write().
+        self.lock = threading.RLock()
 
     # ---------- existence ----------
     def path_for(self, name: str) -> Path:
@@ -127,16 +177,42 @@ class ConfigStore:
         return raw.decode("utf-8-sig", errors="replace")
 
     def read(self, name: str) -> dict[str, Any]:
+        return self.read_with_version(name)[0]
+
+    def read_with_version(self, name: str) -> tuple[dict[str, Any], str]:
+        """The settings and their version, both from one read of the file."""
         p = self.path_for(name)
-        if not p.is_file():
-            # Missing files (optional ones especially) fall back to sensible
-            # defaults so the GUI can present a full form from the start.
-            return default_for(name)
-        text = self._decode(p.read_bytes())
+        with self.lock:  # never a file that is half written
+            if not p.is_file():
+                # Missing files (optional ones especially) fall back to sensible
+                # defaults so the GUI can present a full form from the start.
+                return default_for(name), NO_FILE
+            raw = p.read_bytes()
+        text = self._decode(raw)
         try:
-            return json.loads(text)
+            settings = json.loads(text)
         except json.JSONDecodeError as e:
-            raise ConfigUnreadable(name, p.name, e, text) from e
+            raise ConfigUnreadable(name, p.name, e, text, _bytes_version(raw)) from e
+        settings = without_old_names(name, settings)
+        return settings, _settings_version(settings, raw)
+
+    def _live(self, name: str) -> Live:
+        """The file as it is now, for save()."""
+        p = self.path_for(name)
+        try:
+            if not p.is_file():
+                return Live(DELETED, NO_FILE)
+            raw = p.read_bytes()
+        except OSError as e:
+            raise ValueError(f"{p.name} could not be checked, so nothing was saved: {e.strerror}") from e
+        try:
+            settings = json.loads(self._decode(raw))
+            canonical(settings)  # refuses what compare() could not go through
+            json.dumps(settings, ensure_ascii=False, allow_nan=False).encode()  # what an answer cannot hold
+        except (ValueError, RecursionError):
+            return Live(UNREADABLE, _bytes_version(raw))
+        settings = without_old_names(name, settings)
+        return Live(CHANGED, _settings_version(settings), settings)
 
     def read_all_present(self) -> dict[str, Any]:
         """Every file that exists. An unreadable one becomes {"_error": message}, which
@@ -157,7 +233,10 @@ class ConfigStore:
             return None
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         self.backup_dir.mkdir(parents=True, exist_ok=True)
-        dest = self.backup_dir / f"{p.stem}.{stamp}{p.suffix}"
+        dest, n = self.backup_dir / f"{p.stem}.{stamp}{p.suffix}", 1
+        while dest.exists():  # a second write within this second, or the clock was set back
+            n += 1
+            dest = self.backup_dir / f"{p.stem}.{stamp}_{n:02}{p.suffix}"  # "_" sorts after "."
         shutil.copy2(p, dest)
         return dest
 
@@ -165,15 +244,62 @@ class ConfigStore:
         """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems."""
         if name not in CONFIG_FILES:
             raise KeyError(f"Unknown config section '{name}'")
+        data = without_old_names(name, data)
         problems = self.validate(name, data)
         if problems:
             raise ConfigProblems(problems)
         p = self.path_for(name)
-        backup_path = self._backup(name) if backup else None
-        self.cfg_dir.mkdir(parents=True, exist_ok=True)
+        data = true_false(name, data)
         payload = "\ufeff" + json.dumps(data, indent=2, ensure_ascii=False)
-        p.write_bytes(payload.encode("utf-16-le"))
-        return {"written": str(p), "bytes": p.stat().st_size, "backup": str(backup_path) if backup_path else None}
+        with self.lock:
+            backup_path = self._backup(name) if backup else None
+            self.cfg_dir.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(payload.encode("utf-16-le"))
+            size = p.stat().st_size
+        return {"written": str(p), "bytes": size, "backup": str(backup_path) if backup_path else None}
+
+    def save(self, name: str, data: dict[str, Any], version: str, base: Any, changed: list[str],
+             choice: str | None = None, seen: str = "") -> dict[str, Any]:
+        """Write one file for a tab that loaded it earlier, unless that would undo a newer
+        change. Then nothing is written and ConfigChanged is raised.
+
+        version, base   what the tab loaded; base is None if that was not valid JSON
+        changed         the settings that the user changed in the tab
+        choice, seen    the user's answer to an earlier ConfigChanged, and its version:
+                        COMBINED writes the newest settings with the user's changes that do
+                        not conflict, any other choice writes `data` as it is
+
+        The answer has the version of the file as written. Its "corrected" is true if that
+        differs from `data`, also only as 1 differs from true: the tab then loads it again.
+        """
+        sent = data
+        if too_deep(data, MAX_DEPTH - 1):  # before anything here goes through it level by level
+            raise ConfigProblems([problem(name, "", "is nested too deeply")])
+        data = without_old_names(name, data)
+        with self.lock:
+            live = self._live(name)
+            try:
+                settings = compare(base, live.settings, data, changed) \
+                    if live.state == CHANGED and base is not None else []
+                if choice:
+                    ask = seen != live.version
+                elif version == live.version:
+                    ask = False
+                elif live.state != CHANGED:
+                    ask = True
+                elif base is None:
+                    ask = not same(live.settings, data)
+                else:
+                    ask = any(s["group"] != "yours" for s in settings)
+            except RecursionError as e:
+                raise ValueError("The settings are nested too deeply to compare, so nothing was saved") from e
+            if ask:
+                raise ConfigChanged(live, settings)
+            if choice == COMBINED:
+                data = combine(live.settings, data, settings)
+            result = self.write(name, data)
+            written, version = self.read_with_version(name)
+        return {**result, "version": version, "corrected": json.dumps(written) != json.dumps(sent)}
 
     def write_many(self, changes: dict[str, dict[str, Any]]) -> None:
         """Check every section, then write them all. Raises ConfigProblems before
@@ -181,8 +307,9 @@ class ConfigStore:
         problems = [p for name, data in changes.items() for p in self.validate(name, data)]
         if problems:
             raise ConfigProblems(problems)
-        for name, data in changes.items():
-            self.write(name, data)
+        with self.lock:
+            for name, data in changes.items():
+                self.write(name, data)
 
     # ---------- validation: the rules are in config_rules.py ----------
     def validate(self, name: str, data: Any) -> list[dict[str, str]]:

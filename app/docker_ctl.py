@@ -19,7 +19,9 @@ import httpx
 SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
 CONTAINER = os.environ.get("ACC_DOCKER_CONTAINER", "AssettoCorsaCompetizione")
 ACTIONS = ("start", "stop", "restart")
-TIMEOUT_SECONDS = 15
+STATUS_TIMEOUT_SECONDS = 15
+# Docker answers a restart only after the container has stopped and started again.
+ACTION_TIMEOUT_SECONDS = 45
 
 
 class DockerCtl:
@@ -27,17 +29,17 @@ class DockerCtl:
         self.socket = socket
         self.container = container
 
-    def _client(self) -> httpx.AsyncClient:
+    def _client(self, timeout: int) -> httpx.AsyncClient:
         return httpx.AsyncClient(
             transport=httpx.AsyncHTTPTransport(uds=self.socket),
             base_url="http://localhost",
-            timeout=TIMEOUT_SECONDS,
+            timeout=timeout,
         )
 
-    def _explain(self, e: httpx.HTTPError) -> str:
+    def _explain(self, e: httpx.HTTPError, timeout: int) -> str:
         """A short reason to show to the user."""
         if isinstance(e, httpx.TimeoutException):
-            return f"no response from Docker within {TIMEOUT_SECONDS} seconds"
+            return f"no response from Docker within {timeout} seconds"
         if isinstance(e, httpx.HTTPStatusError):
             if e.response.status_code == 404:
                 return f"container “{self.container}” not found"
@@ -56,7 +58,7 @@ class DockerCtl:
         if not Path(self.socket).exists():
             return self._unavailable(f"docker socket not found at {self.socket}")
         try:
-            async with self._client() as c:
+            async with self._client(STATUS_TIMEOUT_SECONDS) as c:
                 r = await c.get(f"/containers/{self.container}/json")
                 r.raise_for_status()
                 d = r.json()
@@ -68,7 +70,7 @@ class DockerCtl:
                     "running": state.get("Running", False),
                 }
         except httpx.HTTPError as e:
-            return {"ok": False, "error": self._explain(e)}
+            return {"ok": False, "error": self._explain(e, STATUS_TIMEOUT_SECONDS)}
         except FileNotFoundError:
             return {"ok": False, "error": f"docker socket not found at {self.socket}",
                     "hint": "mount /var/run/docker.sock into the manager container to enable control"}
@@ -81,14 +83,14 @@ class DockerCtl:
         if not Path(self.socket).exists():
             return self._unavailable(f"docker socket not found at {self.socket}")
         try:
-            async with self._client() as c:
+            async with self._client(ACTION_TIMEOUT_SECONDS) as c:
                 r = await c.post(f"/containers/{self.container}/{action}")
                 if r.status_code == 304:
                     return {"ok": True, "action": action, "note": "already in desired state"}
                 r.raise_for_status()
                 return {"ok": True, "action": action}
         except httpx.HTTPError as e:
-            return {"ok": False, "error": self._explain(e)}
+            return {"ok": False, "error": self._explain(e, ACTION_TIMEOUT_SECONDS)}
         except FileNotFoundError:
             return {"ok": False, "error": f"docker socket not found at {self.socket}",
                     "hint": "mount /var/run/docker.sock into the manager container to enable control"}

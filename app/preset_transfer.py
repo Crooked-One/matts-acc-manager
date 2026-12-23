@@ -10,7 +10,7 @@ import datetime as dt
 import json
 from typing import Any
 
-from .config_rules import ConfigProblems, check_all, too_deep
+from .config_rules import ConfigProblems, check_all, too_deep, true_false
 
 FORMAT = "acc-manager-preset"
 FORMAT_VERSION = 1
@@ -26,7 +26,7 @@ PORTABLE_SECTIONS = ("settings", "event", "eventRules", "assistRules", "entrylis
 # This is an allowlist: a key nobody has reviewed stays on the server.
 PORTABLE_SETTINGS = frozenset({
     "carGroup", "safetyRatingRequirement", "racecraftRatingRequirement",
-    "trackMedalsRequirement", "isRaceLocked", "isPrePhaseLocked",
+    "trackMedalsRequirement", "isRaceLocked", "isPrepPhaseLocked",
     "shortFormationLap", "formationLapType", "doDriverSwapBroadcast",
     "allowAutoDQ", "randomizeTrackWhenEmpty",
 })
@@ -46,7 +46,7 @@ def race_configs(configs: dict[str, Any]) -> dict[str, dict[str, Any]]:
         if section == "settings":
             values = {k: v for k, v in values.items() if k in PORTABLE_SETTINGS}
         if values:
-            out[section] = values
+            out[section] = true_false(section, values)
     return out
 
 
