@@ -28,7 +28,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from .acc_api import AccApi
 from .activity_log import ActivityLog
 from .auth import AuthFileDamaged, AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
-from .config_rules import ConfigProblems, check_all, problem
+from .config_rules import ConfigProblems, check_all, problem, read_as_off
 from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
@@ -232,9 +232,11 @@ def get_config(name: str, response: Response):
 
 @app.get("/api/config/{name}/problems")
 def get_config_problems(name: str):
-    """What a save of this live file as it is would be refused for."""
+    """What a save of this live file as it is would be refused for, and what the server reads
+    other than the form shows."""
     try:
-        problems = store.validate(name, store.read(name))
+        data = store.read(name)
+        problems = store.validate(name, data) + read_as_off(name, data)
     except ConfigUnreadable as e:
         problems = [problem(name, "", str(e))]
     except KeyError as e:

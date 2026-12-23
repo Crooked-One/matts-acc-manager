@@ -50,6 +50,12 @@ class Limits(NamedTuple):
         return f"must be {other}{noun} {limits}"
 
 
+# The game server needs true and false for these settings of eventRules.json, and reads 1 as off.
+EVENT_RULE_SWITCHES = ("isRefuellingAllowedInRace", "isRefuellingTimeFixed",
+                       "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
+                       "isMandatoryPitstopSwapDriverRequired")
+
+
 def _kinds(**groups: tuple[str, ...]) -> dict[str, str | Limits]:
     return {key: kind for kind, keys in groups.items() for key in keys}
 
@@ -102,9 +108,7 @@ ROWS: dict[str, dict[str, str | Limits]] = {
     "eventRules": {
         **_kinds(
             number=("qualifyStandingType", "configVersion"),
-            flag=("isRefuellingAllowedInRace", "isRefuellingTimeFixed",
-                  "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired",
-                  "isMandatoryPitstopSwapDriverRequired"),
+            flag=EVENT_RULE_SWITCHES,
         ),
         "pitWindowLengthSec": Limits(-1),  # -1 turns this and the next two off
         "driverStintTimeSec": Limits(-1),
@@ -190,6 +194,29 @@ class ConfigProblems(ValueError):
 
 def problem(section: str, setting: str, message: str) -> dict[str, str]:
     return {"section": section, "setting": setting, "message": message}
+
+
+def _is_number(value: Any, wanted: tuple[int, ...]) -> bool:
+    return type(value) in (int, float) and value in wanted
+
+
+def true_false(section: str, values: Any) -> Any:
+    """`values` as they are written: in eventRules, an on/off setting that is the number 1 or 0
+    becomes true or false. Anything else stays, for check() to judge. The argument is not changed."""
+    if section != "eventRules" or not isinstance(values, dict):
+        return values
+    return {k: bool(v) if k in EVENT_RULE_SWITCHES and _is_number(v, (0, 1)) else v
+            for k, v in values.items()}
+
+
+def read_as_off(section: str, values: Any) -> list[dict[str, str]]:
+    """The settings of a live file that look on but that the game server reads as off.
+    A warning only: check() accepts them, and writing the file corrects them."""
+    if section != "eventRules" or not isinstance(values, dict):
+        return []
+    message = "is 1, which the server reads as off. Saving this tab turns it on, unless you turn it off first"
+    return [problem(section, key, message)
+            for key in EVENT_RULE_SWITCHES if _is_number(values.get(key), (1,))]
 
 
 def _finite(value: int | float) -> bool:
