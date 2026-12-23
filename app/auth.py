@@ -6,6 +6,10 @@ Credentials resolve in this order:
      the change survives container updates.
   2. Environment variables ACC_AUTH_USER / ACC_AUTH_PASS (default admin/admin).
 
+Only a missing override file leads to step 2. When it exists but is damaged,
+nobody can sign in until it is deleted: falling back would let the default
+password in again. The reason goes to the container log, not to the login page.
+
 Sessions live in <data>/sessions.json (inside the mounted volume), so a
 container restart or update keeps everyone signed in — the browser cookie
 still carries the token, it just has to survive on disk too. Expired
@@ -15,8 +19,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import secrets
+import shutil
 import time
 from pathlib import Path
 
@@ -29,12 +35,27 @@ DEFAULT_USER = "admin"
 DEFAULT_PASSWORD = "admin"
 COOKIE_NAME = "acc_session"
 
+# Refused sign-ins report a damaged auth.json at most this often, so that nobody can flood the log
+DAMAGE_LOG_SECONDS = 600
+
+# uvicorn's own logger, so that the message shows in the container log
+log = logging.getLogger("uvicorn.error")
+
+
+class AuthFileDamaged(Exception):
+    """auth.json exists but cannot be read or is incomplete."""
+
 
 class AuthManager:
     def __init__(self, data_dir: str | Path):
         self.auth_file = Path(data_dir) / "auth.json"
         self.sessions_file = Path(data_dir) / "sessions.json"
         self._sessions: dict[str, dict] = self._load_sessions()
+        self._damage_logged = 0.0
+        try:
+            self._persisted()
+        except AuthFileDamaged:
+            self._log_damage()
 
     # ---------- session persistence ----------
     def _load_sessions(self) -> dict[str, dict]:
@@ -60,19 +81,38 @@ class AuthManager:
 
     # ---------- credentials ----------
     def _persisted(self) -> dict | None:
-        """Return the persisted override record, or None if not set/valid."""
-        if not self.auth_file.is_file():
-            return None
+        """Return the persisted override record, or None if there is no file.
+        Raises AuthFileDamaged when there is one that cannot be used."""
         try:
             data = json.loads(self.auth_file.read_text())
-        except (json.JSONDecodeError, OSError):
+        except (FileNotFoundError, NotADirectoryError):
             return None
-        if data.get("username") and data.get("password_hash") and data.get("salt"):
-            return data
-        return None
+        except (OSError, ValueError):  # ValueError: not JSON, or not even text
+            raise AuthFileDamaged from None
+        try:
+            whole = (
+                isinstance(data["username"], str) and data["username"] != ""
+                and len(bytes.fromhex(data["salt"])) > 0
+                and len(bytes.fromhex(data["password_hash"])) == hashlib.sha256().digest_size
+                and 0 < int(data.get("iterations", HASH_ITERATIONS)) < 2**31
+            )
+        except (KeyError, TypeError, ValueError, OverflowError):
+            whole = False
+        if not whole:
+            raise AuthFileDamaged
+        return data
+
+    def _log_damage(self) -> None:
+        log.error("The password file %s cannot be read or is incomplete, so every sign-in is refused. "
+                  "Delete the file to reset the login to ACC_AUTH_USER / ACC_AUTH_PASS "
+                  "(admin / admin if they are not set).", self.auth_file)
 
     def current_username(self) -> str:
-        p = self._persisted()
+        """The name that can sign in; empty while auth.json is damaged."""
+        try:
+            p = self._persisted()
+        except AuthFileDamaged:
+            return ""
         if p:
             return str(p["username"])
         return os.environ.get("ACC_AUTH_USER", DEFAULT_USER)
@@ -84,7 +124,14 @@ class AuthManager:
         ).hex()
 
     def verify(self, username: str, password: str) -> bool:
-        p = self._persisted()
+        """Raises AuthFileDamaged, after logging it, when auth.json cannot be used."""
+        try:
+            p = self._persisted()
+        except AuthFileDamaged:
+            if time.time() - self._damage_logged >= DAMAGE_LOG_SECONDS:
+                self._damage_logged = time.time()
+                self._log_damage()
+            raise
         if p:
             if username != p["username"]:
                 return False
@@ -92,10 +139,12 @@ class AuthManager:
             return secrets.compare_digest(computed, str(p["password_hash"]))
         env_user = os.environ.get("ACC_AUTH_USER", DEFAULT_USER)
         env_pass = os.environ.get("ACC_AUTH_PASS", DEFAULT_PASSWORD)
-        return username == env_user and secrets.compare_digest(password, env_pass)
+        # As bytes: compare_digest() raises TypeError for text that is not ASCII
+        return username == env_user and secrets.compare_digest(password.encode("utf-8"), env_pass.encode("utf-8"))
 
     def set_password(self, username: str, new_password: str) -> None:
-        """Persist a new password (hash + salt) so it survives container updates."""
+        """Persist a new password (hash + salt) so it survives container updates.
+        An interrupted write leaves the old file, and so the old password, in place."""
         salt = secrets.token_hex(16)
         data = {
             "username": username,
@@ -104,7 +153,18 @@ class AuthManager:
             "password_hash": self._hash(new_password, salt, HASH_ITERATIONS),
         }
         self.auth_file.parent.mkdir(parents=True, exist_ok=True)
-        self.auth_file.write_text(json.dumps(data, indent=2))
+        tmp = self.auth_file.with_name(f"auth.json.{secrets.token_hex(4)}.tmp")
+        try:
+            with open(tmp, "w") as f:
+                f.write(json.dumps(data, indent=2))
+                f.flush()
+                os.fsync(f.fileno())
+            if self.auth_file.exists():
+                shutil.copymode(self.auth_file, tmp)
+            os.replace(tmp, self.auth_file)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
 
     # ---------- sessions ----------
     def create_session(self, username: str) -> str:

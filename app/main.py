@@ -27,7 +27,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
 from .activity_log import ActivityLog
-from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
+from .auth import AuthFileDamaged, AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_rules import ConfigProblems, check_all, problem
 from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
@@ -157,7 +157,11 @@ async def login_submit(request: Request):
     form = await request.form()
     username = (form.get("username") or "").strip()
     password = form.get("password") or ""
-    if auth.verify(username, password):
+    try:
+        verified = auth.verify(username, password)
+    except AuthFileDamaged:
+        verified = False  # the reason is in the container log; a stranger gets the usual answer
+    if verified:
         token = auth.create_session(username)
         activity.record("signed in", user=username)
         resp = RedirectResponse("/", status_code=303)
@@ -188,7 +192,12 @@ def change_password(body: PasswordChange, request: Request):
     user = auth.session_user(request.cookies.get(COOKIE_NAME))
     if not user:
         raise HTTPException(401, "Not authenticated")
-    if not auth.verify(user, body.current_password):
+    try:
+        verified = auth.verify(user, body.current_password)
+    except AuthFileDamaged:
+        raise HTTPException(409, "The password file auth.json cannot be read. Delete it from the data folder "
+                                 "to reset the login, then change the password again.")
+    if not verified:
         raise HTTPException(401, "Current password is incorrect")
     if body.new_password != body.confirm_password:
         raise HTTPException(422, "New password and confirmation do not match")
