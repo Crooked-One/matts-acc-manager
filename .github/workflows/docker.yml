@@ -37,6 +37,12 @@ jobs:
       - name: Test saving over newer settings
         run: python test_config_save.py
 
+      - name: Test sign-in, sessions and the password change
+        run: python test_auth.py
+
+      - name: Test live data and the game server API client
+        run: python test_live.py
+
   build:
     needs: test # a failed test stops the image from being published
     runs-on: ubuntu-latest
