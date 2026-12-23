@@ -661,11 +661,14 @@ A system error names a cause and sometimes a file. The password is never part of
       toast("Password change failed: " + e.message, "err");
 =======
       // Without an answer, or with one that a proxy made up, there is no message for the user.
-      const msg = e.status < 500 ? e.message : "Something went wrong. Please try again, or check the container log.";
+      const known = e.status < 500 && e.message !== `HTTP ${e.status}`;
+      const msg = known ? e.message : "Something went wrong. Please try again, or check the container log.";
       state.textContent = "⚠ " + msg;
       toast("Password change failed: " + msg, "err");
 >>>>>>>
 ```
+
+An answer with a status but no text of its own, such as a proxy's 403, reaches this code as "HTTP 403". It gets the generic text too, whatever the status.
 
 `.login-card button` also makes the sign-in button 44px high on a phone. It is slightly lower today.
 
@@ -1250,7 +1253,7 @@ dev server, so delete ./data/auth.json first. Run with the dev server up:
 ### 6.2 The test copy
 
 - `qa_server.py` stores admin / admin in the copy's `auth.json`. It is a stored password like any other, so the copy works as before, and the notes "sign in with admin / admin" in `CLAUDE.md`, the test plans and the template stay true. An old copy without the file asks for a new password: `reset` helps.
-- `qa_page.js` can run the other two pages and knows which field has the focus.
+- `qa_page.js` can run the other two pages and knows which field has the focus. A page that does not exist is a failed check, so that the test plan can run on the app as it was.
 - `qa_run.py` needs no change.
 
 ```python file=docs/qa_server.py
@@ -1277,6 +1280,19 @@ USER = PASSWORD = "admin"  # stored by seed(). Without auth.json the app asks fo
 
 ```js file=docs/qa_page.js
 <<<<<<<
+/* Run the app's real page code (app/static/app.js) from the command line, for test plans.
+=======
+/* Run the app's real page code from the command line, for test plans.
+>>>>>>>
+<<<<<<<
+   The page is a small imitation of a browser: elements, lists, clicks and innerHTML, but no
+   layout, focus or keyboard. Check those in a real browser. It stops with an error when the
+=======
+   The page is a small imitation of a browser: elements, lists, clicks and innerHTML, but no
+   layout or keyboard, and of the focus only where focus() put it (document.activeElement).
+   Check those in a real browser. It stops with an error when the
+>>>>>>>
+<<<<<<<
      t("X1 car saved", 3, cfg("bop").entries[0].carModel);
 =======
      t("X1 car saved", 3, cfg("bop").entries[0].carModel);
@@ -1293,6 +1309,7 @@ const QA = path.join(ROOT, ".qa");
 =======
 const QA = path.join(ROOT, ".qa");
 const [PAGE, QUERY = ""] = (process.argv[2] || "index.html").split("?"); // login.html?error=1
+if (!fs.existsSync(path.join(ROOT, "app/static", PAGE))) { console.log(`FAIL there is no page ${PAGE}`); process.exit(1); }
 const HTML = fs.readFileSync(path.join(ROOT, "app/static", PAGE), "utf8");
 >>>>>>>
 <<<<<<<

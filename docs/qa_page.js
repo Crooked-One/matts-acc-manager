@@ -1,4 +1,4 @@
-/* Run the app's real page code (app/static/app.js) from the command line, for test plans.
+/* Run the app's real page code from the command line, for test plans.
 
      node docs/qa_page.js <<'JS'
      await open("bop");                      // the tab, freshly read from the file
@@ -7,11 +7,19 @@
      t("X1 car saved", 3, cfg("bop").entries[0].carModel);
      JS
 
+   Another page, with the script inside it, is named after the command:
+
+     node docs/qa_page.js new-password.html <<'JS'
+     await submit({ new: "abcd", confirm: "abcx" });       // fills the fields by id, then submits
+     t("X2", "New password and confirmation do not match", $("#error").textContent);
+     JS
+
    Needs Node 22 or newer and nothing else. The test copy must be running
    (docs/qa_server.py start): requests go to it, signed in, and cfg() reads its files.
 
    The page is a small imitation of a browser: elements, lists, clicks and innerHTML, but no
-   layout, focus or keyboard. Check those in a real browser. It stops with an error when the
+   layout or keyboard, and of the focus only where focus() put it (document.activeElement).
+   Check those in a real browser. It stops with an error when the
    app uses something it does not know, so that a gap is never taken for a result. */
 "use strict";
 const fs = require("node:fs");
@@ -20,6 +28,9 @@ const vm = require("node:vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const QA = path.join(ROOT, ".qa");
+const [PAGE, QUERY = ""] = (process.argv[2] || "index.html").split("?"); // login.html?error=1
+if (!fs.existsSync(path.join(ROOT, "app/static", PAGE))) { console.log(`FAIL there is no page ${PAGE}`); process.exit(1); }
+const HTML = fs.readFileSync(path.join(ROOT, "app/static", PAGE), "utf8");
 
 /* ---------- a small DOM ---------- */
 const VOID = new Set(["area", "br", "col", "hr", "img", "input", "link", "meta", "rect", "source"]);
@@ -151,7 +162,7 @@ class Element {
   click() { if (!this.disabled && !this._inert) this.dispatchEvent({ type: "click", bubbles: true, preventDefault() {}, stopPropagation() {} }); }
   showModal() { this.open = true; }
   close() { this.open = false; this.dispatchEvent({ type: "close" }); }
-  focus() {}
+  focus() { document.activeElement = this; }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
 }
 
@@ -180,7 +191,8 @@ const cookie = fs.readFileSync(path.join(QA, "cookies.txt"), "utf8").split("\n")
 const document = new Element("#document");
 document.createElement = (tag) => new Element(tag);
 document.createTextNode = (text) => new Text(text);
-parse(fs.readFileSync(path.join(ROOT, "app/static/index.html"), "utf8"), document);
+document.getElementById = (id) => document.querySelector("#" + id);
+parse(HTML, document);
 document.body = document.querySelector("body");
 
 let pending = 0;
@@ -190,9 +202,10 @@ const confirms = []; // questions asked with confirm()
 let hash = "";
 const store = new Map();
 const page = vm.createContext({
-  document, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, URL, Blob, FormData,
+  document, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, URL, URLSearchParams, Blob, FormData,
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-  location: { get hash() { return hash; }, set hash(v) { hash = v ? "#" + String(v).replace(/^#/, "") : ""; }, href: url + "/" },
+  location: { get hash() { return hash; }, set hash(v) { hash = v ? "#" + String(v).replace(/^#/, "") : ""; }, href: url + "/",
+    search: QUERY && "?" + QUERY, replace(to) { this.href = to; } },
   getComputedStyle: () => ({ lineHeight: "18px" }),
   addEventListener() {}, removeEventListener() {},
   confirm: (question) => { confirms.push(question); return page.confirmAnswer; },
@@ -277,6 +290,13 @@ const helpers = {
   },
   /* All lists of a tab with this data-key or data-role, top to bottom. */
   lists: (tab, key) => body(tab).querySelectorAll("select").filter((s) => [s.dataset.key, s.dataset.role].includes(key)),
+  $: (selector) => document.querySelector(selector),
+  /* Fill the fields with these ids and submit the form. The browser's own checks are not imitated. */
+  async submit(values = {}) {
+    for (const [id, value] of Object.entries(values)) helpers.edit(helpers.$("#" + id), value);
+    helpers.$("form").dispatchEvent({ type: "submit", preventDefault() {} });
+    await helpers.settle();
+  },
   labels: (sel) => sel.options.map((o) => o.textContent),
   shown: (sel) => sel.selectedOptions[0]?.textContent,
   pick(sel, label) {
@@ -303,7 +323,8 @@ const helpers = {
 for (const [name, value] of Object.entries(helpers)) page["qa_" + name] = value;
 
 (async () => {
-  vm.runInContext(fs.readFileSync(path.join(ROOT, "app/static/app.js"), "utf8"), page, { filename: "app/static/app.js" });
+  if (PAGE === "index.html") vm.runInContext(fs.readFileSync(path.join(ROOT, "app/static/app.js"), "utf8"), page, { filename: "app/static/app.js" });
+  for (const [, code] of HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(code, page, { filename: PAGE });
   await helpers.settle();
   // The helpers are local names of the test, so they cannot clash with the app's own.
   const names = Object.keys(helpers);

@@ -57,7 +57,7 @@ PORT = int(os.environ.get("QA_PORT", "8390"))
 # 127.0.0.1, not localhost: cookies ignore the port, so using localhost would
 # share a login cookie with the normal dev server on localhost:8383.
 URL = f"http://127.0.0.1:{PORT}"
-USER = PASSWORD = "admin"  # the app's documented defaults
+USER = PASSWORD = "admin"  # stored by seed(). Without auth.json the app asks for a new password first
 CONTAINER = "qa-fake-acc-server"
 MODES = ("ok", "fail", "missing", "slow", "slow-ok", "none")
 SOCK = QA / "docker.sock"
@@ -127,6 +127,10 @@ def load_feature(feature: str):
 def seed(feature: str) -> None:
     QA.mkdir(exist_ok=True)
     (QA / ".gitignore").write_text("*\n")
+
+    sys.path.insert(0, str(ROOT))
+    from app.auth import AuthManager  # standard library only
+    AuthManager(DATA).set_password(USER, PASSWORD)
 
     # Live server: Monza, GT4, one admin entry.
     for name, value in configs("LIVE", "monza", "GT4", 1, 17, 9500).items():
@@ -297,7 +301,7 @@ def start(feature: str | None = None) -> None:
     spawn("docker", [sys.executable, str(Path(__file__).resolve()), "_fake_docker"])
     env = {**os.environ, "ACC_DATA_DIR": str(DATA), "ACC_CONFIG_DIR": str(DATA / "cfg"),
            "DOCKER_SOCKET": str(SOCK), "ACC_DOCKER_CONTAINER": CONTAINER,
-           "ACC_AUTH_USER": USER, "ACC_AUTH_PASS": PASSWORD, "PYTHONDONTWRITEBYTECODE": "1"}
+           "PYTHONDONTWRITEBYTECODE": "1"}
     spawn("app", [python_for_app(), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", str(PORT)], env)
     ready = False
     deadline = time.time() + 20
