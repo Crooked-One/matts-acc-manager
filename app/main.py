@@ -14,9 +14,12 @@ Env vars:
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -24,9 +27,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
 from .activity_log import ActivityLog
-from .auth import AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
+from .auth import AuthFileDamaged, AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
 from .config_rules import ConfigProblems, check_all, problem
-from .config_store import CONFIG_FILES, ConfigStore, ConfigUnreadable
+from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore, slugify
@@ -90,14 +93,33 @@ class AuthMiddleware(BaseHTTPMiddleware):
 app.add_middleware(AuthMiddleware)
 
 
+@app.exception_handler(RequestValidationError)
+async def request_not_valid(request: Request, e: RequestValidationError):
+    """FastAPI's own answer repeats what was sent, and that can hold passwords."""
+    return JSONResponse({"detail": [{k: err[k] for k in ("type", "loc", "msg")} for err in e.errors()]},
+                        status_code=422)
+
+
 class ConfigUpdate(BaseModel):
     data: dict
+
+
+class ConfigSave(BaseModel):
+    """A save from a tab, with what it loaded. See ConfigStore.save(). The first four have no
+    default, so that a request without them is refused and never saved unchecked."""
+    data: dict
+    version: str
+    base: Any
+    changed: list[str]
+    choice: Literal["unconflicted", "all"] | None = None
+    seen: str = ""
 
 
 class PresetBody(BaseModel):
     name: str
     label: str = ""
     configs: dict
+    overwrite: bool = False  # POST only: save over a preset that uses the same file
 
 
 class DockerAction(BaseModel):
@@ -135,7 +157,11 @@ async def login_submit(request: Request):
     form = await request.form()
     username = (form.get("username") or "").strip()
     password = form.get("password") or ""
-    if auth.verify(username, password):
+    try:
+        verified = auth.verify(username, password)
+    except AuthFileDamaged:
+        verified = False  # the reason is in the container log; a stranger gets the usual answer
+    if verified:
         token = auth.create_session(username)
         activity.record("signed in", user=username)
         resp = RedirectResponse("/", status_code=303)
@@ -166,7 +192,12 @@ def change_password(body: PasswordChange, request: Request):
     user = auth.session_user(request.cookies.get(COOKIE_NAME))
     if not user:
         raise HTTPException(401, "Not authenticated")
-    if not auth.verify(user, body.current_password):
+    try:
+        verified = auth.verify(user, body.current_password)
+    except AuthFileDamaged:
+        raise HTTPException(409, "The password file auth.json cannot be read. Delete it from the data folder "
+                                 "to reset the login, then change the password again.")
+    if not verified:
         raise HTTPException(401, "Current password is incorrect")
     if body.new_password != body.confirm_password:
         raise HTTPException(422, "New password and confirmation do not match")
@@ -184,13 +215,15 @@ def status():
 
 
 @app.get("/api/config/{name}")
-def get_config(name: str):
+def get_config(name: str, response: Response):
     try:
-        return store.read(name)
+        settings, version = store.read_with_version(name)
+        response.headers["X-Config-Version"] = version  # not in the body, which is the file
+        return settings
     except ConfigUnreadable as e:  # the page offers the text for repair
         text = e.text if len(e.text) <= MAX_IMPORT_BYTES else None
         raise HTTPException(422, {"message": str(e), "unreadable": {
-            "line": e.line, "column": e.column, "text": text}}) from e
+            "line": e.line, "column": e.column, "text": text, "version": e.version}}) from e
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
@@ -216,12 +249,29 @@ def get_all_configs():
 
 @app.put("/api/config/{name}")
 def put_config(name: str, body: ConfigUpdate, request: Request):
+    """Replace a file whatever it holds by now, for scripts and for pages opened before
+    save_config() existed."""
+    return _write_config(name, request, lambda: store.write(name, body.data))
+
+
+@app.put("/api/config/{name}/save")
+def save_config(name: str, body: ConfigSave, request: Request):
+    """Save from a tab. 409 if that would undo a change made after the tab loaded the file.
+    A route of its own: a server without the check then refuses it instead of saving."""
+    return _write_config(name, request, lambda: store.save(
+        name, body.data, body.version, body.base, body.changed, body.choice, body.seen))
+
+
+def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any]]) -> dict[str, Any]:
     try:
-        result = store.write(name, body.data)
+        result = write()
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
     except KeyError as e:
         raise HTTPException(400, str(e)) from e
+    except ConfigChanged as e:
+        raise HTTPException(409, {"message": str(e), "changed": {
+            "state": e.state, "version": e.version, "settings": e.settings}}) from e
     except ConfigProblems as e:
         raise _refused(e, "Nothing was saved. Fix these settings and save again.") from e
     except ValueError as e:
@@ -297,15 +347,9 @@ def presets_export(name: str, request: Request):
     )
 
 
-@app.post("/api/presets/import")
-def presets_import(
-    request: Request,
-    file: UploadFile = File(...),
-    name: str = Form(""),
-    label: str = Form(""),
-    overwrite: bool = Form(False),
-):
-    """Save an uploaded portable file as a preset. Never touches the live config."""
+def _import_preset(file: UploadFile, name: str, label: str, overwrite: bool, *, save: bool) -> dict:
+    """Check an uploaded portable file and its name, and store it as a preset if `save` is set.
+    One function for both, so that the import accepts whatever the check accepted."""
     try:
         name = clean_text(name, "Preset Name", MAX_NAME_LEN)
         label = clean_text(label, "Display Label", MAX_LABEL_LEN) or name
@@ -315,39 +359,67 @@ def presets_import(
         replacing = presets.exists(name)
         if replacing and not overwrite:
             raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
-        presets.save({"name": name, "label": label, "configs": configs})
+        if save:
+            presets.save({"name": name, "label": label, "configs": configs})
     except ConfigProblems as e:
         raise _refused(e, "The preset was not imported. Some settings in the file are not valid.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
-    activity.record("imported preset", detail=name, user=_user(request))
     # Only an entries list replaces the live one; forceEntryList alone does not.
     return {"name": name, "slug": slugify(name), "label": label,
             "sections": list(configs), "replaced": replacing,
             "has_entries": "entries" in configs.get("entrylist", {})}
 
 
-def _save_preset(body: PresetBody, action: str, request: Request) -> dict:
+@app.post("/api/presets/import/check")
+def presets_import_check(
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """The answer an import would get, without saving anything."""
+    return _import_preset(file, name, label, overwrite, save=False)
+
+
+@app.post("/api/presets/import")
+def presets_import(
+    request: Request,
+    file: UploadFile = File(...),
+    name: str = Form(""),
+    label: str = Form(""),
+    overwrite: bool = Form(False),
+):
+    """Save an uploaded portable file as a preset. Never touches the live config."""
+    result = _import_preset(file, name, label, overwrite, save=True)
+    activity.record("imported preset", detail=result["name"], user=_user(request))
+    return result
+
+
+def _save_preset(body: PresetBody, action: str, request: Request, overwrite: bool) -> dict:
     try:
         name = clean_text(body.name, "Preset Name", MAX_NAME_LEN)
         label = clean_text(body.label, "Display Label", MAX_LABEL_LEN) or name
+        replacing = bool(name) and presets.exists(name)  # an empty name is for save() to refuse
+        if replacing and not overwrite:
+            raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
         result = presets.save({"name": name, "label": label, "configs": body.configs})
     except ConfigProblems as e:
         raise _refused(e, "The preset was not saved. Fix these settings in their tabs and save again.") from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     activity.record(action, detail=name, user=_user(request))
-    return result
+    return {**result, "replaced": replacing}
 
 
 @app.post("/api/presets")
 def presets_create(body: PresetBody, request: Request):
-    return _save_preset(body, "saved preset", request)
+    return _save_preset(body, "saved preset", request, body.overwrite)
 
 
 @app.put("/api/presets/{name}")
 def presets_update(name: str, body: PresetBody, request: Request):
-    return _save_preset(body, "updated preset", request)
+    return _save_preset(body, "updated preset", request, overwrite=True)
 
 
 @app.delete("/api/presets/{name}")
@@ -376,23 +448,24 @@ def presets_apply(name: str, request: Request):
         raise _refused(ConfigProblems(problems), "No changes were made. Some settings in this preset are not "
                        "valid. Delete it, or save it again from corrected settings.")
     # Read and check every section before writing any, so that a bad live file
-    # cannot leave the server half changed.
+    # cannot leave the server half changed. No save may come between reading and writing.
     merged = {}
-    for section, values in configs.items():
-        try:
-            current = store.read(section)
-        except ConfigUnreadable as e:
-            problems.append(problem(section, "", str(e)))
-            continue
-        if not isinstance(current, dict):
-            problems.append(problem(section, "", "must be a JSON object"))
-            continue
-        merged[section] = {**current, **values}
-    problems += [p for section, values in merged.items() for p in store.validate(section, values)]
-    if problems:
-        raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
-                       "their tabs, then apply the preset again.")
-    store.write_many(merged)
+    with store.lock:
+        for section, values in configs.items():
+            try:
+                current = store.read(section)
+            except ConfigUnreadable as e:
+                problems.append(problem(section, "", str(e)))
+                continue
+            if not isinstance(current, dict):
+                problems.append(problem(section, "", "must be a JSON object"))
+                continue
+            merged[section] = {**current, **values}
+        problems += [p for section, values in merged.items() for p in store.validate(section, values)]
+        if problems:
+            raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
+                           "their tabs, then apply the preset again.")
+        store.write_many(merged)
     applied = list(merged)
     activity.record(
         "applied preset",

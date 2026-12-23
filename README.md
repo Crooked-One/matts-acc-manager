@@ -16,10 +16,15 @@ hand-editing JSON config files.
   and `bop.json`.
   - Files are always written as **UTF-16LE with BOM**, as Kunos requires.
   - A timestamped **backup** is kept in `cfg-backups/` before every save.
-  - Every save is **checked** first: value types, ports, session types, a practice or
+  - Every save is **checked** first: value types and ranges, ports, session types, a practice or
     qualifying session, and the few settings the server needs. If anything is wrong,
     nothing is written and the page lists each problem. A tab warns about problems in
     its file, and a tab whose file is not valid JSON shows the text for repair.
+  - A save **never silently undoes a newer change**. If the settings were changed after the
+    tab loaded them, by another window, a preset or a text editor, nothing is written. The
+    page shows both sides and offers to save the changes that do not conflict, to load
+    the newer settings, or to save anyway. A page opened before this check was added, or a
+    script that uses `PUT /api/config/<name>`, still replaces the whole file.
 - **Live monitoring** — ACC has no HTTP API, so the dashboard reads the
   server's own files: `cfg/current/*.txt` snapshots, `log/server.log` and
   `results/*.json`. Shows track, sessions, clients online, a parsed activity
@@ -27,8 +32,11 @@ hand-editing JSON config files.
 - **Presets** — save the current race settings and re-apply them later (with a
   preview/diff of what will change). The server name, passwords, car slots and
   network settings belong to the server and are never part of a preset. Presets
-  can be **exported** to a file and **imported** on another server. Exported
-  files contain the driver names and Steam IDs from the entry list.
+  can be **exported** to a file and **imported** on another server. Applying or
+  importing first asks whether to restart the server, because the game reads its
+  settings only when it starts. Exported
+  files contain the driver names, nationalities and Steam IDs from the entry
+  list.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
 
@@ -150,7 +158,9 @@ browser's Basic-auth popup.
   container just means signing in again.
 
 To reset a forgotten password, delete `<data>/auth.json` (then sign in with the
-env-var credentials, or the `admin` / `admin` defaults).
+env-var credentials, or the `admin` / `admin` defaults). Set `ACC_AUTH_PASS`
+before you delete the file: without it, anyone who can reach the page can use
+`admin` / `admin` until you change the password.
 
 ## Run locally (development)
 
@@ -189,6 +199,9 @@ Then open http://localhost:8383 and sign in with `admin` / `admin`.
   shown in the Docker tab, not its image name).
 - **Forgot the password** — delete `<appdata>/auth.json` and sign in with the
   env-var credentials (defaults `admin` / `admin`).
+- **The right password is refused** — check the container log. If it says that
+  the password file cannot be read, `auth.json` is damaged and every sign-in is
+  refused. Reset it as for a forgotten password.
 
 ## Notes / assumptions
 
