@@ -811,10 +811,10 @@ for (const [name, [old, now, lines]] of Object.entries(ALL)) {
   t(`H1 ${name}: in the dialog, yours`, [THEIRS, "other: 1 new", YOURS, ...lines], compared());
 }
 
-// Values that need care. Preview counts true → 1 as a change; a save does not.
-setCfg("eventRules", { isRefuellingAllowedInRace: true, mandatoryPitstopCount: 1 });
-await send("/api/presets", { name: "h-same", label: "H same", configs: { eventRules: { isRefuellingAllowedInRace: 1, mandatoryPitstopCount: 1 } } });
-t("H2 two values that look the same in the form are shown as in the file", ["Race Rules", "Refuelling Allowed: true → 1", "1 change — everything else stays as it is."], await preview("H same"));
+// Values that need care. Preview counts 1 → true as a change; a save does not.
+setCfg("eventRules", { isRefuellingAllowedInRace: 1, mandatoryPitstopCount: 1 });
+await send("/api/presets", { name: "h-same", label: "H same", configs: { eventRules: { isRefuellingAllowedInRace: true, mandatoryPitstopCount: 1 } } });
+t("H2 two values that look the same in the form are shown as in the file", ["Race Rules", "Refuelling Allowed: 1 → true", "1 change — everything else stays as it is."], await preview("H same"));
 setCfg("event", { ...EVENT, cloudLevel: 0.35, track: "new_track" });
 await send("/api/presets", { name: "h-odd", label: "H odd", configs: { event: { cloudLevel: 0.3, track: "monza", metaData: "" } } });
 t("H3 values without an option, and emptied text", ["Cloud Level: 0.35 → Light Clouds", "Track: New Track → Monza", "Meta Data: League → —"], (await preview("H odd")).slice(1, -1));

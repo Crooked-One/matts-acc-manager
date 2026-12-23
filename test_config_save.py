@@ -22,6 +22,12 @@ EVENT = {"track": "monza", "ambientTemp": 24, "rain": 0.1, "configVersion": 1,
          "sessions": [{"sessionType": "Q", "sessionDurationMinutes": 10},
                       {"sessionType": "R", "sessionDurationMinutes": 30}]}
 SETTINGS = {"serverName": "Mine", "adminPassword": "SECRET-old", "password": "", "maxCarSlots": 20}
+# The game server needs true and false for these five settings of eventRules.json, and reads 1 as off.
+ON_OFF = {"isRefuellingAllowedInRace": True, "isRefuellingTimeFixed": False,
+          "isMandatoryPitstopRefuellingRequired": True, "isMandatoryPitstopTyreChangeRequired": False,
+          "isMandatoryPitstopSwapDriverRequired": True}
+RULES = {"mandatoryPitstopCount": 1, **ON_OFF, "tyreSetCount": 4}
+RULES_AS_NUMBERS = {**RULES, **{k: int(v) for k, v in ON_OFF.items()}}
 
 
 class ConfigSaveTest(AppTest):
@@ -95,6 +101,68 @@ class ConfigSaveTest(AppTest):
             self.assertEqual(r.status_code, 200, r.text)
             tab = {"version": r.json()["version"], "base": data}
         self.assertEqual(self.load()["version"], tab["version"])
+
+    # ---------- the on/off settings of Race Rules ----------
+    def assert_true_and_false(self):
+        """The JSON type in the file: 1 == True, so assertEqual would prove nothing."""
+        written = self.file("eventRules")
+        for key, value in ON_OFF.items():
+            self.assertIs(written[key], value, key)
+        self.assertIs(type(written["mandatoryPitstopCount"]), int)
+
+    def test_a_save_that_needs_no_correction(self):
+        self.write_cfg("eventRules", RULES_AS_NUMBERS)
+        r = self.save(self.load("eventRules"), RULES, [], "eventRules")  # as the form sends it
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIs(r.json()["corrected"], False)
+        self.assert_true_and_false()
+        r = self.edit(self.load(), ambientTemp=30)
+        self.assertIs(r.json()["corrected"], False)
+
+    def test_1_and_0_are_saved_as_true_and_false(self):
+        self.write_cfg("eventRules", RULES_AS_NUMBERS)
+        first, second = self.load("eventRules"), self.load("eventRules")
+        sent = dict(RULES_AS_NUMBERS)  # as typed in Advanced JSON
+        r = self.save(first, sent, [], "eventRules")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertIs(r.json()["corrected"], True)
+        self.assert_true_and_false()
+        self.assertEqual(r.json()["version"], self.load("eventRules")["version"])
+        # Neither the same tab, nor one that loaded the 1 before the correction, is asked anything.
+        for tab in ({"version": r.json()["version"], "base": sent}, self.load("eventRules"), second):
+            r = self.save(tab, {**sent, "tyreSetCount": 4}, [], "eventRules")
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assert_true_and_false()
+
+    def test_a_save_without_the_check_writes_true_and_false(self):
+        r = self.client.put("/api/config/eventRules", json={"data": RULES_AS_NUMBERS})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assert_true_and_false()
+
+    def test_the_callers_settings_are_not_changed(self):
+        data = dict(RULES_AS_NUMBERS)
+        main.store.write("eventRules", data)
+        self.assert_true_and_false()
+        for key in ON_OFF:
+            self.assertIs(type(data[key]), int, key)
+
+    def test_values_that_are_not_on_or_off_are_still_refused(self):
+        for bad in (2, "1", None):
+            with self.subTest(bad):
+                r = self.client.put("/api/config/eventRules", json={"data": {**RULES, "isRefuellingTimeFixed": bad}})
+                self.assertEqual(r.status_code, 422, r.text)
+
+    def test_other_files_keep_1_and_0(self):
+        for section, values in (("settings", {**SETTINGS, "allowAutoDQ": 1, "isRaceLocked": 0}),
+                                ("configuration", {**default_for("configuration"), "lanDiscovery": 0}),
+                                ("assistRules", default_for("assistRules")),
+                                ("entrylist", {"entries": [], "forceEntryList": 1})):
+            with self.subTest(section):
+                r = self.save(self.load(section), values, list(values), section, choice="all",
+                              seen=self.load(section)["version"])
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertIs(r.json()["corrected"], False)
+                self.assertEqual(json.dumps(self.file(section), sort_keys=True), json.dumps(values, sort_keys=True))
 
     # ---------- when it asks ----------
     def test_no_question_when_nothing_is_undone(self):

@@ -45,7 +45,7 @@ The UX left these open. The user approved them with this design.
 | # | Question | Built as | Alternative |
 | --- | --- | --- | --- |
 | 1 | Text emptied in the form is stored as `""`, not removed. Preview shows it as nothing at all. The UX example shows "League → — [removed]" | "—" in both places, with the tag "removed" in the dialog | — |
-| 2 | Preview still counts `true → 1` as a change (R19), and both are "On" | If both values have the same text in the form, both are shown as in the file: "Refuelling Allowed: true → 1" | "On → On" |
+| 2 | Preview still counts `1 → true` as a change (R19), and both are "On" | If both values have the same text in the form, both are shown as in the file: "Refuelling Allowed: 1 → true" | "On → On" |
 | 3 | A car that was added | One line in the dialog, as in Preview | — |
 
 ## 3. Data
@@ -1849,7 +1849,7 @@ if __name__ == "__main__":
 - `sameSetting()` and `withoutPasswords()` against `same()` and `without_passwords()` on many random values. They must never differ.
 - Failures in every step of 5.4, a lost answer to each request, and an apply while a save is under way.
 - Edits that are discarded: the exact texts in every state, two such answers in a row, and nothing left of the edits in the page.
-- Preview: the table of UX 3.3, `true → 1`, emptied text, HTML in a name.
+- Preview: the table of UX 3.3, `1 → true`, emptied text, HTML in a name.
 - Labels: each table head and card label equals its entry in the lists.
 - Browser only: focus, Escape, double click, Tab order, screen reader words, four buttons in one row, 760 and 320 pixels, long lists.
 

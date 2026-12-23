@@ -152,7 +152,9 @@ setCfg("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 10, restrictor
 for (const n of ["settings", "configuration", "event", "eventRules", "assistRules", "entrylist", "bop"]) {
   const listed = cfg(n);
   await open(n); const state = await save(n);
-  const added = diff(listed, cfg(n)).filter((d) => !/^(is|disable|do|allow|dump|randomize)\w+: undefined -> [01]$/.test(d));
+  // A form fills in missing switches: true or false in Race Rules, 1 or 0 everywhere else.
+  const filledIn = n === "eventRules" ? /^is\w+: undefined -> (true|false)$/ : /^(is|disable|do|allow|dump|randomize)\w+: undefined -> [01]$/;
+  const added = diff(listed, cfg(n)).filter((d) => !filledIn.test(d));
   t(`C5 ${n} with listed values`, "[] saved ✓", `${JSON.stringify(added)} ${state}`);
 }
 JS
@@ -171,7 +173,7 @@ const cars = [...design.slice(design.indexOf("### 3.3"), design.indexOf("## 4.")
 const same = (list) => list.map((x) => [x, x]);
 const session = { sessionType: "Q", dayOfWeekend: 2, hourOfDay: 1, sessionDurationMinutes: 9, timeMultiplier: 1 };
 const event = (more, s = {}) => ({ track: "spa", cloudLevel: 0.3, weatherRandomness: 2, metaData: "", ...more, sessions: [{ ...session, ...s }, session] });
-const RULES = Object.fromEntries(["isRefuellingAllowedInRace", "isRefuellingTimeFixed", "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired", "isMandatoryPitstopSwapDriverRequired"].map((k) => [k, 0]));
+const RULES = Object.fromEntries(["isRefuellingAllowedInRace", "isRefuellingTimeFixed", "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired", "isMandatoryPitstopSwapDriverRequired"].map((k) => [k, false]));
 const card = (more, d = {}) => ({ forceEntryList: 0, entries: [{ drivers: [{ playerID: "S1", firstName: "A", lastName: "B", shortName: "C", driverCategory: 2, ...d }], raceNumber: 5, forcedCarModel: 3, overrideDriverInfo: 0, isServerAdmin: 0, ...more }] });
 const row = (more) => ({ entries: [{ track: "spa", carModel: 3, ballastKg: 1, restrictor: 2, ...more }] });
 const settings = cfg("settings");
@@ -668,7 +670,7 @@ view("event", "Advanced JSON"); retype("event", without("sessions", "metaData"))
 t("F18 sessions", [1, true], [confirms.length, /sessions/.test(confirms[0])]);
 await fresh("eventRules", (d) => { d.isRefuellingTimeFixed = false; });
 view("eventRules", "Advanced JSON"); retype("eventRules", without("isRefuellingTimeFixed")); view("eventRules", "Form"); await save("eventRules");
-t("F18 filled in with the value the file has: nothing to ask", [[], 0], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
+t("F18 filled in with the value the file has: nothing to ask", [[], false], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
 JS
 ```
 

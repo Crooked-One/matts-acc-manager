@@ -77,6 +77,41 @@ done
 t "B5 lists still load" "200 200 200" "$(code $U/api/presets) $(code $U/api/config) $(code $U/api/live)"
 ```
 
+### C. The on/off settings of Race Rules are written as true or false
+
+The game server needs `true` and `false` for the five `is…` settings of `eventRules.json` and reads `1` as off. The other files use `1` and `0`. A check compares the JSON type, so `1` and `true` differ.
+
+```sh
+python3 docs/qa_server.py reset config_validation && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const KEYS = ["isRefuellingAllowedInRace", "isRefuellingTimeFixed", "isMandatoryPitstopRefuellingRequired", "isMandatoryPitstopTyreChangeRequired", "isMandatoryPitstopSwapDriverRequired"];
+const written = () => KEYS.map((k) => cfg("eventRules")[k]);
+setCfg("eventRules", { ...cfg("eventRules"), ...Object.fromEntries(KEYS.map((k, i) => [k, i % 2 ? 0 : 1])) });
+const before = cfg("eventRules"), body = await open("eventRules");
+const warning = () => body.querySelector(".repair-warning")?.textContent ?? "";
+t("C1 the warning names each setting that holds 1, and no other", [true, false, true, false, true],
+  KEYS.map((k) => warning().includes(`${k}: is 1, which the server reads as off. Save this tab to correct it`)));
+await save("eventRules");
+t("C2 saved without changes: true and false, no dialog", [[true, false, true, false, true], ""], [written(), dialog()]);
+t("C2 nothing else changed", KEYS.length, diff(before, cfg("eventRules")).length);
+t("C2 the warning is gone", "", warning());
+
+button(body, "Advanced JSON").click();
+edit(body.querySelector("textarea"), JSON.stringify({ ...cfg("eventRules"), isRefuellingTimeFixed: 1 }));
+await save("eventRules");
+t("C3 a typed 1 is written as true", [true, ""], [cfg("eventRules").isRefuellingTimeFixed, dialog()]);
+t("C3 the tab is loaded again and shows true", [true, true],
+  [JSON.parse(body.querySelector("textarea").value).isRefuellingTimeFixed, body.querySelector('[data-key="isRefuellingTimeFixed"]').checked]);
+
+const server = await open("settings");
+edit(server.querySelector('[data-key="maxCarSlots"]'), "12");
+const box = server.querySelector('[data-key="isRaceLocked"]');
+box.checked = true; box.dispatchEvent({ type: "input", bubbles: true });
+const state = await save("settings");
+t("C4 Server still writes 1 and 0, and is not loaded again", ["saved ✓", 1, 0], [state, cfg("settings").isRaceLocked, cfg("settings").dumpEntryList]);
+JS
+```
+
 ## 4. Browser tests
 
 Only what the command line cannot show. Run `reset config_validation` first, sign in, and keep the Browser pane visible.

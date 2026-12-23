@@ -24,9 +24,9 @@ def seed(qa):
     event.update(cloudLevel=0.37, metaData="", futureKey={"a": [1, None]})
     del event["sessions"][1]["dayOfWeekend"]
     live["eventRules"] = {
-        "qualifyStandingType": 7, "mandatoryPitstopCount": 1, "tyreSetCount": 4, "isRefuellingAllowedInRace": 1,
-        "isRefuellingTimeFixed": 0, "isMandatoryPitstopRefuellingRequired": 0,
-        "isMandatoryPitstopTyreChangeRequired": 0, "isMandatoryPitstopSwapDriverRequired": 0}
+        "qualifyStandingType": 7, "mandatoryPitstopCount": 1, "tyreSetCount": 4, "isRefuellingAllowedInRace": True,
+        "isRefuellingTimeFixed": False, "isMandatoryPitstopRefuellingRequired": False,
+        "isMandatoryPitstopTyreChangeRequired": False, "isMandatoryPitstopSwapDriverRequired": False}
     live["entrylist"]["entries"] = [
         entry(1, driver(1, driverCategory=0), forcedCarModel=99),                    # unlisted car
         entry(2, driver(2, driverCategory=4), forcedCarModel=36),                    # listed by this design

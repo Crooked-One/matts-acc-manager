@@ -455,6 +455,42 @@ class PresetTransferTest(AppTest):
         self.assertEqual(main.store.read("entrylist")["entries"][0]["isServerAdmin"], 1)
         self.assertEqual(path.read_bytes(), before)
 
+    def test_on_off_settings_of_race_rules_travel_as_true_and_false(self):
+        """However they come in: the game server reads 1 as off."""
+        numbers = {"isRefuellingAllowedInRace": 1, "isRefuellingTimeFixed": 0,
+                   "isMandatoryPitstopRefuellingRequired": 1, "isMandatoryPitstopTyreChangeRequired": 0,
+                   "isMandatoryPitstopSwapDriverRequired": 1}
+        configs = {"eventRules": {**numbers, "tyreSetCount": 1}, "assistRules": {"disableAutosteer": 1}}
+
+        def check(found, where):
+            with self.subTest(where):
+                for key, value in numbers.items():
+                    self.assertIs(found["eventRules"][key], bool(value), key)
+                self.assertIs(type(found["eventRules"]["tyreSetCount"]), int)
+                self.assertIs(type(found["assistRules"]["disableAutosteer"]), int)
+
+        def stored(name):
+            return json.loads((DATA / "presets" / f"{name}.json").read_bytes().decode("utf-16"))["configs"]
+
+        def applied(name):
+            main.store.write("eventRules", default_for("eventRules"))
+            self.assertEqual(self.apply(name).status_code, 200)
+            return {s: main.store.read(s) for s in configs}
+
+        self.assertEqual(self.client.post("/api/presets", json={"name": "saved", "configs": configs}).status_code, 200)
+        check(stored("saved"), "stored by a save")
+        self.assertEqual(self.upload(configs, name="in").status_code, 200)
+        check(stored("in"), "stored by an import")
+        old = self.write_preset("old", configs)  # stored before, with 1 and 0
+        before = old.read_bytes()
+        check(self.saved("old")["configs"], "listed")
+        r = self.export("old")
+        self.assertEqual(r.status_code, 200, r.text)
+        check(r.json()["configs"], "exported")
+        check(applied("old"), "applied")
+        self.assertEqual(old.read_bytes(), before)
+        self.assertIs(type(configs["eventRules"]["isRefuellingAllowedInRace"]), int)
+
     def test_save_limits(self):
         for name, label, status in (("a" * 64, "b" * 100, 200), ("a" * 65, "", 422), ("ok", "b" * 101, 422)):
             with self.subTest(len(name)):

@@ -589,6 +589,33 @@ class ConfigRulesTest(AppTest):
         self.assertIn("bop.json is not valid JSON", r["problems"][0]["message"])
         self.assertEqual(self.client.get("/api/config/nope/problems").status_code, 400)
 
+    def test_on_off_settings_that_hold_1_are_named(self):
+        """The server reads 1 as off. A warning only: nothing is refused for it."""
+        on = ["isRefuellingAllowedInRace", "isRefuellingTimeFixed", "isMandatoryPitstopRefuellingRequired",
+              "isMandatoryPitstopTyreChangeRequired", "isMandatoryPitstopSwapDriverRequired"]
+        ask = lambda section="eventRules": self.client.get(f"/api/config/{section}/problems").json()
+        self.write_cfg("eventRules", dict.fromkeys(on, 1))
+        found = ask()
+        self.assertEqual((found["count"], [p["setting"] for p in found["problems"]]), (5, on))
+        self.assertEqual({(p["section"], p["message"]) for p in found["problems"]},
+                         {("eventRules", "is 1, which the server reads as off. Save this tab to correct it")})
+        for value in (0, True, False):
+            with self.subTest(value):
+                self.write_cfg("eventRules", dict.fromkeys(on, value))
+                self.assertEqual(ask(), {"problems": [], "count": 0})
+        self.write_cfg("eventRules", "[1]")  # not an object: only the usual problem
+        self.assertEqual(ask()["count"], 1)
+        self.assertEqual(ask("settings"), {"problems": [], "count": 0})  # holds 1, which is right there
+
+    def test_a_preset_applies_over_a_live_file_that_holds_1(self):
+        self.write_cfg("eventRules", {"isRefuellingAllowedInRace": 1, "isRefuellingTimeFixed": 0, "tyreSetCount": 4})
+        self.write_preset("sets", {"eventRules": {"tyreSetCount": 8}})  # holds none of the on/off settings
+        self.assertEqual(self.apply("sets").status_code, 200)
+        live = main.store.read("eventRules")
+        self.assertIs(live["isRefuellingAllowedInRace"], True)
+        self.assertIs(live["isRefuellingTimeFixed"], False)
+        self.assertEqual(live["tyreSetCount"], 8)
+
     def test_several_problems_are_named_on_every_path(self):
         """All problems of three sections in one answer, with the count, and nothing is written."""
         event = {"track": "spa", "rain": 5, "sessions": [SESSIONS[0], {**SESSIONS[1], "hourOfDay": 40}]}
