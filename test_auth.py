@@ -140,9 +140,29 @@ class AuthTest(unittest.TestCase):
             with self.subTest(user=user, password=password):
                 self.assert_refused(self.sign_in(password, user))
                 self.assertIsNone(self.me())
-        self.assert_refused(self.client.post("/login"))
         self.assertEqual(self.log(), [])
         self.assertFalse((self.dir / "sessions.json").exists())
+
+    def test_sign_in_takes_only_a_small_plain_form(self):
+        """Anyone can send to /login, so nothing large or stored on disk may be accepted there."""
+        good = {"username": USER, "password": PASSWORD}
+        form = {"content-type": "application/x-www-form-urlencoded"}
+        big = b"username=" + b"a" * main.LOGIN_MAX_BYTES
+        for name, status, body in (
+            ("no form", 415, {}),
+            ("JSON", 415, {"json": good}),
+            ("file upload", 415, {"data": good, "files": {"file": ("a.bin", b"x")}}),
+            ("too large", 413, {"content": big, "headers": form}),
+            ("too large, size not declared", 413, {"content": iter([big[:5000], big[5000:]]), "headers": form}),
+            ("not UTF-8", 400, {"content": b"username=\xff", "headers": form}),
+            ("too many fields", 400, {"content": b"a=1&" * 11, "headers": form}),
+        ):
+            with self.subTest(name), mock.patch.object(Request, "form", side_effect=AssertionError("parsed")):
+                r = self.client.post("/login", **body)
+                self.assertEqual(r.status_code, status)
+                self.assertNotIn("set-cookie", r.headers)
+        self.assertEqual(self.log(), [])
+        self.assert_signed_in(self.sign_in())
 
     def test_admin_admin_is_the_default(self):
         del os.environ["ACC_AUTH_USER"], os.environ["ACC_AUTH_PASS"]
