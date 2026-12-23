@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from .config_compare import COMBINED, canonical, combine, compare, same
-from .config_rules import MAX_DEPTH, ConfigProblems, check_file, problem, too_deep
+from .config_rules import MAX_DEPTH, ConfigProblems, check_file, problem, too_deep, true_false
 
 # Logical name -> filename in the cfg folder
 CONFIG_FILES: dict[str, str] = {
@@ -237,6 +237,7 @@ class ConfigStore:
         if problems:
             raise ConfigProblems(problems)
         p = self.path_for(name)
+        data = true_false(name, data)
         payload = "\ufeff" + json.dumps(data, indent=2, ensure_ascii=False)
         with self.lock:
             backup_path = self._backup(name) if backup else None
@@ -255,7 +256,11 @@ class ConfigStore:
         choice, seen    the user's answer to an earlier ConfigChanged, and its version:
                         COMBINED writes the newest settings with the user's changes that do
                         not conflict, any other choice writes `data` as it is
+
+        The answer has the version of the file as written. Its "corrected" is true if that
+        differs from `data`, also only as 1 differs from true: the tab then loads it again.
         """
+        sent = data
         if too_deep(data, MAX_DEPTH - 1):  # before anything here goes through it level by level
             raise ConfigProblems([problem(name, "", "is nested too deeply")])
         with self.lock:
@@ -280,7 +285,8 @@ class ConfigStore:
             if choice == COMBINED:
                 data = combine(live.settings, data, settings)
             result = self.write(name, data)
-        return {**result, "version": _settings_version(data)}
+            written, version = self.read_with_version(name)
+        return {**result, "version": version, "corrected": json.dumps(written) != json.dumps(sent)}
 
     def write_many(self, changes: dict[str, dict[str, Any]]) -> None:
         """Check every section, then write them all. Raises ConfigProblems before

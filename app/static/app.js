@@ -635,7 +635,8 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     loadedData[name] = out;
     state.textContent = "saved ✓";
     toast(name + " saved", "ok");
-    if (outdated || problems) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
+    // Also load it again when the server wrote something else than was sent.
+    if (outdated || problems || reply.corrected) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
     // Bring the other view up to date, so that saving it does not undo this save.
     data = saved = base = out;
     version = reply.version || "unknown"; // the reply to a save that worked can be unreadable
@@ -1280,7 +1281,8 @@ function collectForm(name, data) {
   for (const f of FIELDS[name] || []) {
     const node = body.querySelector(`[data-key="${f.key}"]`);
     if (!node || keepsStored(node)) continue;
-    if (f.type === "toggle") out[f.key] = node.checked ? 1 : 0;
+    // The game server needs true and false in eventRules.json, and reads 1 as off. The other files use 1 and 0.
+    if (f.type === "toggle") out[f.key] = name === "eventRules" ? node.checked : Number(node.checked);
     else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
     else if (f.type === "select") out[f.key] = pickedValue(node);
     else out[f.key] = node.value;
