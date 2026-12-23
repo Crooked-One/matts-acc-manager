@@ -54,7 +54,7 @@ The picker filter improves the experience but is not a check: users can override
 | `entrylist` | All, with `isServerAdmin` set to 0 on every entry | Contains driver names and Steam IDs |
 | `bop` | All | Ballast and restrictor |
 
-**`settings` fields that travel:** `carGroup`, `safetyRatingRequirement`, `racecraftRatingRequirement`, `trackMedalsRequirement`, `isRaceLocked`, `isPrePhaseLocked`, `shortFormationLap`, `formationLapType`, `doDriverSwapBroadcast`, `allowAutoDQ`, `randomizeTrackWhenEmpty`.
+**`settings` fields that travel:** `carGroup`, `safetyRatingRequirement`, `racecraftRatingRequirement`, `trackMedalsRequirement`, `isRaceLocked`, `isPrepPhaseLocked`, `shortFormationLap`, `formationLapType`, `doDriverSwapBroadcast`, `allowAutoDQ`, `randomizeTrackWhenEmpty`.
 
 **`settings` fields that stay behind:** `serverName`, `password`, `adminPassword`, `spectatorPassword`, `maxCarSlots`, `dumpLeaderboards`, `dumpEntryList`, `ignorePrematureDisconnects`, `latencyStrategy`, `centralEntryListPath`, `configVersion`, and **any key not on the first list**.
 
@@ -123,7 +123,7 @@ PORTABLE_SECTIONS = ("settings", "event", "eventRules", "assistRules", "entrylis
 # This is an allowlist: a key nobody has reviewed stays on the server.
 PORTABLE_SETTINGS = frozenset({
     "carGroup", "safetyRatingRequirement", "racecraftRatingRequirement",
-    "trackMedalsRequirement", "isRaceLocked", "isPrePhaseLocked",
+    "trackMedalsRequirement", "isRaceLocked", "isPrepPhaseLocked",
     "shortFormationLap", "formationLapType", "doDriverSwapBroadcast",
     "allowAutoDQ", "randomizeTrackWhenEmpty",
 })

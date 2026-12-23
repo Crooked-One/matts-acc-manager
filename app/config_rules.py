@@ -78,7 +78,7 @@ ROWS: dict[str, dict[str, str | Limits]] = {
             text=("serverName", "adminPassword", "password", "spectatorPassword", "carGroup",
                   "centralEntryListPath"),
             number=("latencyStrategy", "configVersion"),
-            flag=("dumpLeaderboards", "dumpEntryList", "isRaceLocked", "isPrePhaseLocked",
+            flag=("dumpLeaderboards", "dumpEntryList", "isRaceLocked", "isPrepPhaseLocked",
                   "shortFormationLap", "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty",
                   "ignorePrematureDisconnects"),
         ),

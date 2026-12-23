@@ -26,7 +26,7 @@ PORTABLE_SECTIONS = ("settings", "event", "eventRules", "assistRules", "entrylis
 # This is an allowlist: a key nobody has reviewed stays on the server.
 PORTABLE_SETTINGS = frozenset({
     "carGroup", "safetyRatingRequirement", "racecraftRatingRequirement",
-    "trackMedalsRequirement", "isRaceLocked", "isPrePhaseLocked",
+    "trackMedalsRequirement", "isRaceLocked", "isPrepPhaseLocked",
     "shortFormationLap", "formationLapType", "doDriverSwapBroadcast",
     "allowAutoDQ", "randomizeTrackWhenEmpty",
 })

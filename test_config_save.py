@@ -7,6 +7,7 @@ or a running server.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import threading
@@ -15,7 +16,7 @@ import unittest
 
 from test_helpers import DATA, AppTest, main  # before anything from app
 
-from app.config_compare import combine, compare, same
+from app.config_compare import canonical, combine, compare, same
 from app.config_store import CONFIG_FILES, default_for
 
 EVENT = {"track": "monza", "ambientTemp": 24, "rain": 0.1, "configVersion": 1,
@@ -28,6 +29,8 @@ ON_OFF = {"isRefuellingAllowedInRace": True, "isRefuellingTimeFixed": False,
           "isMandatoryPitstopSwapDriverRequired": True}
 RULES = {"mandatoryPitstopCount": 1, **ON_OFF, "tyreSetCount": 4}
 RULES_AS_NUMBERS = {**RULES, **{k: int(v) for k, v in ON_OFF.items()}}
+# What older versions of the app wrote for the preparation phase lock, and the game's name for it.
+OLD_LOCK, LOCK = "isPrePhaseLocked", "isPrepPhaseLocked"
 
 
 class ConfigSaveTest(AppTest):
@@ -433,6 +436,90 @@ class ConfigSaveTest(AppTest):
                 self.assertEqual(self.everything(), before) if url.endswith("/save") else None
                 self.write_cfg("settings", SETTINGS)
                 before = self.everything()
+
+    # ---------- the old name of the preparation phase lock ----------
+    def assert_version_of_the_file(self, version):
+        self.assertEqual(self.load("settings")["version"], version)
+
+    def test_the_old_lock_name_is_dropped_and_locks_nothing(self):
+        self.write_cfg("settings", {**SETTINGS, OLD_LOCK: 1})
+        tab = self.load("settings")
+        self.assertEqual(tab["base"], SETTINGS)
+        self.assertNotIn(OLD_LOCK, self.client.get("/api/config").json()["settings"])
+        r = self.edit(tab, "settings", **{LOCK: 0})
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.file("settings"), {**SETTINGS, LOCK: 0})
+        self.assert_version_of_the_file(r.json()["version"])
+
+    def test_of_both_lock_names_the_new_one_stays(self):
+        for old, new in ((1, 0), (0, 1)):
+            with self.subTest(old=old, new=new):
+                self.write_cfg("settings", {**SETTINGS, OLD_LOCK: old, LOCK: new})
+                tab = self.load("settings")
+                self.assertEqual(tab["base"], {**SETTINGS, LOCK: new})
+                self.assertEqual(self.edit(tab, "settings", maxCarSlots=21).status_code, 200)
+                self.assertEqual(self.file("settings"), {**SETTINGS, "maxCarSlots": 21, LOCK: new})
+
+    def test_the_old_lock_name_raises_no_question(self):
+        content = {**SETTINGS, OLD_LOCK: 1}
+        # A tab opened before the update holds the old name, and the version that was given then.
+        old_version = "settings-" + hashlib.sha256(canonical(content).encode()).hexdigest()
+        for tab_of, changes in (("this version", {LOCK: 1}), ("before the update", {"maxCarSlots": 21}),
+                                ("before the update, old switch used", {OLD_LOCK: 0, "maxCarSlots": 21})):
+            with self.subTest(tab_of):
+                self.write_cfg("settings", content)
+                tab = self.load("settings") if tab_of == "this version" else {"version": old_version, "base": content}
+                data = {**tab["base"], **changes}
+                for slots in (changes.get("maxCarSlots", 20), 22):  # two saves in a row
+                    data = {**data, "maxCarSlots": slots}
+                    r = self.save(tab, data, list(changes), "settings")
+                    self.assertEqual(r.status_code, 200, r.text)
+                    self.assertEqual(self.file("settings"), {k: v for k, v in data.items() if k != OLD_LOCK})
+                    self.assert_version_of_the_file(r.json()["version"])
+                    tab = {"version": r.json()["version"], "base": data}
+
+    def test_a_real_change_is_still_asked_about_beside_the_old_lock_name(self):
+        content = {**SETTINGS, OLD_LOCK: 1}
+        data = {**content, "maxCarSlots": 21}
+        for choice in ("unconflicted", "all"):
+            with self.subTest(choice):
+                self.write_cfg("settings", content)
+                tab = {"version": self.load("settings")["version"], "base": content}
+                self.write_cfg("settings", {**content, "serverName": "Theirs"})
+                found = self.assert_asked(self.save(tab, data, ["maxCarSlots"], "settings"), self.everything(),
+                                          elsewhere=["serverName"], yours=["maxCarSlots"])
+                r = self.save(tab, data, ["maxCarSlots"], "settings", choice=choice, seen=found["version"])
+                self.assertEqual(r.status_code, 200, r.text)
+                name = "Theirs" if choice == "unconflicted" else "Mine"
+                self.assertEqual(self.file("settings"), {**SETTINGS, "serverName": name, "maxCarSlots": 21})
+                self.assert_version_of_the_file(r.json()["version"])
+
+    def test_a_script_and_a_preset_leave_the_old_lock_name_out(self):
+        for value in (1, "yes"):
+            with self.subTest(value):
+                r = self.client.put("/api/config/settings", json={"data": {**SETTINGS, OLD_LOCK: value}})
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(self.file("settings"), SETTINGS)
+        self.write_cfg("settings", {**SETTINGS, OLD_LOCK: 1})
+        self.write_preset("gt4", {"settings": {"carGroup": "GT4"}})
+        self.assertEqual(self.apply("gt4").status_code, 200)
+        self.assertEqual(self.file("settings"), {**SETTINGS, "carGroup": "GT4"})
+
+    def test_only_server_settings_lose_the_old_lock_name(self):
+        self.write_cfg("event", {**EVENT, OLD_LOCK: 1})
+        self.assertEqual(self.load()["base"], {**EVENT, OLD_LOCK: 1})
+        for value in ([], [OLD_LOCK], OLD_LOCK, 5, None):
+            with self.subTest(value=value):
+                self.write_cfg("settings", json.dumps(value))
+                tab = self.load("settings")
+                self.assertEqual(tab["base"], value)
+                found = self.assert_asked(self.save({**tab, "version": "stale", "base": None}, SETTINGS, [], "settings"),
+                                          self.everything())
+                self.assertEqual(found["state"], "changed")
+                self.assertEqual(self.save(tab, SETTINGS, [], "settings").status_code, 200)
+        self.write_cfg("settings", "{ broken " + OLD_LOCK)
+        r = self.client.get("/api/config/settings")
+        self.assertEqual((r.status_code, r.json()["detail"]["unreadable"]["text"]), (422, "{ broken " + OLD_LOCK))
 
     # ---------- old pages and scripts ----------
     def test_a_save_without_the_check_works_as_before(self):
