@@ -1487,7 +1487,7 @@ parse(HTML, document);
 - A failed Docker action returns HTTP 200 with `ok: false`.
 =======
 - A failed Docker action returns HTTP 200 with `ok: false`.
-- Every request but three is refused with 401 while `<data>/auth.json` is missing. A test with a data folder of its own needs `set_password()` first.
+- While `<data>/auth.json` is missing, all a session can do is open `/new-password`, change the password and sign out. Other API requests get 401, other pages lead to `/new-password`. A test with a data folder of its own needs `set_password()` first.
 - A 401 from the API sends the page to `/login`. Use another status for anything but "not signed in".
 >>>>>>>
 ```
