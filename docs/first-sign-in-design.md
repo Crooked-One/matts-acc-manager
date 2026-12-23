@@ -12,6 +12,7 @@ What never happens:
 
 - A request other than those three reaches its route while the login is admin / admin.
 - A session that the change ended comes back, not even after a restart or a failed write.
+- A session that is being ended gets a request through while the change is saved.
 - Someone gets a session with admin / admin while that password is being replaced.
 - A password reaches a log, an answer or an address.
 
@@ -32,6 +33,7 @@ What the user decides is in the UX, section 9. These are all by the design.
 | Session after the change | Keeps its token | A new token. If the answer is lost, the browser has only the old one, and sending the same password again could not open the app (UX-6) |
 | The same password sent again | Accepted only with a valid session, and only if it is the stored password. Nothing is written | Remember the last request. It would be lost at a restart |
 | Simultaneous requests | One lock in `AuthManager`, also held while signing in. Uvicorn runs one process | A lock for the change only. A sign-in with admin / admin that was checked just before the change would get its session just after it |
+| Requests during the change | They do not wait. The middleware asks one question, `access()`: first whether a change is required, then whether this session is the one that stays (`_staying`), then whether it exists. The other sessions leave memory only after both files are written | Remove the other sessions from memory before writing, and put them back after a failure. It needs the same order of questions, now in the middleware. While a change fails, others would briefly count as signed out: they would get the sign-in page, and a Sign Out at that moment would be lost. Asking under the lock would hold up all requests while the disk writes |
 | How the page sends | `fetch()` with JSON | A plain form. What was typed would be gone after an error, "Saving…" would need a script anyway, and other pages could send it (4.4) |
 | Where signing in leads | Straight to `/new-password` while required | To `/`, which leads there too. A browser may still hold a copy of `/` from before the update and show it without asking. Signing in would then lead back to signing in |
 | Wrong Current Password | 403 instead of 401 | Leave 401 and make an exception in `api()`. Tabs with the old `app.js` would still jump |
@@ -72,7 +74,7 @@ Apply the code of sections 4 to 6 with `python3 docs/qa_run.py apply docs/first-
 
 ### 4.1 `app/auth.py`
 
-`must_change_password()` is asked on each request. `set_first_password()` is the change. `sign_in()` checks the password and starts the session as one step. `_write()` replaces the code that `set_password()` had for itself.
+`must_change_password()` is asked on each request. `set_first_password()` is the change. `access()` is what the middleware asks on each request, also during the change. `sign_in()` checks the password and starts the session as one step. `_write()` replaces the code that `set_password()` had for itself.
 
 ```python file=app/auth.py
 <<<<<<<
@@ -108,6 +110,8 @@ import threading
         # Held while a session starts or ends and during the first password change, so that
         # nobody gets in with the default password while it is being replaced
         self._lock = threading.RLock()
+        # During that change: the one session that will remain
+        self._staying: str | None = None
 >>>>>>>
 <<<<<<<
             self.sessions_file.parent.mkdir(parents=True, exist_ok=True)
@@ -238,7 +242,9 @@ import threading
           "changed"   done; the login is admin with the new password
           "repeated"  this password is already in place: the answer to the first try was lost
           "refused"   nothing was changed: the session has ended, or someone was faster
-        Raises OSError when a file cannot be written. Nothing has changed then."""
+        Raises OSError when a file cannot be written. Nothing has changed then.
+        The other sessions stay in memory until both files are written, so that a failure cannot
+        lose them. access() keeps them out meanwhile."""
         with self._lock:
             user = self.session_user(token)
             if not user:
@@ -247,15 +253,18 @@ import threading
                 return "repeated" if self.verify(user, new_password) else "refused"
             # The session may have another name, from a version that read it from the environment
             only = {token: {**self._sessions[token], "user": DEFAULT_USER}}
+            self._staying = token
             try:
                 # The sessions first: if it stops in between, people have to sign in again. The
                 # other way round, sessions that were ended would come back at a restart.
                 self._write((self.sessions_file, json.dumps(only)),
                             (self.auth_file, self._record(DEFAULT_USER, new_password)))
+                self._sessions = only
             except BaseException:
                 self._save_sessions()  # the others, in case their file was already replaced
                 raise
-            self._sessions = only
+            finally:
+                self._staying = None  # only after the others are gone
             return "changed"
 
     # ---------- sessions ----------
@@ -273,6 +282,22 @@ import threading
             self._save_sessions()
 >>>>>>>
 <<<<<<<
+    def destroy_session(self, token: str | None) -> None:
+=======
+    def access(self, token: str | None) -> tuple[str | None, bool]:
+        """The user of this session, or None, and whether the password must be changed first.
+        Asked on every request, also while set_first_password() runs, and without waiting for it.
+        The order matters. When no change is required, auth.json is in place, so the sessions
+        that the change ends are either gone or kept out by _staying. Asked the other way
+        round, one of them could still be found just before and get in just after."""
+        must_change = self.must_change_password()
+        if not must_change and self._staying not in (None, token):
+            return None, False
+        return self.session_user(token), must_change
+
+    def destroy_session(self, token: str | None) -> None:
+>>>>>>>
+<<<<<<<
         if token and self._sessions.pop(token, None) is not None:
             self._save_sessions()
 =======
@@ -282,7 +307,18 @@ import threading
 >>>>>>>
 ```
 
-If the second replace in `set_first_password()` fails, `_save_sessions()` puts the other sessions back into the file. In memory they were never gone. Should that fail as well, they are gone after the next restart, and people sign in again with admin / admin.
+If the second replace in `set_first_password()` fails, `_save_sessions()` puts the other sessions back into the file. In memory they were never gone, under their own names, the submitting one included. Should that fail as well, they are gone after the next restart, and people sign in again with admin / admin.
+
+What a request gets while the change runs. The submitting session is A, any other is B:
+
+| Moment | `access()` | A | B |
+| --- | --- | --- | --- |
+| Until `auth.json` is replaced | Change required | Only the three paths | Only the three paths |
+| `auth.json` replaced, sessions still in memory | Not required, `_staying` is A | The app | Refused, as signed out |
+| Sessions replaced, `_staying` cleared | Not required | The app | Refused, as signed out |
+| After a failure at any step | Change required | As before the change | As before the change |
+
+A sign-in, a sign-out or a second change waits for the lock. After a failure it then goes on as if there had been no first change.
 
 ### 4.2 `app/main.py`
 
@@ -352,9 +388,10 @@ _FIRST_PASSWORD_PATHS = {"/new-password", "/api/auth/first-password", "/logout"}
             return JSONResponse({"detail": "Not authenticated"}, status_code=401)
         return RedirectResponse("/login", status_code=303)
 =======
-        if not auth.session_user(request.cookies.get(COOKIE_NAME)):
+        user, must_change = auth.access(request.cookies.get(COOKIE_NAME))
+        if not user:
             detail, page = "Not authenticated", "/login"
-        elif path not in _FIRST_PASSWORD_PATHS and auth.must_change_password():
+        elif must_change and path not in _FIRST_PASSWORD_PATHS:
             detail, page = "The default password must be changed first", "/new-password"
         else:
             return await call_next(request)
@@ -494,6 +531,7 @@ A system error names a cause and sometimes a file. The password is never part of
 
 - `main.auth` and everything that uses it must keep `auth.json` missing and damaged apart. Never use `exists()` for this: it answers "no" to errors that mean "damaged".
 - `log.exception()` or `%r` of a request body would put a password into the log. Log the `OSError` only.
+- In `access()`, ask whether a change is required before anything about the session. In `set_first_password()`, set `_staying` before the write and clear it after the sessions are replaced. Any other order lets an ended session in for a moment. A route that only `session_user()` protects would have the same gap, so leave that to the middleware.
 - 401 means "not signed in" to `app.js`. No route may use it for anything else.
 - The page is also served as `/static/new-password.html`, like the other two pages. The form does nothing there that it would not do at its own address, since the server decides.
 
@@ -1130,6 +1168,43 @@ class FirstPasswordTest(AuthTestCase):
         self.assertEqual(found, [None])
         self.assertEqual(len(self.stored()), 1)
 
+    def test_an_ended_session_gets_nothing_while_the_change_is_written(self):
+        """Asked at every step, from before the first file is replaced until after the last."""
+        browsers = [self.new_client(), self.signed_in_as("admin")]
+        browsers[0].cookies.set(COOKIE_NAME, self.client.cookies[COOKIE_NAME])
+        replace, seen = os.replace, []
+
+        def look():
+            seen.append([c.get("/api/auth/me").status_code for c in browsers])
+
+        def replace_and_look(source, target):
+            look()
+            replace(source, target)
+            look()
+
+        with mock.patch("app.auth.os.replace", replace_and_look):
+            self.assertEqual(self.first().status_code, 200)
+        self.assertEqual(seen, [[401, 401], [401, 401], [401, 401], [200, 401]])
+
+    def test_a_request_during_which_the_change_happens_is_refused(self):
+        """The middleware asks two questions. The whole change fits between them, or after both."""
+        for question in ("session_user", "must_change_password"):
+            with self.subTest(question):
+                (self.dir / "auth.json").unlink(missing_ok=True)
+                staying, other = main.auth.create_session("admin"), self.signed_in_as("admin")
+                real, outcome = getattr(main.auth, question), []
+
+                def answer_then_change(*args):
+                    answer = real(*args)
+                    asked.stop()
+                    outcome.append(main.auth.set_first_password(staying, NEW))
+                    return answer
+
+                asked = mock.patch.object(main.auth, question, answer_then_change)
+                asked.start()
+                r = other.get("/api/auth/me")
+                self.assertEqual((outcome, r.status_code), (["changed"], 401))
+
     # ---------- failures ----------
     def test_a_failed_write_changes_nothing(self):
         other = self.signed_in_as("admin")
@@ -1154,6 +1229,49 @@ class FirstPasswordTest(AuthTestCase):
             self.assertEqual(list(self.files()), ["sessions.json"])  # no temporary files
         self.assert_still_required(self.client, other)
         self.assertEqual(self.first().status_code, 200)
+
+    def test_a_change_that_fails_leaves_every_session_alone(self):
+        """Whichever file operation fails. A sign-in and a sign-out that had to wait count as usual."""
+        self.client = self.signed_in_as(USER)  # it must not keep the name that the change gives it
+        other = self.signed_in_as("admin")
+        for step, failing in (("fsync", 1), ("fsync", 2), ("replace", 1), ("replace", 2)):
+            with self.subTest(step=step, failing=failing):
+                expected = self.stored()
+                leaving = main.auth.create_session("admin")
+                real, calls, during, came = getattr(os, step), [], [], []
+                waiting = [threading.Thread(target=lambda: came.append(main.auth.sign_in("admin", "admin"))),
+                           threading.Thread(target=main.auth.destroy_session, args=(leaving,))]
+
+                def fail(*args):
+                    calls.append(args)
+                    if len(calls) != failing:
+                        return real(*args)
+                    for t in waiting:
+                        t.start()
+                        t.join(0.05)  # as far as it gets
+                    # Refused as before the change. The page then opens /login
+                    during.extend(other.get(path) for path in ("/api/config", "/login"))
+                    raise OSError(28, "No space left on device")
+
+                with mock.patch(f"app.auth.os.{step}", fail), self.assertLogs("uvicorn.error", "ERROR"):
+                    self.assertEqual(self.first().status_code, 500)
+                    for t in waiting:
+                        t.join()
+                self.assertEqual(during[0].json(), {"detail": "The default password must be changed first"})
+                self.assertEqual(during[1].headers["location"], "/new-password")
+                self.assertEqual({t: s["user"] for t, s in self.stored().items()},
+                                 {**{t: s["user"] for t, s in expected.items()}, came[0]: "admin"})
+                self.assertEqual(main.auth._sessions, self.stored())
+                for _ in range(2):  # at once and after a restart
+                    for client in (self.client, other):
+                        self.assertEqual(client.get("/login").headers["location"], "/new-password")
+                    self.assertEqual(main.auth.session_user(self.client.cookies[COOKIE_NAME]), USER)
+                    main.auth.set_password("admin", NEW)  # as if auth.json came back from a backup
+                    self.assertEqual((self.me(), self.me(other)), (USER, "admin"))
+                    (self.dir / "auth.json").unlink()
+                    self.restart()
+        self.assertEqual(self.first().status_code, 200)
+        self.assertEqual((self.me(), self.me(other)), ("admin", None))
 
     def test_the_sessions_end_before_the_password_changes(self):
         """If the app is killed in between, people sign in again. The other way round, sessions
@@ -1503,10 +1621,10 @@ Two places in the README that UX 5.7 does not name change as well: the row "Logi
 | # | Where | Tested by |
 | --- | --- | --- |
 | UX-1 | `must_change_password()` | `test_only_a_missing_password_file_means_the_default_login`, `test_the_change_opens_the_app_for_this_session_only` (file deleted) |
-| UX-2 | `AuthMiddleware`, `_FIRST_PASSWORD_PATHS` | `test_every_route_but_three_is_refused_and_does_nothing` goes through the app's own list of routes, so a new route is included |
+| UX-2 | `AuthMiddleware`, `_FIRST_PASSWORD_PATHS`, `access()` | `test_an_ended_session_gets_nothing_while_the_change_is_written`, `test_a_request_during_which_the_change_happens_is_refused`; test plan, group H. `test_every_route_but_three_is_refused_and_does_nothing` goes through the app's own list of routes, so a new route is included |
 | UX-3 | `set_first_password()` | `test_the_change_opens_the_app_for_this_session_only` |
 | UX-4 | `set_first_password()`, `only` | `test_a_session_with_an_old_name_becomes_admin`, with a later change in the Account tab |
-| UX-5 | `_write()`, order of files | `test_the_change_opens…`, `test_a_failed_write_changes_nothing`, `test_the_sessions_end_before_the_password_changes`, `test_nobody_gets_in_with_the_default_password_during_the_change` |
+| UX-5 | `_write()`, order of files; `access()` | `test_the_change_opens…`, the tests and group H of UX-2, `test_a_failed_write_changes_nothing`, `test_a_change_that_fails_leaves_every_session_alone`, `test_the_sessions_end_before_the_password_changes`, `test_nobody_gets_in_with_the_default_password_during_the_change` |
 | UX-6 | `set_first_password()`, `_lock`; the page's disabled buttons | `test_only_the_first_password_counts`, `test_simultaneous_submissions`; test plan |
 | UX-7 | `_check_new_password()` | `test_a_password_that_is_not_allowed_changes_nothing`, `test_a_refused_change_leaves_the_password_alone` |
 | UX-8 | `_password_failures()`, `_write()` | `test_a_failed_write_changes_nothing`, `test_a_password_change_that_fails_says_so_and_logs_the_reason`; test plan for a server without an answer |

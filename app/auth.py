@@ -55,6 +55,8 @@ class AuthManager:
         # Held while a session starts or ends and during the first password change, so that
         # nobody gets in with the default password while it is being replaced
         self._lock = threading.RLock()
+        # During that change: the one session that will remain
+        self._staying: str | None = None
         try:
             self._persisted()
         except AuthFileDamaged:
@@ -193,7 +195,9 @@ class AuthManager:
           "changed"   done; the login is admin with the new password
           "repeated"  this password is already in place: the answer to the first try was lost
           "refused"   nothing was changed: the session has ended, or someone was faster
-        Raises OSError when a file cannot be written. Nothing has changed then."""
+        Raises OSError when a file cannot be written. Nothing has changed then.
+        The other sessions stay in memory until both files are written, so that a failure cannot
+        lose them. access() keeps them out meanwhile."""
         with self._lock:
             user = self.session_user(token)
             if not user:
@@ -202,15 +206,18 @@ class AuthManager:
                 return "repeated" if self.verify(user, new_password) else "refused"
             # The session may have another name, from a version that read it from the environment
             only = {token: {**self._sessions[token], "user": DEFAULT_USER}}
+            self._staying = token
             try:
                 # The sessions first: if it stops in between, people have to sign in again. The
                 # other way round, sessions that were ended would come back at a restart.
                 self._write((self.sessions_file, json.dumps(only)),
                             (self.auth_file, self._record(DEFAULT_USER, new_password)))
+                self._sessions = only
             except BaseException:
                 self._save_sessions()  # the others, in case their file was already replaced
                 raise
-            self._sessions = only
+            finally:
+                self._staying = None  # only after the others are gone
             return "changed"
 
     # ---------- sessions ----------
@@ -239,6 +246,17 @@ class AuthManager:
             self._sessions.pop(token, None)
             return None
         return s["user"]
+
+    def access(self, token: str | None) -> tuple[str | None, bool]:
+        """The user of this session, or None, and whether the password must be changed first.
+        Asked on every request, also while set_first_password() runs, and without waiting for it.
+        The order matters. When no change is required, auth.json is in place, so the sessions
+        that the change ends are either gone or kept out by _staying. Asked the other way
+        round, one of them could still be found just before and get in just after."""
+        must_change = self.must_change_password()
+        if not must_change and self._staying not in (None, token):
+            return None, False
+        return self.session_user(token), must_change
 
     def destroy_session(self, token: str | None) -> None:
         with self._lock:

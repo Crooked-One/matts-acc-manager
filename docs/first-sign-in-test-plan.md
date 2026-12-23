@@ -22,7 +22,7 @@ python3 docs/qa_server.py stop
 ## 2. Check first
 
 - **While the login is admin / admin, a signed-in session can do three things and no more** (A1 to A4). The reason for the issue.
-- **The change ends every other session, and they stay ended after a restart** (A6 to A8).
+- **The change ends every other session, and they stay ended after a restart** (A6 to A8). None of their requests gets through while it is saved (H).
 - **A damaged `auth.json` is never taken as missing** (C1 to C5). Otherwise anyone could get in with admin / admin.
 - **A failed write leaves everything as it was and says why in the container log** (B3 to B5, B7).
 
@@ -38,7 +38,7 @@ Then the Python tests and every plan, side by side. All must pass:
 python3 docs/qa_run.py all
 ```
 
-`test_auth.py` covers every route and rule of the server, simultaneous changes, the order of the two writes and failures between them. The checks below use a real process, real files and the real pages.
+`test_auth.py` covers every route and rule of the server, simultaneous changes, requests at every step of the change, the order of the two writes and failures between them. The checks below use a real process, real files and the real pages.
 
 ### A. The forced change on the running server
 
@@ -366,6 +366,18 @@ t "G2 the template does not offer them" "template: []" "$(sed -n 1p .qa/offered.
 t "G2 the README names them only for updates and as a cause of a refused password" "README: ['**Updating from a versi', '- **The right password ']" "$(sed -n 2p .qa/offered.txt)"
 ```
 
+### H. A session that keeps sending while it is ended
+
+[ended_session.py](qa_fixtures/ended_session.py) signs in twice, lets one session send without pause on some connections, and changes the password with the other. Every request of the first must be refused. This depends on timing, so a run that passes proves little by itself: `test_auth.py` has the same without luck. For a thorough run after a change to `app/auth.py` or the middleware, use `python3 docs/qa_fixtures/ended_session.py 200 1 2 4` with a running copy, then `reset ""`.
+
+```sh
+python3 docs/qa_server.py start "" >/dev/null; . .qa/env.sh; . docs/qa_fixtures/first_sign_in.sh; fresh
+python3 docs/qa_fixtures/ended_session.py 20 2 4 > .qa/ended.txt 2>/dev/null
+for n in 2 4; do
+  t "H1 nothing got through on $n connections" "$n connections: got through in 0 of 20 changes, 0 restarts" "$(grep "^$n " .qa/ended.txt)"
+done
+```
+
 ### Behaviour that must not change
 
 | UX | Checked by |
@@ -412,4 +424,4 @@ Before W5 and W6, read `history.length` and note it: the pane's own Back button 
 
 ## 6. Report
 
-Report in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Put longer notes in `.claude/run/qa.md`, because `clean` deletes `.qa/`. Do not record results in this plan. Blockers: anything in group A, a damaged file that lets someone in, a password in a log, and a form that still works after the change.
+Report in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Put longer notes in `.claude/run/qa.md`, because `clean` deletes `.qa/`. Do not record results in this plan. Blockers: anything in groups A and H, a damaged file that lets someone in, a password in a log, and a form that still works after the change.

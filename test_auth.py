@@ -633,6 +633,43 @@ class FirstPasswordTest(AuthTestCase):
         self.assertEqual(found, [None])
         self.assertEqual(len(self.stored()), 1)
 
+    def test_an_ended_session_gets_nothing_while_the_change_is_written(self):
+        """Asked at every step, from before the first file is replaced until after the last."""
+        browsers = [self.new_client(), self.signed_in_as("admin")]
+        browsers[0].cookies.set(COOKIE_NAME, self.client.cookies[COOKIE_NAME])
+        replace, seen = os.replace, []
+
+        def look():
+            seen.append([c.get("/api/auth/me").status_code for c in browsers])
+
+        def replace_and_look(source, target):
+            look()
+            replace(source, target)
+            look()
+
+        with mock.patch("app.auth.os.replace", replace_and_look):
+            self.assertEqual(self.first().status_code, 200)
+        self.assertEqual(seen, [[401, 401], [401, 401], [401, 401], [200, 401]])
+
+    def test_a_request_during_which_the_change_happens_is_refused(self):
+        """The middleware asks two questions. The whole change fits between them, or after both."""
+        for question in ("session_user", "must_change_password"):
+            with self.subTest(question):
+                (self.dir / "auth.json").unlink(missing_ok=True)
+                staying, other = main.auth.create_session("admin"), self.signed_in_as("admin")
+                real, outcome = getattr(main.auth, question), []
+
+                def answer_then_change(*args):
+                    answer = real(*args)
+                    asked.stop()
+                    outcome.append(main.auth.set_first_password(staying, NEW))
+                    return answer
+
+                asked = mock.patch.object(main.auth, question, answer_then_change)
+                asked.start()
+                r = other.get("/api/auth/me")
+                self.assertEqual((outcome, r.status_code), (["changed"], 401))
+
     # ---------- failures ----------
     def test_a_failed_write_changes_nothing(self):
         other = self.signed_in_as("admin")
@@ -657,6 +694,49 @@ class FirstPasswordTest(AuthTestCase):
             self.assertEqual(list(self.files()), ["sessions.json"])  # no temporary files
         self.assert_still_required(self.client, other)
         self.assertEqual(self.first().status_code, 200)
+
+    def test_a_change_that_fails_leaves_every_session_alone(self):
+        """Whichever file operation fails. A sign-in and a sign-out that had to wait count as usual."""
+        self.client = self.signed_in_as(USER)  # it must not keep the name that the change gives it
+        other = self.signed_in_as("admin")
+        for step, failing in (("fsync", 1), ("fsync", 2), ("replace", 1), ("replace", 2)):
+            with self.subTest(step=step, failing=failing):
+                expected = self.stored()
+                leaving = main.auth.create_session("admin")
+                real, calls, during, came = getattr(os, step), [], [], []
+                waiting = [threading.Thread(target=lambda: came.append(main.auth.sign_in("admin", "admin"))),
+                           threading.Thread(target=main.auth.destroy_session, args=(leaving,))]
+
+                def fail(*args):
+                    calls.append(args)
+                    if len(calls) != failing:
+                        return real(*args)
+                    for t in waiting:
+                        t.start()
+                        t.join(0.05)  # as far as it gets
+                    # Refused as before the change. The page then opens /login
+                    during.extend(other.get(path) for path in ("/api/config", "/login"))
+                    raise OSError(28, "No space left on device")
+
+                with mock.patch(f"app.auth.os.{step}", fail), self.assertLogs("uvicorn.error", "ERROR"):
+                    self.assertEqual(self.first().status_code, 500)
+                    for t in waiting:
+                        t.join()
+                self.assertEqual(during[0].json(), {"detail": "The default password must be changed first"})
+                self.assertEqual(during[1].headers["location"], "/new-password")
+                self.assertEqual({t: s["user"] for t, s in self.stored().items()},
+                                 {**{t: s["user"] for t, s in expected.items()}, came[0]: "admin"})
+                self.assertEqual(main.auth._sessions, self.stored())
+                for _ in range(2):  # at once and after a restart
+                    for client in (self.client, other):
+                        self.assertEqual(client.get("/login").headers["location"], "/new-password")
+                    self.assertEqual(main.auth.session_user(self.client.cookies[COOKIE_NAME]), USER)
+                    main.auth.set_password("admin", NEW)  # as if auth.json came back from a backup
+                    self.assertEqual((self.me(), self.me(other)), (USER, "admin"))
+                    (self.dir / "auth.json").unlink()
+                    self.restart()
+        self.assertEqual(self.first().status_code, 200)
+        self.assertEqual((self.me(), self.me(other)), ("admin", None))
 
     def test_the_sessions_end_before_the_password_changes(self):
         """If the app is killed in between, people sign in again. The other way round, sessions

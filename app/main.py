@@ -107,9 +107,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
             return await call_next(request)
-        if not auth.session_user(request.cookies.get(COOKIE_NAME)):
+        user, must_change = auth.access(request.cookies.get(COOKIE_NAME))
+        if not user:
             detail, page = "Not authenticated", "/login"
-        elif path not in _FIRST_PASSWORD_PATHS and auth.must_change_password():
+        elif must_change and path not in _FIRST_PASSWORD_PATHS:
             detail, page = "The default password must be changed first", "/new-password"
         else:
             return await call_next(request)
