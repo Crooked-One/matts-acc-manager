@@ -10,7 +10,35 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/acc-manager
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12" # the version in the Dockerfile
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      # test_auth_flow.py is left out: it needs a running server. test_helpers.py holds no tests.
+      - name: Run the Python tests
+        run: python -m unittest test_config_rules test_preset_transfer test_config_save
+
+      - name: Test sign-in, sessions and the password change
+        run: python test_auth.py
+
+      - name: Test live data and the game server API client
+        run: python test_live.py
+
   build:
+    needs: test # a failed test stops the image from being published
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -18,13 +46,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -32,7 +60,7 @@ jobs:
 
       - name: Extract metadata (tags, labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -41,7 +69,7 @@ jobs:
             type=sha,prefix=
 
       - name: Build and push
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
@@ -49,11 +77,3 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Make package public
-        continue-on-error: true
-        run: |
-          gh api -X PATCH "users/${{ github.actor }}/packages/container/${IMAGE_NAME#*/}/visibility" \
-            -f visibility=public
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
