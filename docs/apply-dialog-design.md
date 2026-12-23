@@ -40,13 +40,13 @@ What never happens:
 | Unsaved edits | Each tab can say whether it holds any. The warning names the tabs | Compare each form with the file. Forms add defaults, so untouched tabs would be named too | User (warning), Design (how) |
 | Which tabs lose their edits | All of them, as today, also those the preset does not touch | Reload only the sections the preset has. Better, but a change of its own | Design |
 | Admin ticks | Warn when a driver ticked in the live list is not ticked in the preset's list | Say it for every preset with an entry list. That is wrong for presets saved on this server, which keep their ticks | User (only when it applies), Design (rule) |
-| Closing while work is running | Not possible: Escape does nothing until the result is in. A restart that Docker does not answer takes 15 seconds. If the server never answers at all, reloading the page is the way out | Let it close, as today. The user could then type in a tab that is about to reload, which is what breaks #39 | Design |
+| Closing while work is running | Not possible: Escape does nothing until the result is in. A restart that Docker does not answer takes 45 seconds. If the server never answers at all, reloading the page is the way out | Let it close, as today. The user could then type in a tab that is about to reload, which is what breaks #39 | Design |
 | Second click of a double click | Presses no button of the dialog, not even Cancel or Close | Guard only the buttons that write. A double click on Import could then cancel it, and one on Yes could close a failure message unread | Design |
 | Failures after the question | Stay in the dialog until closed | A toast, as Apply uses today. It disappears after 3.5 seconds | Design |
 | Server not running | Yes is disabled, in a different colour, with a warning that says why | Let Yes start it, because Docker's restart does that | User |
 | Which states count as not running | Docker answers and says `Running: false`: created, exited, dead, removing. Paused and restarting containers count as running, as in Docker | Go by the status text. A new or unknown word would then need a guess | Design |
 | State not known | Yes stays enabled and nothing is said about the server. If the restart then fails, the dialog says so | Disable Yes. A slow or failed status answer does not mean that the server is stopped, and would block a restart that may well work | Design |
-| Waiting for the state | 2 seconds at most, then it counts as not known | Wait for the app's own Docker limit, 15 seconds. Too long for a dialog to open | Design |
+| Waiting for the state | 2 seconds at most, then it counts as not known | Wait for the app's own Docker limit for a status request, 15 seconds. Too long for a dialog to open | Design |
 | Server stops while the dialog is open | Yes asks for the state again before it writes anything. If the server is not running, nothing is saved, applied or started, and the question comes back with Yes disabled | Apply and skip the restart. That is not what the user chose | Design |
 | Preset with no race settings | The dialog says that applying it changes nothing. The buttons still do what they say | Hide Yes. A special case for a rare card | Design |
 
@@ -865,7 +865,7 @@ In a browser, because the command line has no layout, focus or keyboard:
 Already in the code. Do not fix them as part of this feature.
 
 - **#23:** an apply can stop between two files. The dialog says that some settings may have changed, and the tabs show what is there.
-- **#24:** a slow restart that succeeds is still reported as "not confirmed" after 15 seconds.
+- **#24** (since fixed): a slow restart that succeeds was reported as "not confirmed" after 15 seconds. The app now waits 45 seconds for a start, stop or restart.
 - **#36:** after "No, Apply Only", nothing but the message says that the settings are not live.
 - **#41:** a good status with an unreadable answer to the *apply* still counts as done, so Yes goes on to restart. For the check and the save of an import it is now an error, because an older preset with the same name could be applied otherwise.
 - Text typed in repair mode is lost as soon as the user leaves the tab and comes back, with or without a preset.
