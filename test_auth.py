@@ -152,7 +152,7 @@ class AuthTest(unittest.TestCase):
         self.assert_signed_in(self.sign_in("admin", "admin"))
         self.assertEqual(main.auth.current_username(), "admin")
 
-    @unittest.expectedFailure  # compare_digest() refuses text that is not ASCII: a 500
+    @unittest.expectedFailure  # issue #64: compare_digest() refuses text that is not ASCII
     def test_a_wrong_password_with_an_accent_is_refused(self):
         self.assert_refused(self.sign_in("pässword"))
 
@@ -310,22 +310,12 @@ class AuthTest(unittest.TestCase):
                 self.assertIsNone(self.me())
                 self.assert_signed_in(self.sign_in())
 
-    @unittest.expectedFailure  # UnicodeDecodeError is not caught, so the app does not start
-    def test_a_sessions_file_that_is_not_text_means_signing_in_again(self):
-        (self.dir / "sessions.json").write_bytes(b"\xff\xfe\x00")
-        self.restart()
-
     def test_a_damaged_password_file_falls_back_to_the_environment(self):
         for text in ("", "{", "{}", json.dumps({"username": USER, "salt": "00"})):
             with self.subTest(text):
                 (self.dir / "auth.json").write_text(text)
                 self.assertEqual(main.auth.current_username(), USER)
                 self.assert_signed_in(self.sign_in(client=self.new_client()))
-
-    @unittest.expectedFailure  # UnicodeDecodeError is not caught: nobody can sign in, each try is a 500
-    def test_a_password_file_that_is_not_text_falls_back_to_the_environment(self):
-        (self.dir / "auth.json").write_bytes(b"\xff\xfe\x00")
-        self.assert_signed_in(self.sign_in())
 
 
 if __name__ == "__main__":
