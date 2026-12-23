@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -94,6 +95,10 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(detail["count"], len(settings))
         return detail
 
+    def assert_everything_loads(self):
+        for path in ("/api/presets", "/api/config", "/api/live"):
+            self.assertEqual(self.client.get(path).status_code, 200, path)
+
     def corrupt(self, section, text="not json"):
         (DATA / "cfg" / CONFIG_FILES[section]).write_bytes(("\ufeff" + text).encode("utf-16-le"))
 
@@ -117,8 +122,24 @@ class ConfigRulesTest(unittest.TestCase):
             with self.subTest(data):
                 detail = self.assert_refused(self.put(section, data), *settings)
                 self.assertTrue(all(p["section"] == section for p in detail["problems"]))
+                self.assertTrue(detail["message"].startswith("Nothing was saved"))
+        r = self.put("bop", [1, 2])
+        self.assertEqual(r.status_code, 422, r.text)
         self.assertEqual(self.live(), before)
         self.assertEqual(self.backups(), [])
+
+    def test_a_section_saves_back_as_it_was_read(self):
+        before = self.live()
+        for section in CONFIG_FILES:
+            with self.subTest(section):
+                r = self.put(section, self.client.get(f"/api/config/{section}").json())
+                self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.live(), before)
+
+    def test_names_of_unknown_settings_are_not_checked(self):
+        data = {**FORMS["event"], "futureRain": 500, "future": {"rain": 5}}
+        self.assertEqual(self.put("event", data).status_code, 200)
+        self.assertEqual(self.client.get("/api/config/event").json(), data)
 
     def test_forms_defaults_and_unknown_keys_still_save(self):
         for section in CONFIG_FILES:
@@ -163,55 +184,134 @@ class ConfigRulesTest(unittest.TestCase):
                     self.assert_refused(self.put(section, build(value)), setting)
         self.assertEqual(self.live(), before)
 
-    # section, name of the row's list or None, setting, accepted values, refused values
+    # section, name of the row's list or None, setting, accepted values, refused values, message.
+    # edge_values() adds the values on the limits that the message names and just outside them.
     LIMITS = [
-        ("configuration", None, "maxConnections", (1, 85, 5000), (0, -1)),
-        ("settings", None, "maxCarSlots", (1, 60), (0, -1)),
-        ("settings", None, "trackMedalsRequirement", (-1, 0, 3, 3.0), (-2, 4, 1.5)),
-        ("settings", None, "safetyRatingRequirement", (-1, 0, 99), (-2, 100, 50.5)),
-        ("settings", None, "racecraftRatingRequirement", (-1, 0, 99), (-2, 100, 50.5)),
-        ("settings", None, "formationLapType", (0, 1, 2, 3, 4, 5), (-1, 6, 1.5)),
-        ("settings", None, "latencyStrategy", (-1, 0, 9), ()),
-        ("event", None, "preRaceWaitingTimeSeconds", (5, 30, 300), (4, 0, -1)),
-        ("event", None, "sessionOverTimeSeconds", (0, 185), (-1,)),
-        ("event", None, "postQualySeconds", (0, 120), (-1,)),
-        ("event", None, "postRaceSeconds", (0, 200), (-1,)),
-        ("event", None, "ambientTemp", (-30, 5, 70, 21.5), ()),
-        ("event", None, "cloudLevel", (0, 0.25, 0.37, 0.30000001192092896, 1, 1.0), (-0.1, 1.01, 5)),
-        ("event", None, "rain", (0, 0.0, 0.45, 1), (-0.1, 1.01, 5)),
-        ("event", None, "weatherRandomness", (0, 7, 7.0), (-1, 8, 2.5)),
-        ("event", "sessions", "hourOfDay", (0, 23, 10.0), (-1, 24, 40, 10.5)),
-        ("event", "sessions", "dayOfWeekend", (1, 3), (0, 4, 1.5)),
-        ("event", "sessions", "timeMultiplier", (0, 24), (-1, 25, 1.5)),
-        ("event", "sessions", "sessionDurationMinutes", (1, 1440, 5000), (0, -5)),
-        ("eventRules", None, "qualifyStandingType", (0, 1, 2, 7), ()),
-        ("eventRules", None, "pitWindowLengthSec", (-1, 0, 600), (-2,)),
-        ("eventRules", None, "driverStintTimeSec", (-1, 0, 4200), (-2,)),
-        ("eventRules", None, "maxTotalDrivingTime", (-1, 0, 4200), (-2,)),
-        ("eventRules", None, "mandatoryPitstopCount", (0, 5), (-1,)),
-        ("eventRules", None, "maxDriversCount", (-1, 1, 5), (-2, 0)),
-        ("eventRules", None, "tyreSetCount", (1, 50), (0, -1)),
-        ("assistRules", None, "stabilityControlLevelMax", (0, 25, 100), (-1, 101)),
-        ("entrylist", "entries", "raceNumber", (-1, 1, 998), (-2, 0, 999, 7.5)),
-        ("entrylist", "entries", "defaultGridPosition", (-1, 0, 1, 60), (-2,)),
-        ("entrylist", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101)),
-        ("entrylist", "entries", "restrictor", (0, 20), (-1, 21)),
-        ("bop", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101)),
-        ("bop", "entries", "restrictor", (0, 20), (-1, 21)),
+        ("configuration", None, "maxConnections", (1, 85, 5000), (0, -1),
+         "must be a number of 1 or more"),
+        ("settings", None, "maxCarSlots", (1, 60), (0, -1),
+         "must be a number of 1 or more"),
+        ("settings", None, "trackMedalsRequirement", (-1, 0, 3, 3.0), (-2, 4, 1.5),
+         "must be a whole number from -1 to 3"),
+        ("settings", None, "safetyRatingRequirement", (-1, 0, 99), (-2, 100, 50.5),
+         "must be a whole number from -1 to 99"),
+        ("settings", None, "racecraftRatingRequirement", (-1, 0, 99), (-2, 100, 50.5),
+         "must be a whole number from -1 to 99"),
+        ("settings", None, "formationLapType", (0, 1, 2, 3, 4, 5), (-1, 6, 1.5),
+         "must be a whole number from 0 to 5"),
+        ("settings", None, "latencyStrategy", (-1, 0, 9), (),
+         "must be a number"),
+        ("event", None, "preRaceWaitingTimeSeconds", (5, 30, 300), (4, 0, -1),
+         "must be a number of 5 or more"),
+        ("event", None, "sessionOverTimeSeconds", (0, 185), (-1,),
+         "must be a number of 0 or more"),
+        ("event", None, "postQualySeconds", (0, 120), (-1,),
+         "must be a number of 0 or more"),
+        ("event", None, "postRaceSeconds", (0, 200), (-1,),
+         "must be a number of 0 or more"),
+        ("event", None, "ambientTemp", (-30, 5, 70, 21.5), (),
+         "must be a number"),
+        ("event", None, "cloudLevel", (0, 0.25, 0.37, 0.30000001192092896, 1, 1.0), (-0.1, 1.01, 5),
+         "must be a number from 0 to 1"),
+        ("event", None, "rain", (0, 0.0, 0.45, 1), (-0.1, 1.01, 5),
+         "must be a number from 0 to 1"),
+        ("event", None, "weatherRandomness", (0, 7, 7.0), (-1, 8, 2.5),
+         "must be a whole number from 0 to 7"),
+        ("event", "sessions", "hourOfDay", (0, 23, 10.0), (-1, 24, 40, 10.5),
+         "must be a whole number from 0 to 23"),
+        ("event", "sessions", "dayOfWeekend", (1, 3), (0, 4, 1.5),
+         "must be a whole number from 1 to 3"),
+        ("event", "sessions", "timeMultiplier", (0, 24), (-1, 25, 1.5),
+         "must be a whole number from 0 to 24"),
+        ("event", "sessions", "sessionDurationMinutes", (1, 1440, 5000), (0, -5),
+         "must be a number of 1 or more"),
+        ("eventRules", None, "qualifyStandingType", (0, 1, 2, 7), (),
+         "must be a number"),
+        ("eventRules", None, "pitWindowLengthSec", (-1, 0, 600), (-2,),
+         "must be a number of -1 or more"),
+        ("eventRules", None, "driverStintTimeSec", (-1, 0, 4200), (-2,),
+         "must be a number of -1 or more"),
+        ("eventRules", None, "maxTotalDrivingTime", (-1, 0, 4200), (-2,),
+         "must be a number of -1 or more"),
+        ("eventRules", None, "mandatoryPitstopCount", (0, 5), (-1,),
+         "must be a number of 0 or more"),
+        ("eventRules", None, "maxDriversCount", (-1, 1, 5), (-2, 0),
+         "must be -1 or a number of 1 or more"),
+        ("eventRules", None, "tyreSetCount", (1, 50), (0, -1),
+         "must be a number of 1 or more"),
+        ("assistRules", None, "stabilityControlLevelMax", (0, 25, 100), (-1, 101),
+         "must be a number from 0 to 100"),
+        ("entrylist", "entries", "raceNumber", (-1, 1, 998), (-2, 0, 999, 7.5),
+         "must be -1 or a whole number from 1 to 998"),
+        ("entrylist", "entries", "defaultGridPosition", (-1, 0, 1, 60), (-2,),
+         "must be a number of -1 or more"),
+        ("entrylist", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101),
+         "must be a number from -40 to 100"),
+        ("entrylist", "entries", "restrictor", (0, 20), (-1, 21),
+         "must be a number from 0 to 20"),
+        ("bop", "entries", "ballastKg", (-40, 0, 2.5, 100), (-41, 101),
+         "must be a number from -40 to 100"),
+        ("bop", "entries", "restrictor", (0, 20), (-1, 21),
+         "must be a number from 0 to 20"),
     ]
 
     def limit_cases(self):
         """Section, whole section data, setting as a problem names it, value, whether it is accepted."""
-        for section, rows, key, good, bad in self.LIMITS:
+        for section, rows, key, good, bad, _ in self.LIMITS:
             for value, ok in [(v, True) for v in good] + [(v, False) for v in bad]:
-                if rows == "sessions":
-                    data = {**FORMS["event"], "sessions": [SESSIONS[0], {**SESSIONS[1], key: value}]}
-                    name = f"Session 2 › {key}"
-                elif rows:
-                    data, name = {"entries": [{}, {key: value}]}, f"Entry 2 › {key}"
-                else:
-                    data, name = {**FORMS[section], key: value}, key
-                yield section, data, name, value, ok
+                yield section, *self.with_value(section, rows, key, value), value, ok
+
+    @staticmethod
+    def with_value(section, rows, key, value):
+        """A whole section with this one value, and the setting as a problem names it."""
+        if rows == "sessions":
+            return {**FORMS["event"], "sessions": [SESSIONS[0], {**SESSIONS[1], key: value}]}, f"Session 2 › {key}"
+        if rows == "drivers":
+            return {"entries": [{"drivers": [{}, {key: value}]}]}, f"Entry 1 › Driver 2 › {key}"
+        if rows:
+            return {"entries": [{}, {key: value}]}, f"Entry 2 › {key}"
+        return {**FORMS[section], key: value}, key
+
+    # Numbers without limits. They must still be numbers.
+    FREE = [
+        ("entrylist", "entries", "forcedCarModel", (-2, 99, 1000), (), "must be a number"),
+        ("entrylist", "drivers", "driverCategory", (-1, 7), (), "must be a number"),
+        ("entrylist", "drivers", "nationality", (-1, 9999), (), "must be a number"),
+        ("bop", "entries", "carModel", (-1, 99), (), "must be a number"),
+        *((section, None, "configVersion", (-1, 0, 99), (), "must be a number") for section in CONFIG_FILES),
+    ]
+
+    @staticmethod
+    def edge_values(message):
+        """Accepted and refused values at the limits that a message names."""
+        found = re.fullmatch(r"must be (?:(-1) or )?a (whole )?number (?:of (-?\d+) or more|from (-?\d+) to (\d+))", message)
+        if not found:
+            return [], []
+        also, whole, *limits = found.groups()
+        low, high = int(limits[0] or limits[1]), limits[2] and int(limits[2])
+        good, bad = [low, float(low), low + 1], [low - 1, low - 0.01]
+        (bad if whole else good).append(low + 0.5)
+        if high is None:
+            good.append(100_000)
+        else:
+            good += [high, float(high)]
+            bad += [high + 1, high + 0.01, high + 0.5]
+        if also:
+            good += [-1, -1.0]
+            bad += [-2, -0.5]
+        return good, bad
+
+    def test_every_number_setting(self):
+        for section, rows, key, good, bad, message in self.LIMITS + self.FREE:
+            more_good, more_bad = self.edge_values(message)
+            self.assertEqual(bool(more_good), message != "must be a number", message)
+            for value in (*good, *more_good):
+                with self.subTest(section=section, setting=key, accepted=value):
+                    self.assertEqual(check(section, self.with_value(section, rows, key, value)[0]), [])
+            for value in (*bad, *more_bad, "7", True, False, None, [1], {}):  # True counts as 1 in Python
+                with self.subTest(section=section, setting=key, refused=value):
+                    data, name = self.with_value(section, rows, key, value)
+                    self.assertEqual(check(section, data), [{"section": section, "setting": name, "message": message}])
 
     def test_limits_when_a_tab_is_saved(self):
         for section, data, name, value, ok in self.limit_cases():
@@ -296,31 +396,79 @@ class ConfigRulesTest(unittest.TestCase):
         self.corrupt("event", json.dumps(bad))
         self.assertEqual(self.client.get("/api/config/event").json(), bad)
         problems = self.client.get("/api/config/event/problems").json()["problems"]
-        self.assertEqual([p["setting"] for p in problems], ["rain"])
+        self.assertEqual(problems, [{"section": "event", "setting": "rain", "message": "must be a number from 0 to 1"}])
+        before = self.live()
         # Blocked until corrected: this tab, presets that touch the file, a preset made from it.
         self.assert_refused(self.put("event", {**bad, "ambientTemp": 20}), "rain")
         self.preset("track", {"event": {"track": "spa"}})
         self.assert_refused(self.client.post("/api/presets/track/apply"), "rain")
         body = {"name": "now", "configs": self.client.get("/api/config").json()}
         self.assert_refused(self.client.post("/api/presets", json=body), "rain")
-        # Not blocked: other tabs, presets that do not touch it, a preset that replaces the value.
-        self.assertEqual(self.put("bop", FORMS["bop"]).status_code, 200)
+        self.assertEqual((self.live(), self.backups()), (before, []))
+        # Not blocked: other tabs, presets that do not touch it, everything that only reads,
+        # a preset that replaces the value.
+        for section in CONFIG_FILES:
+            if section != "event":
+                self.assertEqual(self.put(section, FORMS[section]).status_code, 200, section)
         self.preset("bop", {"bop": {"entries": []}})
-        self.assertEqual(self.client.post("/api/presets/bop/apply").status_code, 200)
+        self.preset("options", {"settings": {"carGroup": "GT4"}})
+        for name in ("bop", "options"):
+            self.assertEqual(self.client.post(f"/api/presets/{name}/apply").status_code, 200, name)
+        self.assertEqual(self.client.get("/api/presets/track/export").status_code, 200)
+        self.assert_everything_loads()
+        self.assertEqual(self.client.get("/api/config/event").json(), bad)
         self.preset("dry", {"event": {"rain": 0}})
         self.assertEqual(self.client.post("/api/presets/dry/apply").status_code, 200)
         self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
+        self.assertEqual(main.store.read("event")["rain"], 0)
+        # And then nothing is blocked. A save corrects the value too.
+        body["configs"] = self.client.get("/api/config").json()
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
+        self.corrupt("event", json.dumps(bad))
+        self.assertEqual(self.put("event", {**bad, "rain": 0.5}).status_code, 200)
+        self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
+
+    def test_a_preset_with_sessions_repairs_a_bad_session(self):
+        bad = {**FORMS["event"], "sessions": [SESSIONS[0], {**SESSIONS[1], "hourOfDay": 40}]}
+        self.corrupt("event", json.dumps(bad))
+        self.preset("track", {"event": {"track": "spa"}})
+        self.assert_refused(self.client.post("/api/presets/track/apply"), "Session 2 › hourOfDay")
+        self.preset("weekend", {"event": {"sessions": SESSIONS}})  # a list is replaced as a whole
+        self.assertEqual(self.client.post("/api/presets/weekend/apply").status_code, 200)
+        self.assertEqual(self.client.get("/api/config/event/problems").json()["count"], 0)
+
+    def test_bad_live_values_that_presets_never_hold(self):
+        self.preset("track", {"event": {"track": "spa"}})
+        self.preset("both", {"event": {"track": "imola"}, "settings": {"carGroup": "GT4"}})  # event comes later
+        for section, key, blocked in (("configuration", "maxConnections", False), ("settings", "maxCarSlots", True)):
+            with self.subTest(key):
+                bad = {**FORMS[section], key: 0}
+                self.corrupt(section, json.dumps(bad))
+                self.assertEqual(self.client.get(f"/api/config/{section}/problems").json()["count"], 1)
+                self.assert_refused(self.put(section, bad), key)
+                before, r = self.live(), self.client.post("/api/presets/both/apply")
+                if blocked:  # a preset that touches the file, also its sections that are fine
+                    self.assert_refused(r, key)
+                    self.assertEqual(self.live(), before)
+                else:
+                    self.assertEqual(r.status_code, 200, r.text)
+                body = {"name": "now", "overwrite": True, "configs": self.client.get("/api/config").json()}
+                self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+                self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
 
     def test_ports(self):
         net = FORMS["configuration"]
         for value in (True, 0, 70000, 9201.0, "9201", None):
             with self.subTest(value):
-                self.assert_refused(self.put("configuration", {**net, "udpPort": value}), "udpPort")
+                detail = self.assert_refused(self.put("configuration", {**net, "udpPort": value}), "udpPort")
+                self.assertEqual(detail["problems"][0]["message"], "must be a whole number from 1 to 65535")
         self.assertEqual(self.put("configuration", {**net, "udpPort": 1, "tcpPort": 65535}).status_code, 200)
 
     def test_required_settings(self):
         net = {k: v for k, v in FORMS["configuration"].items() if k != "maxConnections"}
-        self.assert_refused(self.put("configuration", net), "maxConnections")
+        detail = self.assert_refused(self.put("configuration", net), "maxConnections")
+        self.assertTrue(detail["problems"][0]["message"].startswith("is missing"))
         self.assert_refused(self.put("settings", {"carGroup": "GT3"}), "serverName")
         self.assert_refused(self.put("event", {"sessions": SESSIONS}), "track")
         self.assert_refused(self.put("event", {"track": "spa", "sessions": []}), "sessions")
@@ -330,6 +478,14 @@ class ConfigRulesTest(unittest.TestCase):
         # Presets hold parts of sections: no required settings there.
         body = {"name": "part", "configs": {"event": {"track": "spa"}}}
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+
+    def test_server_name_that_is_blank(self):
+        before = self.live()
+        for name in ("", "  ", "\n"):
+            with self.subTest(name):
+                detail = self.assert_refused(self.put("settings", {**FORMS["settings"], "serverName": name}), "serverName")
+                self.assertEqual(detail["problems"][0]["message"], "must not be empty")
+        self.assertEqual(self.live(), before)
 
     def test_apply_checks_required_settings_on_the_merged_file(self):
         self.corrupt("event", json.dumps({k: v for k, v in FORMS["event"].items() if k != "track"}))
@@ -386,6 +542,8 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertIn("practice or qualifying", detail["problems"][0]["message"])
         self.assert_refused(self.put("event", {"track": "spa", "sessions": [{"sessionType": "X"}]}),
                             "Session 1 › sessionType", "sessions")
+        self.assert_refused(self.put("event", {"track": "spa", "sessions": [{"sessionType": "X"}, {"sessionType": "Q"}]}),
+                            "Session 1 › sessionType")
         self.assertEqual(self.put("event", {"track": "spa", "sessions": [{"sessionType": "P"}]}).status_code, 200)
 
     def test_values_that_cannot_be_stored(self):
@@ -394,7 +552,11 @@ class ConfigRulesTest(unittest.TestCase):
             with self.subTest(raw):
                 r = self.client.put("/api/config/bop", content=raw, headers={"Content-Type": "application/json"})
                 self.assert_refused(r, "")
+        raw = json.dumps({"data": {**FORMS["event"], "ambientTemp": float("nan")}})  # and in a setting with a rule
+        r = self.client.put("/api/config/event", content=raw, headers={"Content-Type": "application/json"})
+        self.assert_refused(r, "ambientTemp", "")
         self.assertEqual(self.live(), before)
+        self.assert_everything_loads()
 
     def test_nesting_limit_matches_import(self):
         def deep(levels):  # levels of lists and objects, counting the section itself
@@ -407,7 +569,9 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200, r.text)
         for levels in (32, 900):
             with self.subTest(levels):
-                self.assert_refused(self.put("bop", deep(levels)), "")
+                detail = self.assert_refused(self.put("bop", deep(levels)), "")
+                self.assertEqual(detail["problems"][0]["message"], "is nested too deeply")
+        self.assert_everything_loads()
 
     def test_problem_list_is_capped(self):
         detail = self.put("bop", {"entries": [{"track": 1}] * 200}).json()["detail"]
@@ -428,8 +592,12 @@ class ConfigRulesTest(unittest.TestCase):
         self.assertIn("bop.json is not valid JSON", detail["message"])
         self.assertEqual((detail["unreadable"]["line"], detail["unreadable"]["column"]), (2, 19))
         self.assertTrue(detail["unreadable"]["text"].startswith('{"entries"'))  # BOM removed
-        self.assertEqual(self.client.get("/api/config").json()["bop"]["_error"], detail["message"])
+        everything = self.client.get("/api/config").json()
+        self.assertEqual(everything["bop"]["_error"], detail["message"])
+        self.assertEqual(everything["event"], FORMS["event"])
+        broken = self.live()["bop.json"]
         self.assertEqual(self.put("bop", {"entries": []}).status_code, 200)  # repair works
+        self.assertEqual([p.read_bytes() for p in (DATA / "cfg-backups").iterdir()], [broken])
         self.assertEqual(self.client.get("/api/config/bop").status_code, 200)
 
     def test_files_without_a_bom(self):
@@ -451,10 +619,77 @@ class ConfigRulesTest(unittest.TestCase):
         self.corrupt("event", json.dumps({**FORMS["event"], "ambientTemp": "hot"}))
         r = self.client.get("/api/config/event/problems").json()
         self.assertEqual(([p["setting"] for p in r["problems"]], r["count"]), (["ambientTemp"], 1))
+        hand_edited = {**FORMS["event"], "ambientTemp": "hot"}
+        del hand_edited["track"]
+        self.corrupt("event", json.dumps(hand_edited))
+        r = self.client.get("/api/config/event/problems").json()
+        self.assertEqual([p["setting"] for p in r["problems"]], ["ambientTemp", "track"])
+        self.assertEqual(self.client.get("/api/config/event").json(), hand_edited)
         self.corrupt("bop")
         r = self.client.get("/api/config/bop/problems").json()
         self.assertIn("bop.json is not valid JSON", r["problems"][0]["message"])
         self.assertEqual(self.client.get("/api/config/nope/problems").status_code, 400)
+
+    def test_several_problems_are_named_on_every_path(self):
+        """All problems of three sections in one answer, with the count, and nothing is written."""
+        event = {"track": "spa", "rain": 5, "sessions": [SESSIONS[0], {**SESSIONS[1], "hourOfDay": 40}]}
+        bad = {"event": event, "eventRules": {"tyreSetCount": 0}, "bop": {"entries": [{"ballastKg": 101}]}}
+        good = {"event": {**event, "rain": 1, "sessions": SESSIONS}, "eventRules": {"tyreSetCount": 1},
+                "bop": {"entries": [{"ballastKg": 100}]}}
+        in_event = ["rain: must be a number from 0 to 1", "Session 2 › hourOfDay: must be a whole number from 0 to 23"]
+        everywhere = [*in_event, "tyreSetCount: must be a number of 1 or more",
+                      "Entry 1 › ballastKg: must be a number from -40 to 100"]
+
+        def upload(name, configs, **data):
+            content = json.dumps({"format": "acc-manager-preset", "formatVersion": 1, "configs": configs})
+            return self.client.post("/api/presets/import", data={"name": name, **data},
+                                    files={"file": ("x.accpreset.json", content, "application/json")})
+
+        def answers(configs):
+            """Path, answer, problems when refused, how the message starts."""
+            def body(name, **more):
+                return {"name": name, "configs": configs, **more}
+            yield "save tab", self.put("event", configs["event"]), in_event, "Nothing was saved"
+            yield "save", self.client.post("/api/presets", json=body("new")), everywhere, "The preset was not saved"
+            yield ("save over", self.client.post("/api/presets", json=body("old", overwrite=True)), everywhere,
+                   "The preset was not saved")
+            yield "update", self.client.put("/api/presets/old", json=body("old")), everywhere, "The preset was not saved"
+            yield "import", upload("in", configs), everywhere, "The preset was not imported"
+            yield "import over", upload("old", configs, overwrite="true"), everywhere, "The preset was not imported"
+            yield "export", self.client.get("/api/presets/stored/export"), everywhere, "This preset cannot be exported"
+            yield "apply", self.client.post("/api/presets/stored/apply"), everywhere, "No changes were made"
+
+        def on_disk():
+            return self.live(), self.backups(), {p.name: p.read_bytes() for p in (DATA / "presets").iterdir()}
+
+        self.preset("stored", bad)
+        self.preset("old", {"event": {"track": "imola"}})
+        listed = {p["file"]: p for p in self.client.get("/api/presets").json()["presets"]}
+        self.assertEqual((listed["stored"]["problems"], listed["stored"]["configs"]), (4, bad))  # Preview still shows it
+        before = on_disk()
+        for path, r, problems, message in answers(bad):
+            with self.subTest(path):
+                self.assertEqual(r.status_code, 422, r.text)
+                detail = r.json()["detail"]
+                self.assertEqual(sorted(f"{p['setting']}: {p['message']}" for p in detail["problems"]), sorted(problems))
+                self.assertEqual({p["section"] for p in detail["problems"]}, {"event"} if path == "save tab" else set(bad))
+                self.assertEqual(detail["count"], len(problems))
+                self.assertTrue(detail["message"].startswith(message), detail["message"])
+                self.assertEqual(on_disk(), before)
+        self.assert_everything_loads()
+        self.preset("stored", good)  # the same with the values corrected
+        for path, r, _, _ in answers(good):
+            with self.subTest(path, corrected=True):
+                self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual({s: main.store.read(s) for s in ("event", "bop")},
+                         {"event": good["event"], "bop": {**FORMS["bop"], **good["bop"]}})
+
+    def test_saving_a_refused_preset_again_repairs_it(self):
+        self.preset("old", {"event": {"rain": 5}})
+        body = {"name": "old", "overwrite": True, "configs": self.client.get("/api/config").json()}
+        self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
+        self.assertNotIn("problems", self.client.get("/api/presets").json()["presets"][0])
+        self.assertEqual(self.client.post("/api/presets/old/apply").status_code, 200)
 
     def test_preset_list_marks_presets_that_fail_the_check(self):
         self.preset("race-only", {"event": {"track": "spa", "sessions": [{"sessionType": "R"}]}})
@@ -493,6 +728,8 @@ class ConfigRulesTest(unittest.TestCase):
                 self.assertTrue(detail["message"].startswith("No changes were made"))
                 self.assertEqual(self.live(), before)
                 self.assertEqual(self.backups(), [])
+        self.preset("track", {"event": {"track": "spa"}})  # does not touch the bad file
+        self.assertEqual(self.client.post("/api/presets/track/apply").status_code, 200)
 
     def test_apply_checks_live_values_the_preset_does_not_replace(self):
         self.corrupt("event", json.dumps({**FORMS["event"], "ambientTemp": "hot"}))

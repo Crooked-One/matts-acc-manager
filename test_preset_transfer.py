@@ -30,7 +30,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import main  # noqa: E402
 from app.auth import COOKIE_NAME  # noqa: E402
-from app.config_store import default_for  # noqa: E402
+from app.config_rules import ROWS  # noqa: E402
+from app.config_store import CONFIG_FILES, default_for  # noqa: E402
 from app.docker_ctl import DockerCtl  # noqa: E402
 
 # In one process with the other test file, app.main already uses that file's folder.
@@ -42,7 +43,7 @@ LIVE = {
     "configuration": {"udpPort": 9500, "tcpPort": 9501, "maxConnections": 40},
     "settings": {
         "serverName": "LIVE-name", "password": "LIVE-join", "adminPassword": "LIVE-admin",
-        "spectatorPassword": "LIVE-spec", "maxCarSlots": 17, "carGroup": "GT4",
+        "spectatorPassword": "LIVE-spec", "maxCarSlots": 17, "carGroup": "GT4", "centralEntryListPath": "LIVE-path",
     },
     "event": {"track": "monza", "sessions": [{"sessionType": "P"}, {"sessionType": "R"}]},
     "entrylist": {"entries": [{"raceNumber": 1, "isServerAdmin": 1, "drivers": []}], "forceEntryList": 0},
@@ -190,6 +191,23 @@ class PresetTransferTest(unittest.TestCase):
         self.assertEqual(configs["settings"], {"carGroup": "GT3", "allowAutoDQ": 1})
         for section in ("event", "eventRules", "assistRules", "bop"):
             self.assertEqual(configs[section], SOURCE[section])
+        self.assertEqual(set(configs), set(SOURCE) - {"configuration"})
+        self.assertEqual({k: r.json()[k] for k in ("format", "formatVersion", "preset")},
+                         {"format": "acc-manager-preset", "formatVersion": 1, "preset": {"name": "source", "label": "Source"}})
+
+    def test_which_server_settings_travel(self):
+        """Exactly these. Adding one here means that it leaves the server."""
+        travel = {"carGroup", "safetyRatingRequirement", "racecraftRatingRequirement", "trackMedalsRequirement",
+                  "isRaceLocked", "isPrePhaseLocked", "shortFormationLap", "formationLapType",
+                  "doDriverSwapBroadcast", "allowAutoDQ", "randomizeTrackWhenEmpty"}
+        values = {k: "x" if kind == "text" else 1 for k, kind in ROWS["settings"].items()}
+        self.assertLess(travel, set(values))
+        self.old_preset("all", {"settings": values})
+        self.assertEqual(set(self.export("all").json()["configs"]["settings"]), travel)
+        self.assertEqual(self.upload(text(doc({"settings": values}))).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets", json={"name": "saved", "configs": {"settings": values}}).status_code, 200)
+        for name in ("all", "imported", "saved"):
+            self.assertEqual(set(self.saved(name)["configs"]["settings"]), travel, name)
 
     def test_export_clears_admin_flag(self):
         entry = self.export().json()["configs"]["entrylist"]["entries"][0]
@@ -199,6 +217,8 @@ class PresetTransferTest(unittest.TestCase):
     def test_export_skips_section_with_error_marker(self):
         self.old_preset("p", {**EVENT, "bop": {"_error": "Invalid JSON"}})
         self.assertEqual(list(self.export("p").json()["configs"]), ["event"])
+        self.assertEqual(self.client.post("/api/presets/p/apply").json()["applied"], ["event"])
+        self.assertNotIn("bop.json", self.live_files())  # the marker never becomes a live file
 
     def test_export_headers(self):
         main.presets.save({"name": "Cup A/B", "configs": EVENT})
@@ -212,6 +232,20 @@ class PresetTransferTest(unittest.TestCase):
             with self.subTest(content):
                 (DATA / "presets" / "bad.json").write_bytes(("\ufeff" + content).encode("utf-16-le"))
                 self.assertEqual(self.export("bad").status_code, 422)
+        (DATA / "presets" / "bad.json").write_bytes(b"\xef\xbb\xbf[]")  # UTF-8, as an editor saves it
+        self.assertEqual(self.export("bad").status_code, 422)
+        (DATA / "presets" / "bad.json").write_bytes(b"\xef\xbb\xbf" + text({"name": "bad", "configs": EVENT}))
+        self.assertEqual(self.export("bad").json()["configs"], EVENT)
+
+    def test_preset_with_network_settings_only(self):
+        """From an old version. It has nothing to export and changes nothing."""
+        self.old_preset("network", {"configuration": {"udpPort": 54321}})
+        r = self.export("network")
+        self.assertEqual((r.status_code, r.json()["detail"]), (422, "Cannot export this preset: this preset has no race settings to export"))
+        before = self.live_files()
+        r = self.client.post("/api/presets/network/apply")
+        self.assertEqual((r.status_code, r.json()["applied"]), (200, []))
+        self.assertEqual(self.live_files(), before)
 
     def test_export_logs_one_line(self):
         main.presets.save({"name": "log probe", "configs": EVENT})
@@ -231,9 +265,18 @@ class PresetTransferTest(unittest.TestCase):
         settings = main.store.read("settings")
         self.assertEqual(main.store.read("event")["track"], "spa")
         self.assertEqual(settings["carGroup"], "GT3")
-        for key in ("serverName", "password", "adminPassword", "spectatorPassword", "maxCarSlots"):
+        for key in ("serverName", "password", "adminPassword", "spectatorPassword", "centralEntryListPath", "maxCarSlots"):
             self.assertEqual(settings[key], LIVE["settings"][key])
         self.assertEqual(main.store.read("configuration")["udpPort"], 9500)
+        self.assertEqual([(e["raceNumber"], e["isServerAdmin"]) for e in main.store.read("entrylist")["entries"]], [(23, 0)])
+
+    def test_apply_leaves_sections_the_preset_does_not_hold(self):
+        before = self.live_files()
+        self.assertEqual(self.upload(text(doc(EVENT))).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets/imported/apply").status_code, 200)
+        after = self.live_files()
+        self.assertNotEqual(after.pop("event.json"), before.pop("event.json"))
+        self.assertEqual(after, before)
 
     def test_import_strips_private_values(self):
         r = self.upload(text(doc(SOURCE)))
@@ -242,6 +285,7 @@ class PresetTransferTest(unittest.TestCase):
         saved = self.saved("imported")
         self.assertNotIn("SECRET-", json.dumps(saved))
         self.assertNotIn("configuration", saved["configs"])
+        self.assertEqual(saved["configs"]["settings"], {"carGroup": "GT3", "allowAutoDQ": 1})
         self.assertEqual(saved["configs"]["entrylist"]["entries"][0]["isServerAdmin"], 0)
 
     def test_existing_name_needs_overwrite(self):
@@ -251,10 +295,14 @@ class PresetTransferTest(unittest.TestCase):
                 self.assertEqual(r.status_code, 409)
                 self.assertIsInstance(r.json()["detail"], str)
         self.assertEqual(self.saved("source")["configs"]["event"]["track"], "spa")
+        self.raw_preset("source", json.dumps({"name": "source", "configs": SOURCE, "created_at": "2026-01-02T03:04:05"}))
         r = self.upload(text(doc(EVENT)), name="source", overwrite="true")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(r.json()["replaced"])
-        self.assertEqual(self.saved("source")["configs"]["event"]["track"], "suzuka")
+        saved = self.saved("source")
+        self.assertEqual(saved["configs"]["event"]["track"], "suzuka")
+        self.assertEqual(saved["created_at"], "2026-01-02T03:04:05")
+        self.assertGreater(saved["updated_at"], saved["created_at"])
 
     def test_rejects_files_that_are_not_presets(self):
         zipped = io.BytesIO()
@@ -262,6 +310,7 @@ class PresetTransferTest(unittest.TestCase):
             z.writestr("preset.json", text(doc(EVENT)))
         cases = {
             "empty": b"",
+            "not JSON": b"hello",
             "zip": zipped.getvalue(),
             "array": b"[]",
             "other JSON": b'{"track": "spa"}',
@@ -272,6 +321,7 @@ class PresetTransferTest(unittest.TestCase):
         for label, content in cases.items():
             with self.subTest(label):
                 self.assert_rejected(content)
+                self.assertIsInstance(self.upload(content).json()["detail"], str)  # no problem list
 
     def test_rejects_values_that_cannot_be_stored(self):
         for value in ("NaN", "1e999", '"\\ud800"'):
@@ -281,7 +331,8 @@ class PresetTransferTest(unittest.TestCase):
     def test_nesting_limit(self):
         self.assertEqual(self.upload(nested(32), name="deep").status_code, 200)
         self.assertIsNotNone(self.saved("deep"))
-        for levels in (33, 975, 100_000):
+        # From about 970 levels a file could once be imported and then broke the list of presets.
+        for levels in (33, *range(900, 1001, 5), 100_000):
             with self.subTest(levels):
                 self.assert_rejected(nested(levels))
 
@@ -293,7 +344,12 @@ class PresetTransferTest(unittest.TestCase):
                 self.assert_rejected(text(doc(configs)))
 
     def test_size_and_name_limits(self):
-        self.assert_rejected(text(doc({"event": {"track": "spa", "x": "a" * (1024 * 1024)}})))
+        limit = 1024 * 1024
+        room = limit - len(text(doc({"event": {"track": "spa", "x": ""}})))
+        largest, too_large = (text(doc({"event": {"track": "spa", "x": "a" * n}})) for n in (room, room + 1))
+        self.assertEqual((len(largest), self.upload(largest, name="large").status_code), (limit, 200))
+        self.assert_rejected(too_large)
+        self.assertEqual(self.upload(too_large).json()["detail"], "the file is too large (limit 1 MB)")
         for name in ("   ", "a" * 65):
             with self.subTest(name):
                 self.assert_rejected(text(doc(EVENT)), name=name)
@@ -312,6 +368,13 @@ class PresetTransferTest(unittest.TestCase):
                 self.assertEqual(self.upload(content, name=name).status_code, 200)
                 self.assertEqual(self.saved(name)["configs"], EVENT)
 
+    def test_name_of_the_file_does_not_matter(self):
+        for name in ("copy (1).json", "UPPERCASE.JSON", "no-extension"):
+            with self.subTest(name):
+                r = self.client.post("/api/presets/import/check", data={"name": "new"},
+                                     files={"file": (name, text(doc(EVENT)), "application/octet-stream")})
+                self.assertEqual(r.status_code, 200, r.text)
+
     def test_import_logs_one_line(self):
         before = len(self.log_lines())
         self.assertEqual(self.upload(text(doc(EVENT)), name="two\nlines").status_code, 200)
@@ -321,6 +384,7 @@ class PresetTransferTest(unittest.TestCase):
         for configs in ({"settings": {"carGroup": 7}},
                         {"settings": {"allowAutoDQ": "yes"}},
                         {"event": {"track": None}},
+                        {"event": {"track": {"a": 1}}},
                         {"event": {"sessions": [{"sessionType": ["Q"]}]}},
                         {"event": {"sessions": [{"sessionType": "Q", "hourOfDay": "10"}]}},
                         {"eventRules": {"tyreSetCount": "4"}},
@@ -330,6 +394,8 @@ class PresetTransferTest(unittest.TestCase):
                         {"bop": {"entries": [{"track": 5}]}}):
             with self.subTest(configs):
                 self.assert_rejected(text(doc(configs)))
+                problems = self.upload(text(doc(configs))).json()["detail"]["problems"]
+                self.assertTrue(any("must be" in p["message"] for p in problems), problems)
 
     def test_rejects_integers_too_large_for_a_float(self):
         for value in (10 ** 400, -10 ** 400):
@@ -351,16 +417,34 @@ class PresetTransferTest(unittest.TestCase):
         r = self.upload(text(doc(configs)))  # eventRules defaults include true and false
         self.assertEqual(r.status_code, 200, r.text)
 
+    def test_new_installation(self):
+        """Without any files the app shows its defaults. They save, and work as a preset."""
+        shutil.rmtree(DATA / "cfg")
+        defaults = {s: self.client.get(f"/api/config/{s}").json() for s in CONFIG_FILES}
+        self.assertEqual((defaults["event"]["track"], defaults["settings"]["formationLapType"],
+                          defaults["eventRules"]["tyreSetCount"]), ("monza", 3, 50))
+        for section, values in defaults.items():
+            with self.subTest(section):
+                self.assertEqual(self.client.get(f"/api/config/{section}/problems").json()["count"], 0)
+                self.assertEqual(self.client.put(f"/api/config/{section}", json={"data": values}).status_code, 200)
+        self.assertEqual(self.client.post("/api/presets", json={"name": "defaults", "configs": defaults}).status_code, 200)
+        r = self.export("defaults")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertEqual(self.upload(r.content).status_code, 200)
+        for name in ("defaults", "imported"):
+            self.assertEqual(self.client.post(f"/api/presets/{name}/apply").status_code, 200, name)
+
     def test_values_outside_the_app_lists_survive(self):
-        """Unlisted tracks, cars and so on pass through save, export, import and apply unchanged."""
+        """Unlisted tracks, cars and so on pass through save, export, import and apply unchanged,
+        and so do values that only the wider limits allow."""
         configs = {
-            "settings": {"carGroup": "LMP"},
-            "event": {"track": "some_new_track", "cloudLevel": 0.37,
-                      "sessions": [{"sessionType": "P"}]},
-            "eventRules": {"qualifyStandingType": 7},
+            "settings": {"carGroup": "LMP", "formationLapType": 5, "trackMedalsRequirement": -1},
+            "event": {"track": "some_new_track", "cloudLevel": 0.37, "ambientTemp": -30,
+                      "preRaceWaitingTimeSeconds": 5, "sessions": [{"sessionType": "P"}]},
+            "eventRules": {"qualifyStandingType": 7, "maxDriversCount": -1, "driverStintTimeSec": -1},
             "entrylist": {"entries": [{"forcedCarModel": 99, "isServerAdmin": 0,
                                        "drivers": [{"playerID": "S1", "driverCategory": 0}]}]},
-            "bop": {"entries": [{"track": "monza_2020", "carModel": -1}]},
+            "bop": {"entries": [{"track": "monza_2020", "carModel": -1, "ballastKg": -40}]},
         }
         body = {"name": "unlisted", "configs": configs}
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 200)
@@ -405,6 +489,8 @@ class PresetTransferTest(unittest.TestCase):
         for private in ("SECRET-", "unknownKey", "configuration", "maxCarSlots"):
             self.assertNotIn(private, stored)
         configs = self.saved("mine")["configs"]
+        self.assertEqual(set(configs), set(SOURCE) - {"configuration"})
+        self.assertEqual(configs["settings"], {"carGroup": "GT3", "allowAutoDQ": 1})
         self.assertEqual(configs["entrylist"], SOURCE["entrylist"])  # admin tick kept
         body.update(configs={"configuration": {"udpPort": 1}}, overwrite=True)
         self.assertEqual(self.client.post("/api/presets", json=body).status_code, 422)
@@ -412,10 +498,11 @@ class PresetTransferTest(unittest.TestCase):
     def test_old_presets_do_not_change_server_values(self):
         path = DATA / "presets" / "source.json"
         before = path.read_bytes()
-        self.assertNotIn("SECRET-", self.client.get("/api/presets").text)
+        for private in ("SECRET-", "udpPort", "maxCarSlots"):
+            self.assertNotIn(private, self.client.get("/api/presets").text)
         self.assertEqual(self.client.post("/api/presets/source/apply").status_code, 200)
         settings = main.store.read("settings")
-        for key in ("serverName", "password", "adminPassword", "spectatorPassword", "maxCarSlots"):
+        for key in ("serverName", "password", "adminPassword", "spectatorPassword", "centralEntryListPath", "maxCarSlots"):
             self.assertEqual(settings[key], LIVE["settings"][key])
         self.assertEqual(main.store.read("configuration"), LIVE["configuration"])
         self.assertEqual(settings["carGroup"], "GT3")
@@ -463,6 +550,28 @@ class PresetTransferTest(unittest.TestCase):
         new = self.save_as("brand-new", overwrite=True)  # nothing was there to replace
         self.assertIs(new.json()["replaced"], False)
 
+    def test_update_route(self):
+        """PUT replaces without asking. The page does not use it, but scripts may."""
+        url = "/api/presets/source"
+        r = self.client.put(url, json={"name": "source", "label": "New", "configs": EVENT})
+        self.assertEqual((r.status_code, r.json()["replaced"]), (200, True))
+        self.assertEqual((self.saved("source")["label"], self.saved("source")["configs"]), ("New", EVENT))
+        self.assertTrue(self.log_lines()[-1].endswith("tester | updated preset — source"))
+        path = DATA / "presets" / "source.json"
+        before, lines = path.read_bytes(), self.log_lines()
+        for configs in ({"event": {"rain": 5}}, {"configuration": {"udpPort": 1}}, {"nope": {}}, {}):
+            with self.subTest(configs):
+                self.assertEqual(self.client.put(url, json={"name": "source", "configs": configs}).status_code, 422)
+        self.assertEqual((path.read_bytes(), self.log_lines()), (before, lines))
+
+    def test_presets_that_do_not_exist(self):
+        self.assertEqual(self.client.delete("/api/presets/source").status_code, 200)
+        lines = self.log_lines()
+        self.assertTrue(lines[-1].endswith("tester | deleted preset — source"))
+        self.assertEqual(self.client.delete("/api/presets/source").status_code, 404)
+        self.assertEqual(self.client.post("/api/presets/source/apply").status_code, 404)
+        self.assertEqual(self.log_lines(), lines)
+
     def test_new_name_saves_and_empty_name_is_still_refused(self):
         self.assertEqual(self.save_as("日本").status_code, 200)  # takes preset.json
         self.assertEqual(self.save_as("another").status_code, 200)
@@ -486,7 +595,8 @@ class PresetTransferTest(unittest.TestCase):
         self.assertEqual(self.upload(text(doc(EVENT)), name="日本").status_code, 200)
         other = DATA / "presets" / "preset.json"  # the slug of both "日本" and ""
         self.assertTrue(other.is_file())
-        self.assertNotIn("name", self.listed("zz-noname"))
+        for key in ("name", "label", "_error"):
+            self.assertNotIn(key, self.listed("zz-noname"))
         self.assertEqual(self.listed("preset")["name"], "日本")
         self.assertEqual(self.client.post("/api/presets/zz-noname/apply").status_code, 200)
         self.assertEqual(main.store.read("event")["track"], "imola")
