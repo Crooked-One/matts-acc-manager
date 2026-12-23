@@ -192,16 +192,16 @@ const optionsOf = (field) => field.options.map((o) => (Array.isArray(o) ? o : [o
 const headCells = (fields) => fields.map((f) => `<th>${f.label} ${tipHtml(f.hint)}</th>`).join("");
 
 const CONFIG_TABS = [
-  { id: "settings", label: "Server", icon: "🏷️", file: "settings" },
-  { id: "configuration", label: "Network", icon: "🌐", file: "configuration" },
-  { id: "event", label: "Race Weekend", icon: "🗓️", file: "event" },
-  { id: "eventRules", label: "Race Rules", icon: "📏", file: "eventRules" },
-  { id: "assistRules", label: "Assists", icon: "🛞", file: "assistRules" },
-  { id: "entrylist", label: "Entry List", icon: "👥", file: "entrylist" },
-  { id: "bop", label: "Balance of Performance", icon: "⚖️", file: "bop" },
-  { id: "presets", label: "Presets", icon: "📦", file: null },
-  { id: "results", label: "Results", icon: "🏆", file: null },
-  { id: "account", label: "Account", icon: "🔐", file: null },
+  { id: "settings", label: "Server", file: "settings" },
+  { id: "configuration", label: "Network", file: "configuration" },
+  { id: "event", label: "Race Weekend", file: "event" },
+  { id: "eventRules", label: "Race Rules", file: "eventRules" },
+  { id: "assistRules", label: "Assists", file: "assistRules" },
+  { id: "entrylist", label: "Entry List", file: "entrylist" },
+  { id: "bop", label: "Balance of Performance", file: "bop" },
+  { id: "presets", label: "Presets", file: null },
+  { id: "results", label: "Results", file: null },
+  { id: "account", label: "Account", file: null },
 ];
 
 const loadedData = {}; // file name -> last loaded JSON
@@ -406,9 +406,9 @@ function tipHtml(text) {
    ============================================================ */
 function buildNav() {
   const nav = $("#nav");
-  const items = [{ id: "dashboard", label: "Dashboard", icon: "📊" }, ...CONFIG_TABS];
+  const items = [{ id: "dashboard", label: "Dashboard" }, ...CONFIG_TABS];
   for (const item of items) {
-    const b = el("button", { onclick: () => showTab(item.id) }, `${item.icon} ${item.label}`);
+    const b = el("button", { onclick: () => showTab(item.id) }, item.label);
     b.dataset.tab = item.id;
     nav.appendChild(b);
 
@@ -572,7 +572,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   };
 
   const saveBar = el("div", { class: "save-bar" });
-  const saveBtn = el("button", { class: "primary" }, "💾 Save");
+  const saveBtn = el("button", { class: "primary" }, "Save");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
@@ -1553,7 +1553,7 @@ async function loadPresets() {
   hintBox.append(nameHint, overwriteHint);
   nameField.append(hintBox);
   const labelField = mkField("Display Label", "Friendly name shown in the preset list — defaults to the preset name if left blank", labelInput);
-  const saveBtn = el("button", { class: "primary" }, "💾 Save Current Race Settings as Preset");
+  const saveBtn = el("button", { class: "primary" }, "Save Current Race Settings as Preset");
 
   const refreshHints = () => {
     const raw = nameInput.value.trim();

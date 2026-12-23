@@ -433,7 +433,7 @@ const cleared = { ...was.entrylist, entries: was.entrylist.entries.map((e) => ({
 // 2. Save a preset on its page, export it, import it under a new name.
 await open("presets");
 const input = document.querySelector("#body-presets").querySelectorAll("input").find((i) => i.getAttribute("placeholder").startsWith("preset name"));
-edit(input, "trip"); addTo("presets", "💾 Save Current Race Settings as Preset"); await settle();
+edit(input, "trip"); addTo("presets", "Save Current Race Settings as Preset"); await settle();
 t("H2 the preset is saved and valid", ["", true, false], [dialog(), Boolean(presetCard("Trip")), Boolean(presetCard("Trip")?.querySelector(".needs-fixing"))]);
 const doc = JSON.parse(await exported("trip"));
 t("H2 the exported file: all but the admin ticks", [[], [], []], [diff(cleared, doc.configs?.entrylist), diff(was.bop, doc.configs?.bop), diff(was.event, doc.configs?.event)]);

@@ -38,7 +38,7 @@ const tick = (tab, key, on) => { const box = field(tab, key); box.checked = on; 
 const view = (tab, label) => button(body(tab), label).click();
 /* Change the settings in Advanced JSON as someone who edits the text. */
 const rewrite = (tab, change) => { const v = JSON.parse(area(tab).value); change(v); edit(area(tab), JSON.stringify(v, null, 2)); };
-const pressSave = async (tab) => { button(body(tab), "💾 Save").click(); await settle(); };
+const pressSave = async (tab) => { button(body(tab), "Save").click(); await settle(); };
 
 /* A comparison as lines: "Track: Monza → Spa". Both sides of a conflict are on one line, with " / ". */
 const line = (row) => !row.classList.contains("diff-row") ? row.textContent

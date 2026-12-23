@@ -130,7 +130,7 @@ for (const [label, file, state, said, wrote] of [
   t(`B5 ${label}: beside Save`, state, beside("event"));
   t(`B5 ${label}: toast, red or not`, said ?? ["before", false], [toastText(), document.querySelector("#toast").classList.contains("err")]);
   t(`B5 ${label}: nothing above the settings`, [], above("event"));
-  if ([UNCONFLICTED, LOAD].includes(label)) t(`B5 ${label}: the focus`, label === LOAD ? "Form" : "💾 Save", focusedOn);
+  if ([UNCONFLICTED, LOAD].includes(label)) t(`B5 ${label}: the focus`, label === LOAD ? "Form" : "Save", focusedOn);
   t(`B5 ${label}: backups and log lines`, wrote, done());
   if (wrote[0]) t(`B5 ${label}: the backup is the newer file`, [], diff(NEWER, backups("event").at(-1)));
 }
@@ -544,7 +544,7 @@ elsewhere("entrylist", (v) => { v.entries[0].raceNumber = 9; });
 await pressSave("entrylist");
 t("E3 in the dialog an added car is one line", 1, compared()?.filter((l) => l.startsWith("Entry 2")).length);
 
-for (const [label, change, focus] of [[LOAD, (v) => { v.ambientTemp = 30; }, "Advanced JSON"], [UNCONFLICTED, (v) => { v.ambientTemp = 30; v.rain = 0.5; }, "💾 Save"]]) {
+for (const [label, change, focus] of [[LOAD, (v) => { v.ambientTemp = 30; }, "Advanced JSON"], [UNCONFLICTED, (v) => { v.ambientTemp = 30; v.rain = 0.5; }, "Save"]]) {
   await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", change);
   elsewhere("event", (v) => { v.ambientTemp = 18; }); await pressSave("event"); await choose(label);
   t(`E4 ${label}: the user stays in Advanced JSON, with the text of the file`, [false, [], focus], [area("event").parentNode.classList.contains("hidden"), diff(cfg("event"), JSON.parse(area("event").value)), focusedOn]);
@@ -726,7 +726,7 @@ t("F12 answered with yes: once, then the dialog", [2, "saved ✓", "spa", false]
 // A preset is applied in this page while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); elsewhere("event", (v) => { v.track = "spa"; });
 const release = hold();
-button(body("event"), "💾 Save").click(); await settle();
+button(body("event"), "Save").click(); await settle();
 showTab("presets"); await settle(); reloadConfigTabs(); await settle();
 release(); await settle();
 await choose(CANCEL); showTab("event"); await settle();
@@ -981,7 +981,7 @@ await fresh("event", EVENT); type("event", "ambientTemp", "30"); pick(field("eve
 t("K4 the newer value was entered here as well: no question", ["no dialog", "saved ✓", 30], [title(), beside("event"), cfg("event").ambientTemp]);
 // The tab is locked while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30");
-const release = hold(); button(body("event"), "💾 Save").click(); await settle();
+const release = hold(); button(body("event"), "Save").click(); await settle();
 t("K5 locked while saving", ["saving…", false], [beside("event"), edit(field("event", "ambientTemp"), "31")]);
 release(); await settle();
 t("K5 open afterwards", ["saved ✓", true], [beside("event"), edit(field("event", "ambientTemp"), "31")]);
