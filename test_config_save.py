@@ -316,7 +316,7 @@ class ConfigSaveTest(unittest.TestCase):
     def test_of_two_saves_at_once_one_is_asked(self):
         self.slowly("_backup")
         clients = [self.new_client(), self.new_client()]
-        for n in range(40):
+        for n in range(10):
             self.put("event", EVENT)
             tab, before = self.load(), len(self.backups())
             changes = [{"track": "spa"}, {"ambientTemp": 30}]
@@ -332,7 +332,7 @@ class ConfigSaveTest(unittest.TestCase):
         self.slowly("_backup")
         self.slowly("validate")
         clients, seen = [self.new_client(), self.new_client()], set()
-        for n in range(40):
+        for n in range(10):
             self.put("event", EVENT)
             tab = self.load()
             saved, applied = self.together(

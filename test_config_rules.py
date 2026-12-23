@@ -145,7 +145,8 @@ class ConfigRulesTest(unittest.TestCase):
         for section in CONFIG_FILES:
             for data in (FORMS[section], default_for(section)):
                 with self.subTest(section=section, data=data):
-                    self.assertEqual(self.put(section, data).status_code, 200, self.put(section, data).text)
+                    r = self.put(section, data)
+                    self.assertEqual(r.status_code, 200, r.text)
 
     # Every setting that has a list in app.js: section, value -> section data, name in a problem.
     LIST_SETTINGS = [
@@ -255,12 +256,6 @@ class ConfigRulesTest(unittest.TestCase):
          "must be a number from 0 to 20"),
     ]
 
-    def limit_cases(self):
-        """Section, whole section data, setting as a problem names it, value, whether it is accepted."""
-        for section, rows, key, good, bad, _ in self.LIMITS:
-            for value, ok in [(v, True) for v in good] + [(v, False) for v in bad]:
-                yield section, *self.with_value(section, rows, key, value), value, ok
-
     @staticmethod
     def with_value(section, rows, key, value):
         """A whole section with this one value, and the setting as a problem names it."""
@@ -313,56 +308,56 @@ class ConfigRulesTest(unittest.TestCase):
                     data, name = self.with_value(section, rows, key, value)
                     self.assertEqual(check(section, data), [{"section": section, "setting": name, "message": message}])
 
-    def test_limits_when_a_tab_is_saved(self):
-        for section, data, name, value, ok in self.limit_cases():
-            with self.subTest(section=section, setting=name, value=value):
-                before = self.live()
-                r = self.put(section, data)
-                if ok:
-                    self.assertEqual(r.status_code, 200, r.text)
-                    self.assertEqual(self.client.get(f"/api/config/{section}").json(), data)
-                else:
-                    self.assert_refused(r, name)
-                    self.assertEqual(self.live(), before)
+    # One setting for each kind of row, with an accepted and a refused value. test_every_number_setting
+    # has the limits; this shows that every path uses them.
+    ONE_OF_EACH_ROW = [
+        ("configuration", None, "maxConnections", 1, 0),
+        ("settings", None, "maxCarSlots", 1, 0),
+        ("settings", None, "safetyRatingRequirement", 99, 100),
+        ("event", None, "rain", 1.0, 1.01),
+        ("event", "sessions", "hourOfDay", 23, 24),
+        ("eventRules", None, "maxDriversCount", -1, 0),
+        ("assistRules", None, "stabilityControlLevelMax", 100, 101),
+        ("entrylist", "entries", "raceNumber", 998, 999),
+        ("entrylist", "drivers", "nationality", 9999, "7"),
+        ("bop", "entries", "ballastKg", -40, -41),
+    ]
 
-    def test_limits_on_every_preset_path(self):
+    def test_one_value_of_each_row_on_every_path(self):
         def upload(configs):
             doc = {"format": "acc-manager-preset", "formatVersion": 1, "preset": {"name": "x"}, "configs": configs}
             return self.client.post("/api/presets/import", data={"name": "in"},
                                     files={"file": ("x.accpreset.json", json.dumps(doc), "application/json")})
-        never = ("configuration", "maxCarSlots", "latencyStrategy")  # presets do not hold these
-        for section, data, name, value, ok in self.limit_cases():
-            if section in never or name in never:
-                continue
-            with self.subTest(section=section, setting=name, value=value):
-                shutil.rmtree(DATA / "presets", ignore_errors=True)
-                before = self.live()
-                self.preset("old", {section: data})  # as stored before there were limits
-                listed = self.client.get("/api/presets").json()["presets"][0].get("problems")
-                self.assertEqual(listed, None if ok else 1)
-                saved = self.client.post("/api/presets", json={"name": "new", "configs": {section: data}})
-                answers = {"save": saved, "import": upload({section: data}),
-                           "export": self.client.get("/api/presets/old/export"),
-                           "apply": self.client.post("/api/presets/old/apply")}
-                for path, r in answers.items():
-                    with self.subTest(path):
-                        if ok:
-                            self.assertEqual(r.status_code, 200, r.text)
-                        else:
-                            self.assert_refused(r, name)
-                if not ok:
-                    self.assertEqual(self.live(), before)
-                    self.assertEqual([p.name for p in (DATA / "presets").iterdir()], ["old.json"])
-
-    def test_limit_messages(self):
-        for section, data, message in (
-                ("event", {"rain": 5}, "must be a number from 0 to 1"),
-                ("event", {"weatherRandomness": 8}, "must be a whole number from 0 to 7"),
-                ("event", {"preRaceWaitingTimeSeconds": 4}, "must be a number of 5 or more"),
-                ("eventRules", {"maxDriversCount": 0}, "must be -1 or a number of 1 or more"),
-                ("entrylist", {"entries": [{"raceNumber": 0}]}, "must be -1 or a whole number from 1 to 998")):
-            with self.subTest(message):
-                self.assertEqual([p["message"] for p in check(section, data)], [message])
+        never = ("configuration", "maxCarSlots")  # presets do not hold these
+        for section, rows, key, good, bad in self.ONE_OF_EACH_ROW:
+            for value, ok in ((good, True), (bad, False)):
+                data, name = self.with_value(section, rows, key, value)
+                with self.subTest(section=section, setting=name, value=value):
+                    self.setUp()
+                    before = self.live()
+                    answers = {"save tab": self.put(section, data)}
+                    stored = json.loads(self.client.get(f"/api/config/{section}").text)
+                    if ok:  # compared as text, because 1 == 1.0
+                        self.assertEqual(json.dumps(stored), json.dumps(data))
+                    if section not in never and key not in never:
+                        self.preset("old", {section: data})  # as stored before there were limits
+                        listed = self.client.get("/api/presets").json()["presets"][0].get("problems")
+                        self.assertEqual(listed, None if ok else 1)
+                        body = {"name": "new", "configs": {section: data}}
+                        answers.update({"save": self.client.post("/api/presets", json=body),
+                                        "import": upload({section: data}),
+                                        "export": self.client.get("/api/presets/old/export"),
+                                        "apply": self.client.post("/api/presets/old/apply")})
+                    for path, r in answers.items():
+                        with self.subTest(path):
+                            if ok:
+                                self.assertEqual(r.status_code, 200, r.text)
+                            else:
+                                self.assert_refused(r, name)
+                    if not ok:
+                        self.assertEqual((self.live(), self.backups()), (before, []))
+                        self.assertEqual([p.name for p in (DATA / "presets").glob("*")],
+                                         [] if len(answers) == 1 else ["old.json"])
 
     # An integer with 401 digits is too large for a float (issue #28).
     HUGE = 10 ** 400
