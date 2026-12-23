@@ -35,19 +35,18 @@ What never happens:
 | Lock | One `threading.RLock` in `ConfigStore`. Uvicorn runs one process, and `def` routes run in threads | One lock per file. An apply writes several | Design |
 | Two backups in one second | The second is called `event.20261222-131500_02.json` | Microseconds in every name. It changes all names, for a rare case | Design |
 | Tab after Save Unconflicted Changes | Read again from the server | The answer holds the settings. That is a second way to fill a tab, and an answer about a conflict that holds passwords | Design |
+| Edits that are not saved | Discarded. The dialog says so before. Decided on 2026-12-22, after QA. It costs that an entry list counts as one setting, so all edits to it go, and that the dialog shortens long texts and lists | List them above the settings until they are dismissed. The dialog has already shown both sides, and the user has chosen | User |
 | Labels | Lists of fields for the rows of tables and cards, beside `FIELDS`. The forms take their labels from them | A second table of names for the dialog. It would drift apart from the forms | Design |
 
 ### Settled with this design
 
-The UX left these open. The user decided the first one and approved the others with this design.
+The UX left these open. The user approved them with this design.
 
 | # | Question | Built as | Alternative |
 | --- | --- | --- | --- |
-| 1 | Free text in the box. Preview beautifies text: `gold_cup` is shown as "Gold Cup", and `cfg/list.json` as "Cfg/List.Json". UX-19 wants the same value in the box. UX-9 wants the edit in full, because the box holds the only copy, and a beautified text cannot be entered again correctly | **The box shows free text exactly as typed.** The dialog and Preview stay as Preview is today | Beautified in the box too: leave `full ? v :` out of `fmtVal()` |
-| 2 | Text emptied in the form is stored as `""`, not removed. Preview shows it as nothing at all. The UX example shows "League → — [removed]" | "—" in all three places, with the tag "removed" in the dialog and the box | — |
-| 3 | Preview still counts `true → 1` as a change (R19), and both are "On" | If both values have the same text in the form, both are shown as in the file: "Refuelling Allowed: true → 1" | "On → On" |
-| 4 | A car that was added | One line in the dialog, as in Preview. Setting by setting in the box | — |
-| 5 | An older box when another save adds a new one, or when a load fails | It stays, below the new one. It goes with Dismiss, Load Newer Settings, an apply in this page, or a page reload | — |
+| 1 | Text emptied in the form is stored as `""`, not removed. Preview shows it as nothing at all. The UX example shows "League → — [removed]" | "—" in both places, with the tag "removed" in the dialog | — |
+| 2 | Preview still counts `true → 1` as a change (R19), and both are "On" | If both values have the same text in the form, both are shown as in the file: "Refuelling Allowed: true → 1" | "On → On" |
+| 3 | A car that was added | One line in the dialog, as in Preview | — |
 
 ## 3. Data
 
@@ -558,10 +557,12 @@ def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any
 | Missing, `null`, or empty text outside a list | — |
 | Tick box, 0, 1, `true`, `false` | Off, On |
 | A field with options | The label of the option. A value without one, as in Preview today |
-| Text | Beautified, as today. In lists in quotes, with `\"` and `\\` as in JSON. In the box exactly as typed, in lists with a quote on each side |
-| Anything else | JSON, cut after 57 characters, except in the box |
+| Text | Beautified, as today. In lists in quotes, with `\"` and `\\` as in JSON |
+| Anything else | JSON |
 
-Preview calls `changesIn()` without options and `diffRow()` without `words`, so its rows, their order and their tags stay as they are. The dialog and the box compare with `sameSetting()`, for which `true` and `1` are the same. New rows are expanded only for the box.
+A text of more than 60 characters is cut after 57.
+
+Preview calls `changesIn()` without `same` and `diffRow()` without `words`, so its rows, their order and their tags stay as they are. The dialog compares with `sameSetting()`, for which `true` and `1` are the same.
 
 ```js file=app/static/app.js
 <<<<<<<
@@ -742,9 +743,8 @@ function changesIn(key, before, after, prefix = "") {
     } else if (!same(a, b)) out.push([name, a, b, true]);
 =======
 /* A config value as the comparisons show it: as the form does for a tick box or a list to pick from,
-   else as it is stored. `exact` shows text in quotes, for text in lists. `full` never shortens or
-   beautifies it: text in lists then has quotes around it, and nothing else is added. */
-function fmtVal(v, { field, exact = false, full = false } = {}) {
+   else as it is stored. `exact` shows text in quotes, for text in lists. */
+function fmtVal(v, { field, exact = false } = {}) {
   if (v == null || (v === "" && !exact)) return "—";
   if (field?.type === "toggle" && [0, 1, true, false].includes(v)) return Number(v) ? "On" : "Off";
   if (field?.options) {
@@ -752,14 +752,13 @@ function fmtVal(v, { field, exact = false, full = false } = {}) {
     const option = options.find(([o]) => o === value);
     if (option) return option[1];
   }
-  const s = typeof v !== "string" ? JSON.stringify(v) : full ? (exact ? `"${v}"` : v) : exact ? JSON.stringify(v) : prettyName(v);
-  return s.length > 60 && !full ? s.slice(0, 57) + "…" : s;
+  const s = typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
+  return s.length > 60 ? s.slice(0, 57) + "…" : s;
 }
 
 /* One change as a row: name, then old → new (or just new + a "new" tag). `change` comes from
-   changesIn(). how: `full` as in fmtVal(); `tag` says whose change it is; `words` adds the words that
-   a screen reader needs, and a tag for a setting that is gone. `second`: another change of the same
-   setting, as [change, how]. */
+   changesIn(). how: `tag` says whose change it is; `words` adds the words that a screen reader needs,
+   and a tag for a setting that is gone. `second`: another change of the same setting, as [change, how]. */
 function diffRow(change, how = {}, second = null) {
   const row = el("div", { class: "diff-row" }, el("span", { class: "diff-key" }, change.name));
   const vals = [diffVals(change, how), ...(second ? [diffVals(...second)] : [])];
@@ -767,15 +766,15 @@ function diffRow(change, how = {}, second = null) {
   return row;
 }
 
-function diffVals({ field, before, after, inList, secret }, { full, tag, words } = {}) {
+function diffVals({ field, before, after, inList, secret }, { tag, words } = {}) {
   const vals = el("span", { class: "diff-vals" });
   const add = (cls, text) => vals.append(el("span", { class: cls }, text));
   const say = (text) => { if (words) add("sr-only", text); };
   if (secret) add("diff-new", "changed (not shown)");
   else {
-    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList, full }));
+    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList }));
     // Different in the file but alike in the form, such as true and 1: say what the file has.
-    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true, full })));
+    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true })));
     if (before != null) {
       say("from ");
       add("diff-old", texts[0]);
@@ -794,29 +793,23 @@ function diffVals({ field, before, after, inList, secret }, { full, tag, words }
    inList }]. `fields` are the settings of its level, see fieldsOf(). Names are the labels of the form;
    a setting without one keeps its own name. Lists of rows are compared row by row, by position,
    because a save or an apply replaces the whole list: "Entry 2 › Driver 1 › Nationality", 2, 14.
-   how: `same` compares two values; `expand` lists a new row setting by setting. */
+   `same` compares two values. */
 const ROW_NAMES = { entries: "Entry", sessions: "Session", drivers: "Driver" };
 const sameJson = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSON.stringify(b);
-function changesIn(fields, key, before, after, how = {}, prefix = "") {
-  const { same = sameJson, expand = false } = how;
+function changesIn(fields, key, before, after, same = sameJson, prefix = "") {
   const field = fields?.find((f) => f.key === key);
   const change = (name, a, b, more) => ({ name: prefix + name, before: a, after: b, inList: prefix !== "", ...more });
   if (same(before, after)) return [];
-  const old = expand && before == null ? [] : before;
-  if (!ROW_NAMES[key] || !Array.isArray(old) || !Array.isArray(after)) {
+  if (!ROW_NAMES[key] || !Array.isArray(before) || !Array.isArray(after)) {
     return [change(field?.label || key, before, after, { field, secret: isPassword(key) })];
   }
   const out = [];
-  for (let i = 0; i < Math.max(old.length, after.length); i++) {
-    const [a, b, name] = [old[i], after[i], `${ROW_NAMES[key]} ${i + 1}`];
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    const [a, b, name] = [before[i], after[i], `${ROW_NAMES[key]} ${i + 1}`];
     if (same(a, b)) continue;
-    const from = expand && a == null ? {} : a;
-    const had = out.length;
-    if (isRow(from) && isRow(b)) {
-      for (const k of new Set([...Object.keys(from), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, from[k], b[k], how, `${prefix}${name} › `));
-      if (a != null || out.length > had) continue; // else a new row that is empty
-    }
-    out.push(change(name, a, b, { inList: true }));
+    if (isRow(a) && isRow(b)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, a[k], b[k], same, `${prefix}${name} › `));
+    } else out.push(change(name, a, b, { inList: true }));
 >>>>>>>
 <<<<<<<
         if (!(key in cur)) rows.push([key, null, val]);
@@ -854,15 +847,7 @@ function changesIn(fields, key, before, after, how = {}, prefix = "") {
 
 The values and the version come in one answer, from one read. The request for the problems is a second read and only fills the warning.
 
-`notSaved` keeps the lists for the boxes per file, outside the tab. A box therefore survives the reload that follows a save of a file with problems, a repair, and a load that failed. `reloadConfigTabs()` clears it.
-
 ```js file=app/static/app.js
-<<<<<<<
-let liveTimer = null;
-=======
-const notSaved = {}; // file name -> lists of changes that were taken out of its tab, see notSavedBox()
-let liveTimer = null;
->>>>>>>
 <<<<<<<
 async function api(path, opts = {}) {
 =======
@@ -965,7 +950,6 @@ function showLoadError(name, tabId, e) {
   delete loadedData[name];
   delete unsavedIn[name];
   $("#body-" + tabId).replaceChildren(
-    ...notSavedBoxes(name),
     el("div", { class: "repair-warning", role: "alert" },
       el("p", {}, "Could not load this file"), el("p", {}, e.message)),
     el("button", { class: "primary", onclick: () => loadConfig(name, tabId) }, "Try Again"));
@@ -974,17 +958,10 @@ function showLoadError(name, tabId, e) {
 /* `unreadable` ({message, line, column, text, version}) opens repair mode for a file that is not
    valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
    At most one of the two is set. `after`, when an answer to the save dialog led here: `inJson` shows
-   Advanced JSON, `state` is the text beside Save, `focus` is "box", "save" or "view". */
+   Advanced JSON, `state` is the text beside Save, `focus` is "save" or "view". */
 function renderEditor(name, tabId, { data, version, unreadable, problems }, after = {}) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
-  body.append(...notSavedBoxes(name));
->>>>>>>
-<<<<<<<
-  const active = $(".tab.active");
-=======
-  for (const k of Object.keys(notSaved)) delete notSaved[k];
-  const active = $(".tab.active");
 >>>>>>>
 ```
 
@@ -1057,13 +1034,13 @@ Order of questions: the browser's checks of the number fields and the text, then
 
 | Answer to the dialog | Steps | If a step fails |
 | --- | --- | --- |
-| Save Unconflicted Changes | Save, add the box, read the file, close, fill the tab, toast | Save: close, message as for any save, the edits stay. Read: the changes are in the file, so the tab shows Try Again below the box, and the toast is the same |
-| Load Newer Settings | Read, close, list the edits, fill the tab | The dialog stays, with the reason |
+| Save Unconflicted Changes | Save, read the file, close, toast, fill the tab | Save: close, message as for any save, the edits stay. Read: the changes are in the file, so the tab shows Try Again, and the toast is the same |
+| Load Newer Settings | Read, close, toast, fill the tab | The dialog stays, with the reason |
 | Save Anyway | Save, close, go on as after a normal save | Close, message, the edits stay |
 | Any 409 | The dialog is filled again, with the extra line | |
 | Cancel, Escape | Close | |
 
-- **The box after Load Newer Settings** is worked out from the file that was just read, not from the dialog. A setting that both sides had changed to the same value is in no group. If a third change replaced it in the meantime, the user's value would otherwise disappear without a word.
+- **An edit that the other side had made as well** is in no group, so the dialog does not count it as the user's. If it is the only edit, and a third change replaces it before Load Newer Settings, it goes without a warning. The file had that value until then.
 - **An apply in this page while a save is under way** takes the tab out of `loadedData`. If that save is then refused, the tab is put back, so that Cancel keeps the edits.
 - **The answer to a good save cannot be read** (R1, #41): it counts as saved, as today. The version is then `unknown`, and the next save goes by `base`.
 - **A server without the new route** answers 404. The save fails with a message.
@@ -1169,7 +1146,7 @@ Order of questions: the browser's checks of the number fields and the text, then
 
   /* What askAboutNewer() needs to ask about a refused save and to carry out the answer. */
   const question = (out, inJson, changed, found) => {
-    const conflicts = found.settings.filter((s) => s.group === "conflict").map((s) => s.key);
+    const partly = found.settings.some((s) => s.group === "conflict"); // Save Unconflicted Changes leaves some out
     const answered = (choice) => put(out, changed, { choice, seen: found.version });
     return {
       name, out, changed, found, base, repair: Boolean(unreadable),
@@ -1182,35 +1159,30 @@ Order of questions: the browser's checks of the number fields and the text, then
       },
       async saveUnconflicted() {
         await answered("unconflicted");
-        if (conflicts.length) (notSaved[name] ||= []).unshift({ kind: "partly", keys: conflicts, base, out });
         // The changes are in the file from here on, so a failure below must not look like a failed save.
         let read, error;
         try { read = await readConfig(name); } catch (e) { error = e; }
         return () => {
-          if (conflicts.length) toast("Some of your changes were not saved", "err");
+          if (partly) toast("Some of your changes were not saved", "err");
           else toast("Your changes were added to the newer settings", "ok");
           if (error) { showLoadError(name, tabId, error); return; }
-          showConfig(name, tabId, read, { inJson, state: conflicts.length ? "⚠ partly saved" : "saved ✓",
-            focus: conflicts.length ? "box" : "save" });
+          showConfig(name, tabId, read, { inJson, state: partly ? "⚠ partly saved" : "saved ✓", focus: "save" });
         };
       },
       async load() {
         const read = await readConfig(name);
-        // Compared with what was just read, which can be newer than what the dialog showed.
-        const lost = changed.filter((k) => read.unreadable || !sameSetting(out[k], read.data?.[k]));
         return () => {
-          if (lost.length) notSaved[name] = [{ kind: "loaded", keys: lost, base, out }];
-          else { delete notSaved[name]; toast("Newer settings loaded", "ok"); }
-          showConfig(name, tabId, read, { inJson, focus: lost.length ? "box" : "view" });
+          toast("Newer settings loaded", "ok");
+          showConfig(name, tabId, read, { inJson, focus: "view" });
         };
       },
     };
 >>>>>>>
 ```
 
-### 5.5 The dialog and the box
+### 5.5 The dialog
 
-`askAboutNewer()` uses `guardDialog()` and the classes of the Apply dialog. `newerTexts()` has the texts of UX 3.1 and 3.4, `newerChanges()` the comparison. The UX does not name these combinations, which follow from its rows:
+`askAboutNewer()` uses `guardDialog()` and the classes of the Apply dialog. `newerTexts()` has the texts of UX 3.1 and 3.4, those that start with ⚠ in the yellow warning style, `newerChanges()` the comparison. The UX does not name these combinations, which follow from its rows:
 
 | Case | Text |
 | --- | --- |
@@ -1236,7 +1208,6 @@ In a conflict of one setting, the name stands once with both values. For lists, 
     if (after.inJson) show(true);
   }
   if (after.state) state.textContent = after.state;
-  if (after.focus === "box") body.querySelector(".not-saved-box")?.focus();
   if (after.focus === "save") saveBtn.focus({ preventScroll: true });
   if (after.focus === "view") (jsonShown() ? jsonBtn : formBtn).focus({ preventScroll: true });
 }
@@ -1260,33 +1231,10 @@ function withoutPasswords(value, before, key = "") {
 }
 
 /* The changes of one setting between two versions of a file, passwords left out. */
-function settingChanges(name, key, before, after, how = {}) {
-  return changesIn(fieldsOf(name), key, withoutPasswords(before, before, key), after, { same: sameSetting, ...how });
+function settingChanges(name, key, before, after) {
+  return changesIn(fieldsOf(name), key, withoutPasswords(before, before, key), after, sameSetting);
 }
-const ownChanges = (name, key, base, out, how) => settingChanges(name, key, base?.[key], withoutPasswords(out[key], base?.[key], key), how);
-
-/* Changes that were taken out of a tab without being saved. This is the only place that still has
-   them, so nothing is shortened. Boxes stay until Dismiss or until the tab is loaded for another reason. */
-function notSavedBox(name, item) {
-  const rows = item.keys.flatMap((k) => ownChanges(name, k, item.base, item.out, { expand: true }));
-  const text = item.kind === "partly"
-    ? "Partly saved. These changes were not saved, because the settings were also changed somewhere else. The newer values were kept. Enter yours again if you still need them:"
-    : "Newer settings loaded. Your changes were not saved. Enter them again if you still need them:";
-  const box = el("div", { class: "repair-warning not-saved-box", tabindex: "-1", role: "group", "aria-label": text },
-    el("p", {}, text),
-    el("div", { class: "newer-changes", tabindex: "0", role: "group", "aria-label": "Changes that were not saved" },
-      ...rows.map((c) => diffRow(c, { words: true, full: true }))),
-    rows.some((c) => c.inList) ? el("p", {}, "Row numbers are those of your list before the newer settings were loaded.") : null,
-    el("button", { type: "button", class: "small", onclick: () => {
-      notSaved[name] = notSaved[name]?.filter((i) => i !== item);
-      if (!notSaved[name]?.length) delete notSaved[name];
-      const tab = box.parentNode;
-      box.remove();
-      tab.querySelector("button.primary")?.focus({ preventScroll: true }); // the selected view
-    } }, "Dismiss"));
-  return box;
-}
-const notSavedBoxes = (name) => (notSaved[name] || []).map((item) => notSavedBox(name, item));
+const ownChanges = (name, key, base, out) => settingChanges(name, key, base?.[key], withoutPasswords(out[key], base?.[key], key));
 
 /* Rows of the comparison: conflicts, changes made elsewhere, the user's changes. Empty groups are left out. */
 function newerChanges({ name, out, changed, found, base }) {
@@ -1313,8 +1261,8 @@ function newerChanges({ name, out, changed, found, base }) {
     ...(rows.length > MAX_PREVIEW_ROWS ? [el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`)] : [])]);
 }
 
-/* The texts of the dialog: { title, intro, buttons }, with one text per button. saveUnconflicted
-   without a text has no button. */
+/* The texts of the dialog. `offered`: is there something that Save Unconflicted Changes would save?
+   Without it there is no such button, and `unconflicted` can say why. */
 function newerTexts({ name, changed, found, repair }) {
   const has = (group) => found.settings.some((s) => s.group === group);
   const file = `${name}.json`, state = found.state;
@@ -1323,21 +1271,17 @@ function newerTexts({ name, changed, found, repair }) {
     : repair ? `${file} was changed somewhere else after this tab opened it for repair. Nothing has been saved yet.`
       : state === "unreadable" ? `${file} was changed somewhere else and can no longer be read, so the newer changes cannot be shown. Nothing has been saved yet.`
         : "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet.";
-  const [shows, showsOnly] = {
-    changed: ["It shows the newer settings", "shows the newer settings in this tab"],
-    deleted: ["It shows the default settings", "shows the default settings in this tab"],
-    unreadable: ["It opens the file's text for repair", "opens the file's text for repair"],
-  }[state];
-  const above = state === "unreadable" ? "above it" : "above them";
+  const shows = { changed: "shows the newer settings", deleted: "shows the default settings", unreadable: "opens the file's text for repair" }[state];
   const load = repair ? "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first."
-    : edits ? `Load Newer Settings saves nothing. ${shows} and lists your changes ${above}.` : `Load Newer Settings ${showsOnly}.`;
+    : edits ? `⚠ Load Newer Settings discards your changes and ${shows}.`
+      : `Load Newer Settings ${shows}${state === "unreadable" ? "" : " in this tab"}.`;
   const all = state === "deleted" ? "⚠ Save Anyway creates the file again from what this tab shows."
     : state === "unreadable" || repair ? "⚠ Save Anyway replaces the whole file with what this tab shows. A copy of the replaced file is kept in cfg-backups."
       : "⚠ Save Anyway saves this tab as it is and undoes the newer changes shown here. A copy of the replaced file is kept in cfg-backups.";
   const offered = state === "changed" && has("yours");
   const unconflicted = offered
     ? "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together."
-      + (has("conflict") ? " Conflicts keep the newer value, and yours is listed above the settings." : "")
+      + (has("conflict") ? " Conflicts keep the newer value, and yours is discarded." : "")
     : has("conflict") ? "All your changes conflict with newer ones." : null;
   return { title: `Not saved: ${configLabel(name)} ${state === "deleted" ? "was deleted" : "has changed"}`, intro, offered, unconflicted, load, all };
 }
@@ -1420,12 +1364,11 @@ The widths and the phone layout are calculated, not seen in a browser. QA checks
 =======
 .repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
 
-/* ---------- a save that would undo newer changes (dialog, box above the tab) ---------- */
+/* ---------- a save that would undo newer changes (dialog) ---------- */
 .newer-dialog { width: min(700px, calc(100vw - 28px)); } /* room for four long buttons in one row */
 .newer-changes { max-height: 40vh; overflow-y: auto; margin: 12px 0; position: relative; } /* holds .sr-only */
 .newer-changes .diff-key { font-family: inherit; }
 .newer-changes .diff-key, .newer-changes .diff-old, .newer-changes .diff-new { overflow-wrap: anywhere; }
-.not-saved-box .diff-old, .not-saved-box .diff-new { white-space: pre-wrap; } /* the only copy: spaces count */
 .diff-sides { display: grid; gap: 3px; min-width: 0; flex: 1; }
 .diff-tag.elsewhere { background: #2f4a68; color: #d6e6f7; }
 .diff-tag.yours { background: #6b5320; color: #f7e7c4; }
@@ -1436,7 +1379,6 @@ The widths and the phone layout are calculated, not seen in a browser. QA checks
 =======
   .newer-changes .diff-row { gap: 2px 10px; padding: 7px 0; } /* a name is closer to its own value than to the next name */
   .newer-changes .diff-sides { flex-basis: 100%; }
-  .not-saved-box button { min-height: 44px; }
   .dialog-actions { flex-direction: column; flex-wrap: nowrap; }
 >>>>>>>
 ```
@@ -1906,7 +1848,7 @@ if __name__ == "__main__":
 - The cases of 5.3, in both views and after switching.
 - `sameSetting()` and `withoutPasswords()` against `same()` and `without_passwords()` on many random values. They must never differ.
 - Failures in every step of 5.4, a lost answer to each request, and an apply while a save is under way.
-- The box: Dismiss, a second box, a failed load, a repair, an apply.
+- Edits that are discarded: the exact texts in every state, two such answers in a row, and nothing left of the edits in the page.
 - Preview: the table of UX 3.3, `true → 1`, emptied text, HTML in a name.
 - Labels: each table head and card label equals its entry in the lists.
 - Browser only: focus, Escape, double click, Tab order, screen reader words, four buttons in one row, 760 and 320 pixels, long lists.
@@ -1932,8 +1874,8 @@ if __name__ == "__main__":
 | UX-6 | 4.1, 5.3 | Python: groups. Page: cases of 5.3 |
 | UX-7 | 5.4: the dialog does not touch the tab | Page: Cancel, then compare both views and the file |
 | UX-8 | 5.2, 5.4: read first, then fill | Page: failures |
-| UX-9 | 5.4, 5.5: `notSavedBox()` with `full` and `expand` | Page: long list, added car, third change |
-| UX-10 | 3: `without_passwords()`, `withoutPasswords()`, handler in 4.3 | Python: 409, 422 and log. Page: text of dialog and box |
+| UX-9 | Dropped, see section 2 | — |
+| UX-10 | 3: `without_passwords()`, `withoutPasswords()`, handler in 4.3 | Python: 409, 422 and log. Page: text of the dialog |
 | UX-11 | 4.2: `_backup()` | Python: twelve saves in one second |
 | UX-12 | 5.5, 5.6 | Browser |
 | UX-13 | 4.2, 5.5 | Python: states. Page: texts |
@@ -1942,7 +1884,7 @@ if __name__ == "__main__":
 | UX-16 | 5.4: the tab is read again | Page: both views, next save |
 | UX-17 | 5.4: "⚠ partly saved", red toast | Page |
 | UX-18 | 5.5: `offered`; the server refuses it as well | Page. Python: "nothing to combine" |
-| UX-19 | 5.1 | Page: the same change in all three |
+| UX-19 | 5.1 | Page: the same change in both |
 | UX-20 | Next table | Older test plans |
 
 **What must not change.** R9, R10, R16, R17, R20 and R21 are not touched beyond moving code. At risk:
@@ -1956,11 +1898,11 @@ if __name__ == "__main__":
 | R7 | One more question in the row | "Save anyway?" comes first and is not repeated |
 | R8 | The combination could lose unknown settings | It starts from the file, not from the form |
 | R11, R18 | Another path that writes | It ends in `write()` and in the same log call |
-| R12 | A tab is put back after an apply | Only if its own save was refused at that moment. Otherwise tabs reload, and boxes go |
-| R13 | Edits only in the box | `unsavedIn` looks at the views, not at the box |
+| R12 | A tab is put back after an apply | Only if its own save was refused at that moment. Otherwise tabs reload |
+| R13 | Edits after an answer to the dialog | `unsavedIn` looks at the views. After Cancel they still hold the edits, after a load they do not |
 | R14 | `presets_apply()` is indented under the lock | Same steps in the same order |
 | R15 | New dialog | Cancel last and focused. All buttons ignore `detail > 1` |
-| R19 | `changesIn()` and `diffRow()` are rewritten | Without options they give the same rows and tags. Checks I2 to I5 |
+| R19 | `changesIn()` and `diffRow()` are rewritten | Without `same` and `words` they give the same rows and tags. Checks I2 to I5 |
 
 ## 8. Existing issues nearby
 

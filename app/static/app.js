@@ -206,7 +206,6 @@ const CONFIG_TABS = [
 
 const loadedData = {}; // file name -> last loaded JSON
 const unsavedIn = {}; // file name -> function: does its tab hold changes that were not saved?
-const notSaved = {}; // file name -> lists of changes that were taken out of its tab, see notSavedBox()
 let liveTimer = null;
 
 /* ---------- helpers ---------- */
@@ -479,7 +478,6 @@ function showLoadError(name, tabId, e) {
   delete loadedData[name];
   delete unsavedIn[name];
   $("#body-" + tabId).replaceChildren(
-    ...notSavedBoxes(name),
     el("div", { class: "repair-warning", role: "alert" },
       el("p", {}, "Could not load this file"), el("p", {}, e.message)),
     el("button", { class: "primary", onclick: () => loadConfig(name, tabId) }, "Try Again"));
@@ -488,11 +486,10 @@ function showLoadError(name, tabId, e) {
 /* `unreadable` ({message, line, column, text, version}) opens repair mode for a file that is not
    valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
    At most one of the two is set. `after`, when an answer to the save dialog led here: `inJson` shows
-   Advanced JSON, `state` is the text beside Save, `focus` is "box", "save" or "view". */
+   Advanced JSON, `state` is the text beside Save, `focus` is "save" or "view". */
 function renderEditor(name, tabId, { data, version, unreadable, problems }, after = {}) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
-  body.append(...notSavedBoxes(name));
 
   if (unreadable) {
     const how = unreadable.text == null
@@ -663,7 +660,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   /* What askAboutNewer() needs to ask about a refused save and to carry out the answer. */
   const question = (out, inJson, changed, found) => {
-    const conflicts = found.settings.filter((s) => s.group === "conflict").map((s) => s.key);
+    const partly = found.settings.some((s) => s.group === "conflict"); // Save Unconflicted Changes leaves some out
     const answered = (choice) => put(out, changed, { choice, seen: found.version });
     return {
       name, out, changed, found, base, repair: Boolean(unreadable),
@@ -676,26 +673,21 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       },
       async saveUnconflicted() {
         await answered("unconflicted");
-        if (conflicts.length) (notSaved[name] ||= []).unshift({ kind: "partly", keys: conflicts, base, out });
         // The changes are in the file from here on, so a failure below must not look like a failed save.
         let read, error;
         try { read = await readConfig(name); } catch (e) { error = e; }
         return () => {
-          if (conflicts.length) toast("Some of your changes were not saved", "err");
+          if (partly) toast("Some of your changes were not saved", "err");
           else toast("Your changes were added to the newer settings", "ok");
           if (error) { showLoadError(name, tabId, error); return; }
-          showConfig(name, tabId, read, { inJson, state: conflicts.length ? "⚠ partly saved" : "saved ✓",
-            focus: conflicts.length ? "box" : "save" });
+          showConfig(name, tabId, read, { inJson, state: partly ? "⚠ partly saved" : "saved ✓", focus: "save" });
         };
       },
       async load() {
         const read = await readConfig(name);
-        // Compared with what was just read, which can be newer than what the dialog showed.
-        const lost = changed.filter((k) => read.unreadable || !sameSetting(out[k], read.data?.[k]));
         return () => {
-          if (lost.length) notSaved[name] = [{ kind: "loaded", keys: lost, base, out }];
-          else { delete notSaved[name]; toast("Newer settings loaded", "ok"); }
-          showConfig(name, tabId, read, { inJson, focus: lost.length ? "box" : "view" });
+          toast("Newer settings loaded", "ok");
+          showConfig(name, tabId, read, { inJson, focus: "view" });
         };
       },
     };
@@ -757,7 +749,6 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     if (after.inJson) show(true);
   }
   if (after.state) state.textContent = after.state;
-  if (after.focus === "box") body.querySelector(".not-saved-box")?.focus();
   if (after.focus === "save") saveBtn.focus({ preventScroll: true });
   if (after.focus === "view") (jsonShown() ? jsonBtn : formBtn).focus({ preventScroll: true });
 }
@@ -781,33 +772,10 @@ function withoutPasswords(value, before, key = "") {
 }
 
 /* The changes of one setting between two versions of a file, passwords left out. */
-function settingChanges(name, key, before, after, how = {}) {
-  return changesIn(fieldsOf(name), key, withoutPasswords(before, before, key), after, { same: sameSetting, ...how });
+function settingChanges(name, key, before, after) {
+  return changesIn(fieldsOf(name), key, withoutPasswords(before, before, key), after, sameSetting);
 }
-const ownChanges = (name, key, base, out, how) => settingChanges(name, key, base?.[key], withoutPasswords(out[key], base?.[key], key), how);
-
-/* Changes that were taken out of a tab without being saved. This is the only place that still has
-   them, so nothing is shortened. Boxes stay until Dismiss or until the tab is loaded for another reason. */
-function notSavedBox(name, item) {
-  const rows = item.keys.flatMap((k) => ownChanges(name, k, item.base, item.out, { expand: true }));
-  const text = item.kind === "partly"
-    ? "Partly saved. These changes were not saved, because the settings were also changed somewhere else. The newer values were kept. Enter yours again if you still need them:"
-    : "Newer settings loaded. Your changes were not saved. Enter them again if you still need them:";
-  const box = el("div", { class: "repair-warning not-saved-box", tabindex: "-1", role: "group", "aria-label": text },
-    el("p", {}, text),
-    el("div", { class: "newer-changes", tabindex: "0", role: "group", "aria-label": "Changes that were not saved" },
-      ...rows.map((c) => diffRow(c, { words: true, full: true }))),
-    rows.some((c) => c.inList) ? el("p", {}, "Row numbers are those of your list before the newer settings were loaded.") : null,
-    el("button", { type: "button", class: "small", onclick: () => {
-      notSaved[name] = notSaved[name]?.filter((i) => i !== item);
-      if (!notSaved[name]?.length) delete notSaved[name];
-      const tab = box.parentNode;
-      box.remove();
-      tab.querySelector("button.primary")?.focus({ preventScroll: true }); // the selected view
-    } }, "Dismiss"));
-  return box;
-}
-const notSavedBoxes = (name) => (notSaved[name] || []).map((item) => notSavedBox(name, item));
+const ownChanges = (name, key, base, out) => settingChanges(name, key, base?.[key], withoutPasswords(out[key], base?.[key], key));
 
 /* Rows of the comparison: conflicts, changes made elsewhere, the user's changes. Empty groups are left out. */
 function newerChanges({ name, out, changed, found, base }) {
@@ -834,8 +802,8 @@ function newerChanges({ name, out, changed, found, base }) {
     ...(rows.length > MAX_PREVIEW_ROWS ? [el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`)] : [])]);
 }
 
-/* The texts of the dialog: { title, intro, buttons }, with one text per button. saveUnconflicted
-   without a text has no button. */
+/* The texts of the dialog. `offered`: is there something that Save Unconflicted Changes would save?
+   Without it there is no such button, and `unconflicted` can say why. */
 function newerTexts({ name, changed, found, repair }) {
   const has = (group) => found.settings.some((s) => s.group === group);
   const file = `${name}.json`, state = found.state;
@@ -844,21 +812,17 @@ function newerTexts({ name, changed, found, repair }) {
     : repair ? `${file} was changed somewhere else after this tab opened it for repair. Nothing has been saved yet.`
       : state === "unreadable" ? `${file} was changed somewhere else and can no longer be read, so the newer changes cannot be shown. Nothing has been saved yet.`
         : "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet.";
-  const [shows, showsOnly] = {
-    changed: ["It shows the newer settings", "shows the newer settings in this tab"],
-    deleted: ["It shows the default settings", "shows the default settings in this tab"],
-    unreadable: ["It opens the file's text for repair", "opens the file's text for repair"],
-  }[state];
-  const above = state === "unreadable" ? "above it" : "above them";
+  const shows = { changed: "shows the newer settings", deleted: "shows the default settings", unreadable: "opens the file's text for repair" }[state];
   const load = repair ? "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first."
-    : edits ? `Load Newer Settings saves nothing. ${shows} and lists your changes ${above}.` : `Load Newer Settings ${showsOnly}.`;
+    : edits ? `⚠ Load Newer Settings discards your changes and ${shows}.`
+      : `Load Newer Settings ${shows}${state === "unreadable" ? "" : " in this tab"}.`;
   const all = state === "deleted" ? "⚠ Save Anyway creates the file again from what this tab shows."
     : state === "unreadable" || repair ? "⚠ Save Anyway replaces the whole file with what this tab shows. A copy of the replaced file is kept in cfg-backups."
       : "⚠ Save Anyway saves this tab as it is and undoes the newer changes shown here. A copy of the replaced file is kept in cfg-backups.";
   const offered = state === "changed" && has("yours");
   const unconflicted = offered
     ? "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together."
-      + (has("conflict") ? " Conflicts keep the newer value, and yours is listed above the settings." : "")
+      + (has("conflict") ? " Conflicts keep the newer value, and yours is discarded." : "")
     : has("conflict") ? "All your changes conflict with newer ones." : null;
   return { title: `Not saved: ${configLabel(name)} ${state === "deleted" ? "was deleted" : "has changed"}`, intro, offered, unconflicted, load, all };
 }
@@ -1693,7 +1657,6 @@ async function loadPresets() {
 /* Forget cached config tabs after the live config changed, and refresh the open one. */
 function reloadConfigTabs() {
   for (const k of Object.keys(loadedData)) delete loadedData[k];
-  for (const k of Object.keys(notSaved)) delete notSaved[k];
   const active = $(".tab.active");
   if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
 }
@@ -2085,9 +2048,8 @@ async function deletePreset(p) {
 }
 
 /* A config value as the comparisons show it: as the form does for a tick box or a list to pick from,
-   else as it is stored. `exact` shows text in quotes, for text in lists. `full` never shortens or
-   beautifies it: text in lists then has quotes around it, and nothing else is added. */
-function fmtVal(v, { field, exact = false, full = false } = {}) {
+   else as it is stored. `exact` shows text in quotes, for text in lists. */
+function fmtVal(v, { field, exact = false } = {}) {
   if (v == null || (v === "" && !exact)) return "—";
   if (field?.type === "toggle" && [0, 1, true, false].includes(v)) return Number(v) ? "On" : "Off";
   if (field?.options) {
@@ -2095,14 +2057,13 @@ function fmtVal(v, { field, exact = false, full = false } = {}) {
     const option = options.find(([o]) => o === value);
     if (option) return option[1];
   }
-  const s = typeof v !== "string" ? JSON.stringify(v) : full ? (exact ? `"${v}"` : v) : exact ? JSON.stringify(v) : prettyName(v);
-  return s.length > 60 && !full ? s.slice(0, 57) + "…" : s;
+  const s = typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
+  return s.length > 60 ? s.slice(0, 57) + "…" : s;
 }
 
 /* One change as a row: name, then old → new (or just new + a "new" tag). `change` comes from
-   changesIn(). how: `full` as in fmtVal(); `tag` says whose change it is; `words` adds the words that
-   a screen reader needs, and a tag for a setting that is gone. `second`: another change of the same
-   setting, as [change, how]. */
+   changesIn(). how: `tag` says whose change it is; `words` adds the words that a screen reader needs,
+   and a tag for a setting that is gone. `second`: another change of the same setting, as [change, how]. */
 function diffRow(change, how = {}, second = null) {
   const row = el("div", { class: "diff-row" }, el("span", { class: "diff-key" }, change.name));
   const vals = [diffVals(change, how), ...(second ? [diffVals(...second)] : [])];
@@ -2110,15 +2071,15 @@ function diffRow(change, how = {}, second = null) {
   return row;
 }
 
-function diffVals({ field, before, after, inList, secret }, { full, tag, words } = {}) {
+function diffVals({ field, before, after, inList, secret }, { tag, words } = {}) {
   const vals = el("span", { class: "diff-vals" });
   const add = (cls, text) => vals.append(el("span", { class: cls }, text));
   const say = (text) => { if (words) add("sr-only", text); };
   if (secret) add("diff-new", "changed (not shown)");
   else {
-    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList, full }));
+    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList }));
     // Different in the file but alike in the form, such as true and 1: say what the file has.
-    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true, full })));
+    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true })));
     if (before != null) {
       say("from ");
       add("diff-old", texts[0]);
@@ -2137,29 +2098,23 @@ function diffVals({ field, before, after, inList, secret }, { full, tag, words }
    inList }]. `fields` are the settings of its level, see fieldsOf(). Names are the labels of the form;
    a setting without one keeps its own name. Lists of rows are compared row by row, by position,
    because a save or an apply replaces the whole list: "Entry 2 › Driver 1 › Nationality", 2, 14.
-   how: `same` compares two values; `expand` lists a new row setting by setting. */
+   `same` compares two values. */
 const ROW_NAMES = { entries: "Entry", sessions: "Session", drivers: "Driver" };
 const sameJson = (a, b) => (a == null && b == null) || JSON.stringify(a) === JSON.stringify(b);
-function changesIn(fields, key, before, after, how = {}, prefix = "") {
-  const { same = sameJson, expand = false } = how;
+function changesIn(fields, key, before, after, same = sameJson, prefix = "") {
   const field = fields?.find((f) => f.key === key);
   const change = (name, a, b, more) => ({ name: prefix + name, before: a, after: b, inList: prefix !== "", ...more });
   if (same(before, after)) return [];
-  const old = expand && before == null ? [] : before;
-  if (!ROW_NAMES[key] || !Array.isArray(old) || !Array.isArray(after)) {
+  if (!ROW_NAMES[key] || !Array.isArray(before) || !Array.isArray(after)) {
     return [change(field?.label || key, before, after, { field, secret: isPassword(key) })];
   }
   const out = [];
-  for (let i = 0; i < Math.max(old.length, after.length); i++) {
-    const [a, b, name] = [old[i], after[i], `${ROW_NAMES[key]} ${i + 1}`];
+  for (let i = 0; i < Math.max(before.length, after.length); i++) {
+    const [a, b, name] = [before[i], after[i], `${ROW_NAMES[key]} ${i + 1}`];
     if (same(a, b)) continue;
-    const from = expand && a == null ? {} : a;
-    const had = out.length;
-    if (isRow(from) && isRow(b)) {
-      for (const k of new Set([...Object.keys(from), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, from[k], b[k], how, `${prefix}${name} › `));
-      if (a != null || out.length > had) continue; // else a new row that is empty
-    }
-    out.push(change(name, a, b, { inList: true }));
+    if (isRow(a) && isRow(b)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out.push(...changesIn(field?.fields, k, a[k], b[k], same, `${prefix}${name} › `));
+    } else out.push(change(name, a, b, { inList: true }));
   }
   return out;
 }
