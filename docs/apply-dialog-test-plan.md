@@ -9,7 +9,7 @@ python3 docs/qa_server.py start ""    # http://127.0.0.1:8390, sign in with admi
 python3 docs/qa_server.py stop
 ```
 
-`restart` loads backend changes. `reset ""` restores the test data. `docker ok|fail|missing|slow|none` chooses how the fake Docker answers. `clean` stops it and deletes `.qa/`.
+`restart` loads backend changes. `reset ""` restores the test data. `docker ok|fail|missing|slow|slow-ok|none` chooses how the fake Docker answers. `clean` stops it and deletes `.qa/`.
 
 - Use `127.0.0.1`, not `localhost`, which shares its login cookie with the dev server.
 - Report problems; do not fix them. Do not edit app code or `./data`. Do not run `test_auth_flow.py`.
@@ -486,7 +486,7 @@ Only what the command line cannot show. Run `reset ""` first and keep the Browse
 | W5 | Still stopped, keyboard only: Tab through the whole dialog. Then start the server and repeat | Cancel has the focus at first. Stopped: Tab skips Yes. Running: the Tab order is the order on screen |
 | W6 | Press Enter right after the question opens. Open it again, press Escape. Once for Apply, once for Import | Both close the dialog. `.qa/docker.log` has no new line, Race Weekend is unchanged, no new card |
 | W7 | Double click **Apply** on a card. Then a real double click on **Import** in the file step | One dialog each, and the question stays open. No button of it was pressed |
-| W8 | `docker slow`. Apply, Yes, then press Escape five times in the 15 seconds. `docker ok` afterwards | The dialog stays, or comes straight back, with "Applying and restarting…". Then "Restart not confirmed" with "no response from Docker within 15 seconds", and Close has the focus |
+| W8 | `docker slow`. Apply, Yes, then press Escape five times in the 45 seconds. `docker ok` afterwards | The dialog stays, or comes straight back, with "Applying and restarting…". Then "Restart not confirmed" with "no response from Docker within 45 seconds", and Close has the focus |
 | W9 | Type a temperature in Race Weekend without saving. Apply Source Preset, and choose No | The dialog names Race Weekend. Afterwards the tab shows the preset's values without a page reload |
 | W10 | Import a file up to the question. In another tab of the browser save a preset with the same name. Choose No, Apply Only | The form is back with the message, the name and the file, the Replace box unticked and Import disabled. After ticking it, the question comes again |
 | W11 | 375 px wide: any other dialog, such as "Preset not exported" or "Not saved" | Its button is full width and at least 44 px high, and nothing else about it changed |

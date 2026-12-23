@@ -14,6 +14,7 @@ import json
 import shutil
 import unittest
 import zipfile
+from unittest import mock
 
 import httpx
 
@@ -614,23 +615,39 @@ class PresetTransferTest(AppTest):
                 self.assertIs(r.json()["has_entries"], expected)
 
     # ---------- Docker messages ----------
-    def test_docker_errors_are_readable(self):
-        def timeout(request):
-            raise httpx.ReadTimeout("", request=request)
+    def docker_results(self, handler):
+        """The answers for start, stop, restart and status when `handler` stands for Docker.
+        Only the connection is replaced, so the client keeps the settings the app gives it."""
+        ctl = DockerCtl(socket=str(DATA), container="acc")  # any path that exists
+        with mock.patch("httpx.AsyncHTTPTransport", lambda **_: httpx.MockTransport(handler)):
+            actions = [asyncio.run(ctl.action(a)) for a in ("start", "stop", "restart")]
+            return actions, asyncio.run(ctl.status())
 
+    def test_docker_errors_are_readable(self):
         cases = (
             (lambda r: httpx.Response(404, json={"message": "No such container"}), "container “acc” not found"),
             (lambda r: httpx.Response(500, json={"message": "port in use"}),
              "Docker reported an error (HTTP 500): port in use"),
             (lambda r: httpx.Response(500, text="oops"), "Docker reported an error (HTTP 500)"),
-            (timeout, "no response from Docker within 15 seconds"),
         )
-        ctl = DockerCtl(socket=str(DATA), container="acc")  # any path that exists
         for handler, expected in cases:
             with self.subTest(expected):
-                ctl._client = lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
-                for result in (asyncio.run(ctl.action("restart")), asyncio.run(ctl.status())):
+                actions, status = self.docker_results(handler)
+                for result in (*actions, status):
                     self.assertEqual((result["ok"], result["error"]), (False, expected))
+
+    def test_docker_has_longer_to_answer_an_action_than_a_status_request(self):
+        limits = []
+
+        def timeout(request):  # gives up at once and notes how long it would have waited
+            limits.append((request.method, request.extensions["timeout"]["read"]))
+            raise httpx.ReadTimeout("", request=request)
+
+        actions, status = self.docker_results(timeout)
+        self.assertEqual(limits, [("POST", 45)] * 3 + [("GET", 15)])
+        for result in actions:
+            self.assertEqual((result["ok"], result["error"]), (False, "no response from Docker within 45 seconds"))
+        self.assertEqual((status["ok"], status["error"]), (False, "no response from Docker within 15 seconds"))
 
     # ---------- login ----------
     def test_import_and_export_need_a_session(self):

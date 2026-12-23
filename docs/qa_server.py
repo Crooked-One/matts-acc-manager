@@ -18,7 +18,9 @@ is a small fake that records restart requests in .qa/docker.log. MODE is one of
   ok       requests succeed (default)
   fail     Docker answers with an error
   missing  the game container does not exist
-  slow     Docker never answers in time (the app gives up after 15 seconds)
+  slow     Docker never answers in time (the app gives up on a start, stop or
+           restart after 45 seconds)
+  slow-ok  a start, stop or restart takes 20 seconds and succeeds
   none     there is no Docker socket
 
 Whichever python3 starts it, this script and the app both run on the repo's
@@ -57,7 +59,7 @@ PORT = int(os.environ.get("QA_PORT", "8390"))
 URL = f"http://127.0.0.1:{PORT}"
 USER = PASSWORD = "admin"  # the app's documented defaults
 CONTAINER = "qa-fake-acc-server"
-MODES = ("ok", "fail", "missing", "slow", "none")
+MODES = ("ok", "fail", "missing", "slow", "slow-ok", "none")
 SOCK = QA / "docker.sock"
 if len(str(SOCK)) > 100:  # macOS limits socket paths to 104 bytes
     SOCK = Path(tempfile.gettempdir()) / f"accqa-{hashlib.sha1(str(QA).encode()).hexdigest()[:10]}.sock"
@@ -164,8 +166,10 @@ def fake_docker() -> None:
                 with open(QA / "docker.log", "a") as f:
                     f.write(f"{dt.datetime.now().isoformat(timespec='seconds')} mode={mode} {self.command} {self.path}\n")
             if mode == "slow" and self.command == "POST":
-                time.sleep(20)
+                time.sleep(60)  # longer than the app waits
                 return self.reply(204)
+            if mode == "slow-ok" and self.command == "POST":
+                time.sleep(20)  # then answers as in mode ok
             if mode == "missing":
                 return self.reply(404, {"message": f"No such container: {CONTAINER}"})
             if mode == "fail" and self.command == "POST":

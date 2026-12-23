@@ -16,7 +16,7 @@ python3 docs/qa_server.py stop
 | `restart` | Load backend code changes. Frontend changes only need a page reload. |
 | `reset` | Return to freshly seeded data. The test groups do this themselves. |
 | `status` | Show the address, folders and log files |
-| `docker ok\|fail\|missing\|slow\|none` | Choose how the fake Docker answers. `slow` makes the app wait 15 seconds. |
+| `docker ok\|fail\|missing\|slow\|slow-ok\|none` | Choose how the fake Docker answers. `slow` makes the app give up on a restart after 45 seconds. With `slow-ok` a restart takes 20 seconds and succeeds. |
 | `clean` | Stop and delete `.qa/` |
 
 [qa_server.py](qa_server.py) runs this checkout's code, but all data lives in `.qa/`, which git ignores. Docker is a fake that logs restart requests to `.qa/docker.log`, so clicking **Yes, Apply and Restart** is safe here.
@@ -79,7 +79,7 @@ N2 and N4 (values of the wrong type, corrupt live files) are a separate issue an
 
 ## 3. Command-line tests
 
-Run both groups with one command. It prints only failures and takes a few seconds.
+Run all groups with one command. It prints only failures and takes under half a minute, most of it the slow restart of group D.
 
 ```bash
 python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
@@ -217,6 +217,20 @@ t("H11 without the list it asks by file name, and Cancel and OK still work", [1,
 JS
 ```
 
+### D. A slow restart that succeeds (#24)
+
+The fake Docker takes 20 seconds, as a container can that is slow to stop and start.
+
+```sh
+python3 docs/qa_server.py reset preset_transfer >/dev/null && . .qa/env.sh
+python3 docs/qa_server.py docker slow-ok >/dev/null
+began=$SECONDS
+answer=$(q -H 'Content-Type: application/json' -d '{"action":"restart"}' $U/api/docker)
+t "D1 a restart of 20 seconds is reported as successful" '{"ok":true,"action":"restart"}' "$answer"
+t "D2 it was that slow, and one restart was asked for" "yes 1" "$([ $((SECONDS - began)) -ge 19 ] && echo yes) $(grep -c '/restart$' .qa/docker.log)"
+python3 docs/qa_server.py docker ok >/dev/null
+```
+
 ## 4. Browser tests
 
 Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
@@ -257,8 +271,8 @@ Click and type with the normal browser tools for everything else.
 | F10 | Import a file up to the question. Press Enter. | (changed by issue #10) The question comes before the preset is saved: "Import “…”?" with the restart warning and the buttons Yes, Apply and Restart; No, Apply Only; Import Only; Cancel. **Cancel** has focus. Enter closes the dialog, the live config is unchanged, `.qa/docker.log` has no new line and there is no new card. |
 | F11 | Open the Race Weekend tab, return, import, click **Yes, Apply and Restart** | The buttons are disabled while it works, then the dialog closes with the "is now active" toast. The apply request comes before the restart request. `.qa/docker.log` gains exactly one line. Race Weekend now shows Suzuka without a page reload. |
 | F12 | `printf 'not json' > .qa/data/cfg/entrylist.json`. In the dialog, pick a file with an entry list: `d = JSON.parse(qaDoc("p","P")); d.configs.entrylist = {entries: []}; qaPick(["p.json", JSON.stringify(d)])`. Import and click Yes. | (changed by issues #3 and #10) The question warns that Server Admin ticks in the current list *may* be lost, because the live list cannot be read. After Yes: "The preset was imported, but it was not applied. No changes were made. Fix these current settings in their tabs, then apply the preset again. The server was not restarted.", below it "Entry List: entrylist.json is not valid JSON…", and one **Close** button. No new line in `.qa/docker.log`. The other live files are unchanged, and the Race Weekend tab still shows the live track (R4). Run `reset` afterwards. |
-| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | (changed by issue #10) Esc does nothing: the dialog stays, with "Applying and restarting…". After 15 seconds the "restart was not confirmed" message appears in it, is still there after 10 seconds and closes with **Close** (R5, Q6). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
-| F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. (changed, Q7) The reasons are "Docker reported an error (HTTP 500): QA: simulated Docker failure", "container “qa-fake-acc-server” not found", "docker socket not found at …" and "no response from Docker within 15 seconds". No web links. The Dashboard shows the same text for `missing`. The config **was** applied. Set `docker ok` afterwards. |
+| F13 | Set `docker slow`, import, click Yes, press Esc while it is working | (changed by issue #10) Esc does nothing: the dialog stays, with "Applying and restarting…". After 45 seconds the "restart was not confirmed" message appears in it, is still there after 10 seconds and closes with **Close** (R5, Q6). The preset was applied and `.qa/docker.log` gains one line. Repeat with `docker ok`: a success toast. |
+| F14 | Set `docker` to `fail`, `missing`, `none`, then `slow`. Import and click Yes each time. | Each time, the "restart was not confirmed" message with a reason and one **Close** button. (changed, Q7) The reasons are "Docker reported an error (HTTP 500): QA: simulated Docker failure", "container “qa-fake-acc-server” not found", "docker socket not found at …" and "no response from Docker within 45 seconds". No web links. The Dashboard shows the same text for `missing`. The config **was** applied. Set `docker ok` afterwards. |
 | F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | (changed by issue #10) The replace warning appears (from the 409 of the check). After ticking it, Import leads to the question. Import Only then replaces the preset. |
 | F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | (changed by issue #10) The button says "Checking…" and is disabled. Esc cancels the import: no toast, no message, no new card, and the dialog does not reopen. Reload the page to remove the delay. |
 | F17 | Pick a file, change the name, then pick the same file again | The second choice is handled. Also confirm the file input's `value` is empty after a pick. |
@@ -291,7 +305,7 @@ Reload the page to undo it. Then do one real Export click to confirm that the br
 
 A person should check these on a real server:
 
-- Restarting the real game container, with someone connected. Docker allows a container about 10 seconds to stop and the app waits 15, so a slow but successful restart may be reported as "not confirmed".
+- Restarting the real game container, with someone connected. Docker allows a container about 10 seconds to stop and the app waits 45 for the whole restart; a slower one is reported as "not confirmed" although it may succeed.
 - That ACC accepts an imported configuration and starts the right session.
 - Dragging a file from Finder or Explorer. The tests above simulate this.
 - Safari and Firefox.
