@@ -1,10 +1,10 @@
 # First sign-in: user experience
 
-Status: proposal, waiting for the user. Written against commit `33a2d2a` on 2026-12-23. Covers [#75](https://github.com/Crooked-One/matts-acc-manager/issues/75).
+Status: approved by the user on 2026-12-23, with the changes listed in section 4. Written against commit `33a2d2a` on 2026-12-23. Covers [#75](https://github.com/Crooked-One/matts-acc-manager/issues/75).
 
 **In short:** as long as the login is admin / admin, signing in opens a page that looks like the sign-in page and asks for a new password. Nothing else can be opened until it is changed. Then the app opens and never asks again. The login can no longer be set in the container settings.
 
-**To decide, read sections 1 to 4.** The rest is reference for the technical design and the test plan. This document does not choose how it is built.
+Sections 1 to 4 are the summary. The rest is reference for the technical design and the test plan. This document does not choose how it is built.
 
 ## 1. The problem
 
@@ -31,10 +31,8 @@ It happens when there is no password file: on a new installation, after an updat
 |        Assetto Corsa Competizione          |
 |                                            |
 | Choose a new password                      |
-| The login is still admin / admin, which    |
-| everyone can look up. Choose your own      |
-| password to open the app. Your username    |
-| stays admin.                               |
+| The default password must be changed       |
+| before you can continue.                   |
 |                                            |
 | New Password                               |
 | [________________________________________] |
@@ -53,27 +51,15 @@ It happens when there is no password file: on a new installation, after an updat
 - **Change Password** opens the app as after a normal sign-in. This browser stays signed in. All others are signed out.
 - **Sign Out** goes to the sign-in page and changes nothing. The next sign-in asks again.
 
-Every state can be seen in the mock-up, `.claude/run/ux-mockup.html` (local, not in git).
+The mock-up, `.claude/run/ux-mockup.html` (local, not in git), shows the layout of every state. Its texts are older than this document: where they differ, this document counts.
 
-## 4. Open questions
+## 4. What the user decided
 
-The rest of this document assumes the recommended answers.
-
-**Question 1. May "admin" ever be chosen as a password again?** The issue only says that the new password must differ from the current one. Example: you choose "monza24" on the new page. A week later someone sets the password back to "admin" in the Account tab. It differs from "monza24", so it would be accepted, and the default login works again.
-
-- **A. Refuse "admin" everywhere (recommended).** The Account tab answers: "“admin” is the default password. Choose another one". Installations that already stored "admin" are left alone.
-- B. Only compare with the current password. The example above is possible.
-- C. As A, and also show the new page to installations that stored "admin" earlier. This closes the last gap, but goes against "an existing password file is never asked".
-
-**Question 2. How long must a password be?** Today it is 4 characters, so "1234" would be accepted on the new page.
-
-- **A. Keep 4 (recommended).** The issue does not ask for more, and many of these servers are only reachable at home.
-- B. At least 8, on the new page and in the Account tab. Better for a server that can be reached from the internet, because sign-in attempts are not limited. Existing shorter passwords keep working.
-
-**Question 3. Fix a fault in the Account tab along with this?** Enter a wrong Current Password there and select Change Password: the browser jumps to the sign-in page without a word, although you are still signed in. The message "Current password is incorrect" exists but is never seen.
-
-- **A. Fix it here (recommended).** This change adds new refusals to the same form, and testing them meets the fault. The user then stays in the tab and sees the message.
-- B. Make it a separate issue. The new refusals work, and only this one keeps jumping.
+- **The text on the new page** says only that the default password must be changed. It does not explain why.
+- **Errors about the password itself are specific:** the two differ, too short, same as the current one. **Every other failure gets one generic message**, and the reason goes to the container log.
+- **Only "admin" is blocked** as a new password, on the new page and in the Account tab. There is no other comparison: entering the current password again in the Account tab is accepted, as today. Installations that already stored "admin" are left alone.
+- **The minimum length stays 4 characters.** This is a hobby app, and a weak password is the user's own choice.
+- **The fault in the Account tab is fixed here:** a wrong Current Password leads to the sign-in page without a word, although the user is still signed in. In future the user stays in the tab and sees "Current password is incorrect".
 
 ---
 
@@ -91,25 +77,23 @@ The page title is "Choose a new password — Matt's ACC Manager". One error at a
 | The two differ | New password and confirmation do not match | Confirm New Password |
 | Too short | New password must be at least 4 characters | New Password |
 | It is "admin" | New password must be different from the current one | New Password |
-| It could not be written | The password could not be saved, so nothing has changed. Check that the data folder is writable and has free space, then try again. | Change Password |
-| No answer | The server did not answer. Check that the container is running, then try again. | Change Password |
-| The file became damaged in the meantime | The password file auth.json cannot be read. Delete it from the data folder to reset the login, then change the password again. *(today's text)* | Change Password |
+| Anything else: the file cannot be written, the file became damaged in the meantime, no answer from the server | Something went wrong. Please try again, or check the container log. | Change Password |
 
 While saving, the main button says "Saving…" and both buttons are disabled. There is no success message: the app opening is the confirmation.
 
 ### 5.2 Sign-in page
 
 - The hint becomes: "First time here, or was the login reset? Use **admin** / **admin**, then choose a new password." It is always shown, as today, so it does not tell strangers whether the default login works.
-- New message in the red box, only after a change that did not count: "Your new password was not saved, because you were signed out or the password was already changed in another window. Sign in with the current password."
+- New message in the red box, only after a change that did not count: "Your password was not changed. Please sign in again."
 
 ### 5.3 Account tab
 
-Layout and labels stay. A wrong Current Password is reported first (question 3). Then come the errors of 5.1, in that order and shown as today, next to the button and as a red toast. Two texts are new here:
+Layout and labels stay. A wrong Current Password is reported first, as "Current password is incorrect". Then come the errors of 5.1, in that order and shown as today, next to the button and as a red toast. Two things differ from 5.1:
 
-- "New password must be different from the current one"
-- "“admin” is the default password. Choose another one", if "admin" is not the current one (question 1)
+- "admin" gets the text "The default password cannot be used", because it need not be the current one.
+- There is no check that the new password differs from the current one.
 
-A failed write shows the text from 5.1 instead of today's "HTTP 500".
+The generic message replaces today's "HTTP 500" and today's longer text about a damaged `auth.json`.
 
 ### 5.4 Password fields
 
@@ -126,7 +110,7 @@ Password fields are white in the otherwise dark app, on the sign-in page and in 
 
 The message for a damaged file becomes: "The password file *path* cannot be read or is incomplete, so every sign-in is refused. Delete the file to reset the login to admin / admin, then sign in and choose a new password straight away."
 
-If the password cannot be written, the log says why, for example "No space left on device". The manager log keeps its line "changed account password".
+Every failure that shows the generic message puts its reason in the log, for example "No space left on device" or the message above. The exception is a server that cannot be reached: it may have nothing to log. The manager log keeps its line "changed account password".
 
 ### 5.7 README
 
@@ -165,7 +149,7 @@ If the password cannot be written, the log says why, for example "No space left 
 | Unsaved edits in such a tab | Lost, as with an expired login today. That is [#9](https://github.com/Crooked-One/matts-acc-manager/issues/9), and it can only happen once per reset |
 | A second browser, after the change in the first | Signed out: its next request leads to the sign-in page |
 | Two windows on the new page, both submit | The first one counts. The second changes nothing and goes to the sign-in page with the message from 5.2. This holds in the same browser too |
-| Double click or Enter twice | One change, and the app opens. The same after "The server did not answer" if the first try had arrived: sending the same password again opens the app |
+| Double click or Enter twice | One change, and the app opens. The same after the generic message, if there was no answer but the first try had arrived: sending the same password again opens the app |
 | Session ended while on the new page | Submitting leads to the sign-in page with the message from 5.2. Nothing is changed |
 | Back button after the change | Never a form that still works. The app opens |
 | Reload of the new page | An empty form |
@@ -208,18 +192,17 @@ If the password cannot be written, the log says why, for example "No space left 
 | Topic | Decision | Decided by |
 | --- | --- | --- |
 | Start with admin / admin, forced change, enforced by the server, sign-out possible | Yes | User, in the issue |
-| New password differs from the current one | Yes | User, in the issue |
+| New password differs from the current one | On the new page, where the current one is "admin". Elsewhere only "admin" is refused | User |
 | The forced change ends all other sessions | Yes | User, in the issue |
 | The two variables are removed and ignored, and their login is not moved over | Yes | User, in the issue |
 | Deleting `auth.json` resets the login | Stays | User, in the issue |
-| A page of its own (section 8) | Yes | UX, proposed |
-| Current password on the new page | Not asked | UX, proposed |
-| "Must be different" also in the Account tab | Yes. One rule in both places | UX, proposed |
-| Browsers still signed in when a change becomes required | Go to the new page and are not signed out first. The page explains what happened, while the sign-in page would only refuse the old password | UX, proposed |
-| Unsaved edits in an open tab | Lost, left to #9 | UX, proposed |
-| Variables that are still set | Nothing in the app or the log mentions them. The README does | UX, proposed |
-| Password fields get the dark look everywhere | Yes. Otherwise the new page either looks odd or differs from the sign-in page | UX, proposed |
-| "admin" as a password, minimum length, fault in the Account tab | Questions 1 to 3 | **Open** |
+| A page of its own (section 8) | Yes | UX, approved by the user |
+| Current password on the new page | Not asked | UX, approved by the user |
+| Browsers still signed in when a change becomes required | Go to the new page and are not signed out first. The page explains what happened, while the sign-in page would only refuse the old password | UX, approved by the user |
+| Unsaved edits in an open tab | Lost, left to #9 | UX, approved by the user |
+| Variables that are still set | Nothing in the app or the log mentions them. The README does | UX, approved by the user |
+| Password fields get the dark look everywhere | Yes. Otherwise the new page either looks odd or differs from the sign-in page | UX, approved by the user |
+| Text on the new page, generic message with the reason in the log, minimum of 4, Account tab fault | Section 4 | User |
 
 ## 10. Requirements for the technical design
 
@@ -231,12 +214,12 @@ If the password cannot be written, the log says why, for example "No space left 
 | UX-4 | The change always results in the login admin with the new password, whatever name the session had |
 | UX-5 | A successful forced change ends every other session, also after a restart, and keeps this one. A failed one ends none |
 | UX-6 | Of several submissions only the first can change the password. A later one with another password is never reported as saved. Repeating the same one from the same browser opens the app |
-| UX-7 | The new page and the Account tab apply the same rules for a new password. The server checks them |
-| UX-8 | A failed write gives the message in 5.1, leaves everything as it was and puts the reason in the container log |
+| UX-7 | The new page and the Account tab apply the same rules for a new password: the two match, at least 4 characters, not "admin". The server checks them |
+| UX-8 | A failure that is not about the password itself gives the generic message in 5.1 and puts the reason in the container log. A failed write leaves everything as it was |
 | UX-9 | A tab that was open before the update or the reset reaches the new page or the sign-in page at its next request. It does not stay in the app with errors |
 | UX-10 | Back and reload never bring back a working form after the change |
 | UX-11 | `ACC_AUTH_USER` and `ACC_AUTH_PASS` have no effect, and no text in the app, the README or the template offers them |
-| UX-12 | A wrong Current Password in the Account tab shows "Current password is incorrect" there, and the user stays in the tab (question 3) |
+| UX-12 | A wrong Current Password in the Account tab shows "Current password is incorrect" there, and the user stays in the tab |
 | UX-13 | Texts, focus, keyboard, password managers, screen reader and phone behaviour are as in section 5 |
 | UX-14 | Everything in section 7 still holds |
 
