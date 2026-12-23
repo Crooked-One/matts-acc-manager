@@ -17,6 +17,7 @@ import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import parse_qs
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -38,7 +39,12 @@ from .preset_transfer import (
     build_export, clean_text, parse_import,
 )
 
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.3.2"
+
+# A sign-in form holds only a username and a password. The body is read by hand
+# (below) so that a stranger cannot make the server parse a file upload, or a
+# body of any size, before credentials are checked.
+LOGIN_MAX_BYTES = 8192
 
 DATA_DIR = os.environ.get("ACC_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))
 CFG_DIR = os.environ.get("ACC_CONFIG_DIR", str(Path(DATA_DIR) / "cfg"))
@@ -152,11 +158,36 @@ def login_page():
     return FileResponse(STATIC / "login.html")
 
 
+async def _login_fields(request: Request) -> tuple[str, str]:
+    """Username and password from a plain form body, capped before parsing.
+
+    Anything else is refused: multipart/form-data would make request.form()
+    spool file uploads to disk, and a body over the cap is never read in full.
+    """
+    if not request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
+        raise HTTPException(415, "Sign-in accepts form fields only")
+    try:
+        if int(request.headers.get("content-length", "0")) > LOGIN_MAX_BYTES:
+            raise HTTPException(413, "Sign-in request is too large")
+    except ValueError:
+        raise HTTPException(400, "Sign-in request is malformed") from None
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > LOGIN_MAX_BYTES:
+            raise HTTPException(413, "Sign-in request is too large")
+        chunks.append(chunk)
+    try:
+        fields = parse_qs(b"".join(chunks).decode("utf-8"), keep_blank_values=True, max_num_fields=10)
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(400, "Sign-in request is malformed") from None
+    return (fields.get("username") or [""])[0].strip(), (fields.get("password") or [""])[0]
+
+
 @app.post("/login")
 async def login_submit(request: Request):
-    form = await request.form()
-    username = (form.get("username") or "").strip()
-    password = form.get("password") or ""
+    username, password = await _login_fields(request)
     try:
         verified = auth.verify(username, password)
     except AuthFileDamaged:
