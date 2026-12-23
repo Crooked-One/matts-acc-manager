@@ -45,7 +45,11 @@ Known and not part of this feature. Do not report them as failures: the issues i
 python3 docs/qa_run.py checks docs/entry-list-settings-test-plan.md
 ```
 
-Then every other plan in `docs/`, one after the other, because they share `.qa/`. All must report 0 failed.
+Then the Python tests and every plan, side by side. All must pass:
+
+```bash
+python3 docs/qa_run.py all
+```
 
 ### B. An unedited save keeps the file
 

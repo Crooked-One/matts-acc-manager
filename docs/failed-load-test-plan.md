@@ -28,7 +28,11 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/failed-load-test-plan.md
 ```
 
-Then every other plan in `docs/`, one after the other, because they share `.qa/`.
+Then the Python tests and every plan, side by side. All must pass:
+
+```bash
+python3 docs/qa_run.py all
+```
 
 ### A. Failed loads
 

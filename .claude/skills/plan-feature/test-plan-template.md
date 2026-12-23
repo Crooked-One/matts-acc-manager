@@ -29,30 +29,25 @@ Problems already found in the design, and the riskiest behaviour.
 python3 docs/qa_run.py checks docs/<name>-test-plan.md
 ```
 
+Then the Python tests and every plan: `python3 docs/qa_run.py all`.
+
 <!-- Helpers from .qa/env.sh: $U (address), q (signed-in curl), code (status only),
      t ID EXPECTED ACTUAL (prints PASS or FAIL), live (fingerprint of the live config).
      Each "### X. Title" heading starts a group, whose sh fences run together. -->
 
-### A. Scope and automated tests
+<!-- `python3 docs/qa_run.py all` runs the Python tests once, and every plan beside them.
+     Do not start them here, and do not repeat values they cover. Below: forms, the running
+     server, damaged files, and one check per path that the rule is connected. -->
 
-```sh
-. .qa/env.sh
-.venv/bin/python test_<name>.py > .qa/unit.log 2>&1; t "A1 automated tests pass" 0 $?
-t "A2 no new dependencies" "" "$(git diff <commit> -- requirements.txt)"
-```
+What <the rule> accepts, refuses and writes is covered by `test_<name>.py`.
 
-Read the diff: only the expected files changed.
-
-<!-- Do not repeat values the Python tests already cover. Below: forms, the running server,
-     damaged files, and one check per path that the rule is connected. -->
-
-### B. <Area>
+### A. <Area>
 
 ```sh
 python3 docs/qa_server.py reset <test_data> && . .qa/env.sh
 before=$(live)
-t "B1 lists presets" 200 "$(code $U/api/presets)"
-t "B1 live config untouched" "$before" "$(live)"
+t "A1 lists presets" 200 "$(code $U/api/presets)"
+t "A1 live config untouched" "$before" "$(live)"
 ```
 
 ## 4. Browser tests

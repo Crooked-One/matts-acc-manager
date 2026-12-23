@@ -51,17 +51,11 @@ Known and not part of this feature (§6 and §7). Do not report them as failures
 python3 docs/qa_run.py checks docs/track-car-lists-test-plan.md
 ```
 
-Then the plans of the two features this change touches. Run them after the first, not beside it, because they share `.qa/`:
+Then the Python tests and every plan, side by side. All must pass:
 
 ```bash
-python3 docs/qa_run.py checks docs/config-validation-test-plan.md
+python3 docs/qa_run.py all
 ```
-
-```bash
-python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
-```
-
-All must report 0 failed. The last one also prints a list of changed files, which is not a failure.
 
 ### B. The lists
 

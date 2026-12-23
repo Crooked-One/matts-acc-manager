@@ -37,6 +37,12 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/config-validation-test-plan.md
 ```
 
+Then the Python tests and every plan, side by side. All must pass:
+
+```bash
+python3 docs/qa_run.py all
+```
+
 What is accepted, refused and written, for every setting and on every path, is covered by `test_config_rules.py`.
 
 ### B. The running server, and files damaged on disk
