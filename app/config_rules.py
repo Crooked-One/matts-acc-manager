@@ -214,7 +214,8 @@ def read_as_off(section: str, values: Any) -> list[dict[str, str]]:
     A warning only: check() accepts them, and writing the file corrects them."""
     if section != "eventRules" or not isinstance(values, dict):
         return []
-    return [problem(section, key, "is 1, which the server reads as off. Save this tab to correct it")
+    message = "is 1, which the server reads as off. Saving this tab turns it on, unless you turn it off first"
+    return [problem(section, key, message)
             for key in EVENT_RULE_SWITCHES if _is_number(values.get(key), (1,))]
 
 
