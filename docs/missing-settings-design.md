@@ -1,6 +1,6 @@
 # Settings missing from a file: technical design
 
-Status: proposed, waiting for the user's approval. Written against commit `334b2bb` on 2026-12-23. Covers [#73](https://github.com/Crooked-One/matts-acc-manager/issues/73).
+Status: approved by the user on 2026-12-23. Written against commit `334b2bb` on 2026-12-23. Covers [#73](https://github.com/Crooked-One/matts-acc-manager/issues/73).
 
 Specification: [missing-settings-ux.md](missing-settings-ux.md), approved. UX-1 to UX-15 and R1 to R18 below are its numbers. The test plan is written with the build, as `missing-settings-test-plan.md`.
 
