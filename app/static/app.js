@@ -217,6 +217,18 @@ function toast(msg, kind = "ok") {
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
 
+/* The text beside a button. One that ends in ✓ fades after a while; others stay until replaced. */
+function buttonNote(note, text) {
+  clearTimeout(note._h); // an older timer must not remove this text
+  note.classList.remove("fading");
+  note.textContent = text;
+  if (!text.endsWith("✓")) return;
+  note._h = setTimeout(() => {
+    note.classList.add("fading");
+    note._h = setTimeout(() => buttonNote(note, ""), 500); // as long as the transition in styles.css
+  }, 3500);
+}
+
 /* `withVersion`: answer { body, version }, for a config file.
    X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
 async function api(path, opts = {}, withVersion = false) {
@@ -583,7 +595,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
-    if (!inJson && !numbersReadable("Not saved")) { state.textContent = "⚠ not saved"; return; }
+    if (!inJson && !numbersReadable("Not saved")) { buttonNote(state, "⚠ Not Saved"); return; }
     const out = inJson ? readText() : collectForm(name, data, base);
     if (out === undefined) return;
     // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
@@ -622,12 +634,12 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   /* Send a save. If it would undo a newer change, nothing is written and the user is asked. */
   const send = async (out, inJson, changed) => {
-    state.textContent = "saving…";
+    buttonNote(state, "Saving…");
     const unlock = lock();
     let reply;
     try { reply = await put(out, changed).finally(unlock); } catch (e) {
       if (!e.changed) { saveFailed(e, inJson); return; }
-      state.textContent = "⚠ not saved";
+      buttonNote(state, "⚠ Not Saved");
       // A preset applied meanwhile took this tab out of the cache. It stays as it is while the user decides.
       if (!unreadable) loadedData[name] ??= saved;
       askAboutNewer(question(out, inJson, changed, e.changed));
@@ -640,7 +652,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const savedAs = (out, inJson, reply) => {
     const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
     loadedData[name] = out;
-    state.textContent = "saved ✓";
+    buttonNote(state, "Saved ✓");
     toast(name + " saved", "ok");
     // Also load it again when the server wrote something else than was sent.
     if (outdated || problems || reply.corrected) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
@@ -657,11 +669,11 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   const saveFailed = (e, inJson) => {
     if (e.problems) {
-      state.textContent = "⚠ not saved";
+      buttonNote(state, "⚠ Not Saved");
       showProblems("Not saved", e,
         inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
     } else {
-      state.textContent = "⚠ " + e.message;
+      buttonNote(state, "⚠ " + e.message);
       toast("Save failed: " + e.message, "err");
     }
   };
@@ -688,7 +700,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
           if (partly) toast("Some of your changes were not saved", "err");
           else toast("Your changes were added to the newer settings", "ok");
           if (error) { showLoadError(name, tabId, error); return; }
-          showConfig(name, tabId, read, { inJson, state: partly ? "⚠ partly saved" : "saved ✓", focus: "save" });
+          showConfig(name, tabId, read, { inJson, state: partly ? "⚠ Partly Saved" : "Saved ✓", focus: "save" });
         };
       },
       async load() {
@@ -742,6 +754,10 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   };
 
   body.append(mode, formWrap, jsonWrap, saveBar);
+  // After an edit, "Saved" is no longer true. The other texts report something still to be done.
+  const editedSinceSave = () => { if (state.textContent === "Saved ✓") buttonNote(state, ""); };
+  formWrap.addEventListener("input", editedSinceSave);
+  jsonWrap.addEventListener("input", editedSinceSave);
 
   if (unreadable) {
     formBtn.disabled = true;
@@ -756,7 +772,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       : formValues() !== values || unreadableNumbers(name, formWrap).length > 0);
     if (after.inJson) show(true);
   }
-  if (after.state) state.textContent = after.state;
+  if (after.state) buttonNote(state, after.state);
   if (after.focus === "save") saveBtn.focus({ preventScroll: true });
   if (after.focus === "view") (jsonShown() ? jsonBtn : formBtn).focus({ preventScroll: true });
 }
@@ -1641,20 +1657,20 @@ async function loadAccount() {
   const saveBtn = el("button", { class: "primary" }, "Change Password");
   const state = el("span", { class: "muted" });
   saveBtn.onclick = async () => {
-    state.textContent = "saving…";
+    buttonNote(state, "Saving…");
     try {
       await api("/api/auth/password", {
         method: "POST",
         body: JSON.stringify({ current_password: cur.value, new_password: np.value, confirm_password: cp.value }),
       });
-      state.textContent = "password updated ✓";
+      buttonNote(state, "Password Updated ✓");
       toast("Password changed", "ok");
       cur.value = np.value = cp.value = "";
     } catch (e) {
       // Without an answer, or with one that a proxy made up, there is no message for the user.
       const known = e.status < 500 && e.message !== `HTTP ${e.status}`;
       const msg = known ? e.message : "Something went wrong. Please try again, or check the container log.";
-      state.textContent = "⚠ " + msg;
+      buttonNote(state, "⚠ " + msg);
       toast("Password change failed: " + msg, "err");
     }
   };
