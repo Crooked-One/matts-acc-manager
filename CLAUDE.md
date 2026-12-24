@@ -23,6 +23,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 | `app/docker_ctl.py` | Start, stop and restart the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per tab: `loadPresets`, `loadDashboard`, … |
+| `app/static/presets.js` | The Presets tab (save, apply, import, export, delete, preview); `diffRow`, `changesIn`, `guardDialog`, also used by app.js |
 | `app/static/login.html`, `app/static/new-password.html` | Sign-in; the page that asks for a new password while there is no `auth.json`. Each has its script inside |
 | `app/static/styles.css` | Colours are variables in `:root`; the phone layout starts at 760px |
 
