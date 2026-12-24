@@ -4,10 +4,10 @@ FastAPI app with a plain JavaScript frontend (no build step) that manages an Ass
 
 ## Find code without reading everything
 
-`app/static/app.js` is too large to read whole. List its sections and functions with line numbers, then read the range you need:
+Do not read the page's scripts whole. List their sections and functions with line numbers, then read the range you need:
 
 ```bash
-grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
+grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 ```
 
 | Where | What |
@@ -22,8 +22,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 | `app/acc_api.py` | Client for the game server's own HTTP API: live monitoring and race control |
 | `app/docker_ctl.py` | Start, stop and restart the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
-| `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per tab: `loadPresets`, `loadDashboard`, … |
-| `app/static/presets.js` | The Presets tab (save, apply, import, export, delete, preview); `diffRow`, `changesIn`, `guardDialog`, also used by app.js |
+| `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per other tab: `loadDashboard`, `loadResults`, … |
+| `app/static/presets.js` | The Presets tab; `diffRow`, `changesIn`, `guardDialog`, also used by app.js. Loads before app.js |
 | `app/static/login.html`, `app/static/new-password.html` | Sign-in; the page that asks for a new password while there is no `auth.json`. Each has its script inside |
 | `app/static/styles.css` | Colours are variables in `:root`; the phone layout starts at 760px |
 
@@ -32,7 +32,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/app.js
 - Everything: `python3 docs/qa_run.py all`. It runs the Python tests and every test plan side by side, each in its own copy, in about half a minute. It prints only problems.
 - One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin, which its `auth.json` holds. Use this for testing. Delete `.qa/data/auth.json` to see the first sign-in.
-- `node docs/qa_page.js` runs the real `app.js` against that copy from the command line, for checks of forms and lists. No packages needed.
+- `node docs/qa_page.js` runs the page's real scripts against that copy from the command line, for checks of forms and lists. No packages needed.
 - Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages. Starting the `docs/qa_*.py` scripts with it is fine: they switch to `.venv` themselves.
 - Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
 

@@ -200,7 +200,7 @@ Save itself, its place, "saving…", "saved ✓" and the toasts of a normal save
 | R18 | The activity log gets one "saved config" line for each real save, and none for a refused one | `put_config()` in `main.py` |
 | R19 | Preview compares the preset with the live settings, section by section and row by row, by position. The order of the rows, "new", "N changes", "No changes" and at most 50 rows per section stay | `togglePreview()` and `changesIn()`, `entry-list-settings-design.md` 5.5 |
 | R20 | Preview says that a live file cannot be read instead of comparing it, and shows text from files as text, never as HTML | `config-validation-design.md` 5.4, `entry-list-settings-test-plan.md` I5 |
-| R21 | In Preview, driver names and other typed text in lists stay in quotes, as they are stored | `fmtVal()` in `app.js` |
+| R21 | In Preview, driver names and other typed text in lists stay in quotes, as they are stored | `fmtVal()` in `presets.js` |
 
 Checks I2, I5 and W10 in `entry-list-settings-test-plan.md` expect file names in Preview, such as `nationality`, and numbers as values. They have to be updated with this change.
 

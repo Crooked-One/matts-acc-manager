@@ -40,7 +40,7 @@ Changes no tracked file, runs no test suite and makes no commit. The plan goes i
 - The new file is a plain script in `app/static/` with its own `<script src>` line in `index.html`. No modules and no build step.
 - Plain scripts share their top-level names. Code that runs while loading needs what it uses loaded first; function bodies do not care about the order. The wiring at the end of `app.js` runs while loading.
 - Do not copy the version number from the head of `app.js` into the new file.
-- Until the first split, `docs/qa_page.js` and check E14 of the stale-save plan read only `app.js`. See Tests.
+- A new script needs its own `"use strict";` line, because it counts per script. The move check prints it.
 
 **For a documents run:** a design or user experience document is finished when its change is merged, and no unmerged branch or open issue builds on it. List each one, the rules in it that still matter and are stated nowhere else, where each rule should go, and every link to it. Test plans and `docs/qa_*` stay: the suite runs them.
 
