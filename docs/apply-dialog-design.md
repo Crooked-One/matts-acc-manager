@@ -146,7 +146,7 @@ def presets_import(
 
 The import and apply routes answer as before.
 
-**Trap:** the page treats every answer to an apply below 500 as "nothing was written". That holds because `presets_apply` refuses before `store.write_many()`, its first write. Do not add a refusal after that call.
+**Trap:** the page treats every answer to an apply below 500 as "nothing was written". `presets_apply` refuses before `store.write_many()`, its first write. After that call, answer below 500 only if it is certain that no file changed ([safe-config-writes-design.md](safe-config-writes-design.md) 4.3).
 
 ## 5. Frontend
 

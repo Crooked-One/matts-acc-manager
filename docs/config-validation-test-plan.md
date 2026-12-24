@@ -150,7 +150,7 @@ To select a file for F8 without a file picker, copy the `js` block for choosing 
 
 - Whether the real game server accepts every config that passes. The rules come from the Kunos handbook and the app's forms, not from running ACC.
 - Safari and Firefox: F2's line selection depends on the browser's error message, and only Chrome is tested here.
-- A disk error between two writes of one apply. `write_many()` checks first, but the writes themselves are not atomic.
+- A disk that refuses a file in the middle of an apply. [safe-config-writes-test-plan.md](safe-config-writes-test-plan.md) covers it.
 - Whether the real game server reads UTF-8 files. The app reads them (B4) and always writes UTF-16LE with a BOM when it saves.
 - Whether the required settings (§2) are exactly what the real server needs. They are the minimum the user agreed on.
 

@@ -266,6 +266,8 @@ const helpers = {
   cfg: (name) => JSON.parse(fs.readFileSync(file(name), "utf16le").replace(/^\ufeff/, "")),
   setCfg: (name, value) => fs.writeFileSync(file(name), "\ufeff" + (typeof value === "string" ? value : JSON.stringify(value, null, 2)), "utf16le"),
   removeCfg: (name) => fs.rmSync(file(name), { force: true }),
+  /* Permissions of a file or folder of the test data: chmod("cfg/bop.json", 0o444). */
+  chmod: (name, mode) => fs.chmodSync(path.join(QA, "data", name), mode),
   /* The backups of a live file as text, oldest first. */
   backupsOf(name) {
     const dir = path.join(QA, "data/cfg-backups");
