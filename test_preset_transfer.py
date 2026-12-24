@@ -1,10 +1,10 @@
-"""Automated tests for preset export and import.
+"""Automated tests for preset export and import, and for preset requests from other origins.
 
 Run:  .venv/bin/python test_preset_transfer.py
 
 Uses a temporary data folder and no Docker socket, so it never touches ./data
 or a running server. Cases follow section 8 of
-docs/preset-import-export-design.md.
+docs/preset-import-export-design.md and section 6 of docs/preset-origin-design.md.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import zipfile
 from unittest import mock
 
 import httpx
+from fastapi.testclient import TestClient
 
 from test_helpers import DATA, AppTest, main, preset_doc as doc  # before anything from app
 
@@ -738,6 +739,171 @@ class PresetTransferTest(AppTest):
         for r in (self.export("source"), self.upload(text(doc(EVENT))), self.upload(text(doc(EVENT)), route=CHECK)):
             self.assertEqual(r.status_code, 401)
             self.assertEqual(r.json(), {"detail": "Not authenticated"})
+
+
+# ---------- requests from other origins (#91) ----------
+OWN = "nas.example:8383"  # Host when the page is opened without a proxy
+OTHER_PORT = {"Origin": "http://nas.example:8399"}  # what a browser sends for a page there, plain http
+SAME_SITE = {**OTHER_PORT, "Sec-Fetch-Site": "same-site"}  # the same over https or on localhost
+PAGE = {"X-ACC-Manager": "1"}  # what the app's own page adds
+NOT_FROM_THIS_PAGE = "The app could not tell that this request came from its own page. Reload the page and try again."
+
+
+class OtherOriginTest(AppTest):
+    """A page of another origin makes the browser of someone who is signed in send a request.
+    The session cookie comes with it, so only the other headers tell the two apart."""
+
+    def setUp(self):
+        super().setUp()
+        self.fresh()
+
+    # ---------- helpers ----------
+    def fresh(self):
+        """Live is Monza, the preset "source" is Spa, and the log has a line."""
+        self.empty_folder()
+        for section, values in LIVE.items():
+            main.store.write(section, values)
+        self.write_preset("source", SOURCE)
+        self.assertEqual(self.export("source").status_code, 200)
+        self.assertEqual(len(self.log_lines()), 1)
+
+    def files(self):
+        return {str(p.relative_to(DATA)): p.read_bytes() for folder in ("cfg", "cfg-backups", "presets", "log")
+                for p in (DATA / folder).rglob("*") if p.is_file()}
+
+    def send(self, action, headers, host=OWN):
+        """Any of the requests that change presets or apply one. Each succeeds when it is allowed."""
+        headers = {"Host": host, **headers}
+        if action == "apply":  # what a plain HTML form sends
+            return self.client.post("/api/presets/source/apply", content=b"",
+                                    headers={"Content-Type": "application/x-www-form-urlencoded", **headers})
+        if action in ("import", "import/check"):
+            return self.client.post(f"/api/presets/{action}", data={"name": "source", "overwrite": "true"},
+                                    files={"file": ("x.json", text(doc(EVENT)), "application/json")}, headers=headers)
+        if action == "delete":
+            return self.client.delete("/api/presets/source", headers=headers)
+        body = {"name": "source", "configs": EVENT, "overwrite": True}
+        if action == "save":
+            return self.client.post("/api/presets", json=body, headers=headers)
+        return self.client.put("/api/presets/source", json=body, headers=headers)
+
+    def tracks(self):
+        """The live track, and that of the preset "source" or None without the preset."""
+        path = DATA / "presets" / "source.json"
+        preset = json.loads(path.read_bytes().decode("utf-16")) if path.is_file() else None
+        return main.store.read("event")["track"], preset and preset["configs"]["event"]["track"]
+
+    def assert_refused(self, action, headers, host=OWN):
+        before = self.files()
+        r = self.send(action, headers, host)
+        self.assertEqual((r.status_code, r.json()), (403, {"detail": NOT_FROM_THIS_PAGE}))
+        self.assertEqual(self.files(), before)
+
+    def assert_works(self, action, headers, host=OWN):
+        r = self.send(action, headers, host)
+        self.assertEqual(r.status_code, 200, r.text)
+        after = {"apply": ("spa", "spa"), "import/check": ("monza", "spa"), "delete": ("monza", None)}
+        self.assertEqual(self.tracks(), after.get(action, ("monza", "suzuka")))
+
+    # ---------- tests ----------
+    def test_every_change_of_presets_from_another_origin_is_refused(self):
+        """Apply and import are the two requests of the issue. Afterwards the same request without
+        the foreign headers works, so it was refused for them and for nothing else."""
+        for action in ("apply", "import", "import/check", "save", "update", "delete"):
+            for headers in (SAME_SITE, OTHER_PORT):
+                with self.subTest(action, headers=headers):
+                    self.fresh()
+                    self.assert_refused(action, headers)
+                    self.assert_works(action, {})
+
+    def test_who_is_refused(self):
+        own = {"Origin": f"http://{OWN}"}
+        for why, headers, host in (
+            ("another site", {**OTHER_PORT, "Sec-Fetch-Site": "cross-site"}, OWN),
+            ("the browser's word is enough", {"Sec-Fetch-Site": "cross-site"}, OWN),
+            ("the browser's word is enough, same site", {"Sec-Fetch-Site": "same-site"}, OWN),
+            ("a word that is not known", {"Sec-Fetch-Site": "something-new"}, OWN),
+            ("the browser's word comes before the header", {**SAME_SITE, **PAGE}, OWN),
+            ("the browser's word comes before the header, another site", {"Sec-Fetch-Site": "cross-site", **PAGE}, OWN),
+            ("the browser's word comes before Origin", {**own, "Sec-Fetch-Site": "same-site"}, OWN),
+            ("a header without a value", {**OTHER_PORT, "X-ACC-Manager": ""}, OWN),
+            ("a page that hides its origin", {"Origin": "null"}, OWN),
+            ("an empty origin", {"Origin": ""}, OWN),
+            ("another host", {"Origin": "http://other.example:8383"}, OWN),
+            ("only starts with the own address", {"Origin": f"http://{OWN}.example"}, OWN),
+            ("only starts with the own address, no port", {"Origin": "http://nas.example.other.example"}, "nas.example"),
+            ("only ends with the own address", {"Origin": f"http://not-{OWN}"}, OWN),
+            ("another scheme", {"Origin": f"ftp://{OWN}"}, OWN),
+            ("not an address", {"Origin": "http://[nas.example:8383"}, OWN),
+            ("a page from before the update, port dropped", {"Origin": "http://nas.example:8080"}, "nas.example"),
+            ("a page from before the update, Host changed", {"Origin": "http://acc.example"}, OWN),
+        ):
+            for action in ("apply", "import"):
+                with self.subTest(why, action=action):
+                    self.fresh()
+                    self.assert_refused(action, headers, host)
+
+    def test_who_is_allowed(self):
+        """The app's own page as it arrives directly and through proxies, and scripts."""
+        same = {"Sec-Fetch-Site": "same-origin"}
+        for why, headers, host in (
+            ("a script", {}, OWN),
+            ("opened by the user", {"Sec-Fetch-Site": "none"}, OWN),
+            ("the page, plain http", {"Origin": f"http://{OWN}", **PAGE}, OWN),
+            ("the page, localhost", {"Origin": "http://127.0.0.1:8383", **same, **PAGE}, "127.0.0.1:8383"),
+            ("https proxy", {"Origin": "https://acc.example", **same, **PAGE}, "acc.example"),
+            ("https proxy that changes Host", {"Origin": "https://acc.example", **same, **PAGE}, OWN),
+            ("https proxy, a browser without Sec-Fetch-Site", {"Origin": "https://acc.example", **PAGE}, OWN),
+            ("http proxy that drops the port", {"Origin": "http://nas.example:8080", **PAGE}, "nas.example"),
+            ("http proxy that changes Host", {"Origin": "http://acc.example", **PAGE}, OWN),
+            # A page that was open during the update does not send the header yet.
+            ("old page, plain http", {"Origin": f"http://{OWN}"}, OWN),
+            ("old page, plain http on port 80", {"Origin": "http://nas.example"}, "nas.example"),
+            ("old page, upper and lower case", {"Origin": "http://NAS.example:8383"}, "nas.EXAMPLE:8383"),
+            ("old page, https proxy", {"Origin": "https://acc.example"}, "acc.example"),
+            ("old page, https proxy that changes Host", {"Origin": "https://acc.example", **same}, OWN),
+        ):
+            for action in ("apply", "import"):
+                with self.subTest(why, action=action):
+                    self.fresh()
+                    self.assert_works(action, headers, host)
+
+    def test_another_spelling_of_the_address_is_refused_too(self):
+        for path in ("/api/%70resets/source/apply", "/api/presets/sourc%65/apply", "/api/presets/source%3F/apply",
+                     "/api/presets/source%23/apply", "/api/presets/source/apply/", "/api/presets/source/apply?x=/static/"):
+            with self.subTest(path):
+                before = self.files()
+                r = self.client.post(path, headers={"Host": OWN, **SAME_SITE})
+                self.assertEqual((r.status_code, r.json()), (403, {"detail": NOT_FROM_THIS_PAGE}))
+                self.assertEqual(self.files(), before)
+
+    def test_reading_presets_is_not_refused(self):
+        for path in ("/api/presets", "/api/presets/source/export"):
+            for headers in (SAME_SITE, OTHER_PORT):
+                with self.subTest(path, headers=headers):
+                    r = self.client.get(path, headers={"Host": OWN, **headers})
+                    self.assertEqual(r.status_code, 200, r.text)
+
+    def test_without_a_session_the_answer_is_still_401(self):
+        self.client.cookies.clear()
+        before = self.files()
+        for headers in (SAME_SITE, OTHER_PORT, PAGE, {}):
+            for action in ("apply", "import"):
+                with self.subTest(action, headers=headers):
+                    r = self.send(action, headers)
+                    self.assertEqual((r.status_code, r.json()), (401, {"detail": "Not authenticated"}))
+        self.assertEqual(self.files(), before)
+
+    def test_no_other_origin_is_given_leave_to_send_the_header(self):
+        """X-ACC-Manager says something only because a browser asks first and never gets a yes."""
+        ask = {"Host": OWN, **OTHER_PORT, "Access-Control-Request-Method": "POST",
+               "Access-Control-Request-Headers": "x-acc-manager"}
+        for client in (self.client, TestClient(main.app)):  # a browser asks without the cookie
+            for path in ("/api/presets/source/apply", "/api/presets/import"):
+                with self.subTest(path, signed_in=client is self.client):
+                    r = client.options(path, headers=ask)
+                    self.assertGreaterEqual(r.status_code, 400)
+                    self.assertEqual([h for h in r.headers if h.startswith("access-control-")], [])
 
 
 if __name__ == "__main__":
