@@ -122,7 +122,7 @@ Source: Kunos *ACC Server Admin Handbook* 1.10.2, [a hosting company's copy](htt
 - Nothing takes the focus. After a save it is on Save, as today.
 - A screen reader reads the label, the value and that it is a list: "Refuelling Allowed, (not set)". The explaining line belongs to each list that says "(not set)" on loading, so that a user who jumps from field to field hears it too.
 - The state is always in words, never only in colour.
-- At 760px and below there is one column. The list is as wide as the other fields and its text is as large, so a phone does not zoom in. The line wraps. Nothing scrolls sideways at 320px.
+- The form has as many columns as fit, as today: two at 760px, one on a phone. The list is as wide as the other fields and its text is as large, so a phone does not zoom in. The line wraps. Nothing scrolls sideways at 320px.
 
 ## 8. Every place where it can come up
 
