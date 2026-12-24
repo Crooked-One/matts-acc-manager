@@ -30,7 +30,7 @@ All by design. The user's decisions are in the UX document.
 | Status of an uncertain failure | 500, with `disk.unchanged: false` | |
 | Texts | First sentence and advice are made by the server, the rest by the page | All in the page: the table of causes would be in two places, and scripts and old pages would get no reason |
 | Backups of a failed attempt | Removed, if nothing changed | Keeping them, which the UX allows: every further try on a full disk would add another copy of the same file |
-| Leftovers after a forced stop | Fixed names; the next write of the same file replaces them (section 4.5) | Random names, and a search for old ones at the start of the app or at every save |
+| Leftovers after a forced stop | Fixed names; the next write of the same file removes them (section 4.5) | Random names, and a search for old ones at the start of the app or at every save |
 | Sharing code with `AuthManager` | No. Sign-in stays as it is | `AuthManager._write()` replaces two files and restores neither, must never fall back to writing in place, and keeps only the permissions. The common part is about five lines |
 
 ## 3. What the systems do
@@ -63,7 +63,7 @@ Read on 2026-12-24.
 1. For each file, in order: open the old one for writing (refused if it is protected), read it, make its backup, write the new content beside it. In an apply also a copy of the old content, except for the last file: after it, nothing can fail any more.
 2. For each file: rename the new one to the real name.
 3. On an error in 1, nothing has been touched. On an error in 2, take back what was replaced: rename the copy back, or remove a file that was not there before. Read each file that was touched and compare it with its old and its new content.
-4. In every case remove what is left of the files beside.
+4. In every case, also after a refusal in 1, remove both files beside each file by their names, whoever left them there.
 
 Files beside are made with the rights `0600`, because `settings.json` holds passwords, and get the rights of the old file before they take its place.
 
@@ -114,7 +114,13 @@ The folder is not flushed. After a power failure within seconds of "saved ✓" t
 | `cfg/event.json.old.tmp` | Old content | During an apply |
 | `cfg-backups/event.json.tmp` | A backup that is not complete | During a write |
 
-The app reads settings by their exact names and lists presets as `*.json`, and the game reads its files by name, so none of these is taken for anything. After a forced stop at most these stay, and the next write of the same file removes them. Fixed names need a lock around each write: `ConfigStore` has one, `PresetStore` gets one. The app runs as one process (`Dockerfile`).
+The app reads settings by their exact names and lists presets as `*.json`, and the game reads its files by name, so none of these is taken for anything. After a forced stop at most these stay, one of each per file. A leftover of `settings.json` holds passwords, so this is what removes them:
+
+- **The two files beside:** every later write of the same file, whether it works, fails, or is refused by the disk before anything is written, whichever way the file is written, and wherever it stands in an apply. An apply that is refused at one file still does it for all its files. A save that does not get as far as writing (refused values, or the question about newer settings) removes nothing. A folder in which the app may not delete keeps them too.
+- **A backup that is not complete:** the next backup of the same file. A save that is refused before that point leaves it, with the rights `0600` or those of the old file, beside the complete backups that hold the same.
+- **After a preset was deleted** its leftover stays until a preset with the same file name is saved. Presets hold no passwords.
+
+Fixed names need a lock around each write: `ConfigStore` has one, `PresetStore` gets one. The app runs as one process (`Dockerfile`).
 
 ## 5. Backend
 
@@ -237,8 +243,9 @@ class _Job:
         self.begun = False
         self.alone = True  # the file has no other name (hard link) that would keep the old content
         self.backup: Path | None = None
-        self.ready: Path | None = None  # the new content, if it can take over the name
-        self.kept: Path | None = None  # the old content, to take it back
+        self.beside = [self.real.with_name(self.real.name + end) for end in (".new.tmp", ".old.tmp")]
+        self.ready: Path | None = None  # the first of them: the new content, if it can take over the name
+        self.kept: Path | None = None  # the second: the old content, to take it back
 
     def look(self) -> None:
         """Read the old file. Refused like overwriting it would be, so that a file protected
@@ -270,14 +277,13 @@ class _Job:
     def prepare(self, keep: bool) -> None:
         """Put the new content on the disk, and with `keep` a second copy of the old one."""
         if self.alone:
-            self.ready = self._beside(".new.tmp", self.new)
+            self.ready = self._make(self.beside[0], self.new)
         if keep and self.ready and self.old is not None:
-            self.kept = self._beside(".old.tmp", self.old)
+            self.kept = self._make(self.beside[1], self.old)
 
-    def _beside(self, suffix: str, content: bytes) -> Path | None:
+    def _make(self, tmp: Path, content: bytes) -> Path | None:
         """A file beside the real one that the same users can use in the same way, or None if the
         app may not make one."""
-        tmp = self.real.with_name(self.real.name + suffix)
         try:
             # Until it has the rights of the old file, only the app may read it: it can hold passwords.
             _create(tmp, content, 0o666 if self.old is None else 0o600)
@@ -292,7 +298,6 @@ class _Job:
             if _access(tmp) == _access(self.real):  # copystat() leaves out what it cannot copy
                 return tmp
         except OSError as e:
-            _remove(tmp)
             if self.old is None or e.errno not in _NOT_ALLOWED:
                 raise
         _remove(tmp)
@@ -337,8 +342,9 @@ class _Job:
         return self.state()
 
     def tidy(self) -> None:
-        _remove(self.ready)
-        _remove(self.kept)
+        """Remove both files beside the real one, also those that a stopped app left behind."""
+        for tmp in self.beside:
+            _remove(tmp)
         self.ready = self.kept = None
 
 
@@ -885,7 +891,7 @@ No change to `styles.css`: the classes exist, and the phone layout already makes
 | B3 | The restore fails: 500, and each section is `changed`, `unchanged` or `unknown` as its file really is. The backups are still there |
 | B4 | The first sentence and the advice for each of the four causes, for the file and for its backup, `EDQUOT` like `ENOSPC` and `EPERM` like `EACCES`. The full path and reason are in the container log, not in the answer. No value of a setting is in either |
 | B5 | A reader in a loop during many saves and applies only sees whole contents, old or new |
-| B6 | Stopped by force (`SIGKILL`) in a loop of writes: files and backups are whole, the preset list shows no extra entry, and the next write leaves no extra file |
+| B6 | Stopped by force (`SIGKILL`) in a loop of writes: files and backups are whole, and the preset list shows no extra entry. Then, not left to chance, put `x.json.new.tmp` and `x.json.old.tmp` there by hand, each alone and both together: they are gone after (a) a single save, (b) an apply with `x` as the first, a middle and the last file, (c) a save of `x` with a hard link, (d) a save refused because `x` is read-only, (e) an apply refused at an earlier file. The same for `.new.tmp` of a preset. `cfg-backups/x.json.tmp` is gone after the next save that works |
 | B7 | A save keeps owner, group and permissions (`600`, `640`, `664`, `666`), and gives the file a new date. A new file has what `open()` gives it under the same umask. The backup has the date of the old file |
 | B8 | Symbolic link to a file and to `cfg`: the link stays, the target is written. Hard link: both names show the new content |
 | B9 | A rename refused with `EBUSY`, `EPERM` or `EXDEV`, and an owner that cannot be set: saved in place, same inode. Then a full disk in place: the file is as before. Then a later file of the same apply refused: put back |
@@ -933,7 +939,7 @@ Not tried, because no Linux container was at hand. The first row is how most peo
 | UX-9 | `usePreset()` | B15 |
 | UX-10 | `usePreset()` returns before the restart, as today | B15 |
 | UX-11 | 4.1 step 4, 4.5 | B1, B6 |
-| UX-12 | `_beside()` in 5.1 | B7; 7.4 |
+| UX-12 | `_make()` in 5.1 | B7; 7.4 |
 | UX-13 | `write_files()`, 5.4 | B4, B13 |
 | UX-14 | 5.3 | B2, B4, B6 |
 | UX-15 | `showDiskError()`, the existing dialog of an apply | B17 |
