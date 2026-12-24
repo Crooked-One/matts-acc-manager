@@ -29,7 +29,7 @@ jobs:
 
       # test_auth_flow.py is left out: it needs a running server. test_helpers.py holds no tests.
       - name: Run the Python tests
-        run: python -m unittest test_config_rules test_preset_transfer test_config_save
+        run: python -m unittest test_config_rules test_preset_transfer test_config_save test_safe_config_writes
 
       - name: Test sign-in, sessions and the password change
         run: python test_auth.py
