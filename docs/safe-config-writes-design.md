@@ -1,6 +1,6 @@
 # When the disk refuses a save: technical design
 
-Status: proposal, not approved yet. Written against commit `a5087db` on 2026-12-24. Covers [#23](https://github.com/Crooked-One/matts-acc-manager/issues/23), widened to every save of a config tab and to preset files.
+Status: approved by the user on 2026-12-24. Written against commit `a5087db` on 2026-12-24. Covers [#23](https://github.com/Crooked-One/matts-acc-manager/issues/23), widened to every save of a config tab and to preset files.
 
 Specification: [safe-config-writes-ux.md](safe-config-writes-ux.md), approved. "UX 5.2" means its section 5.2; UX-1 to UX-15 and R1 to R18 are its requirements and its list of what must not change. Test plan: `safe-config-writes-test-plan.md`, written after approval.
 
