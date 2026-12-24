@@ -123,11 +123,11 @@ const refuse = async (id, tab, file, typed, corrected, names) => {
   const at = (key) => body.querySelectorAll(`[data-key="${key}"]`).concat(body.querySelectorAll(`[data-role="${key}"]`))[0];
   for (const [key, value] of Object.entries(typed)) edit(at(key), value);
   const state = await save(tab), said = dialog();
-  t(`${id} refused, and the dialog names it`, ["⚠ not saved", []], [state, names.concat("Your changes are still in the form.").filter((n) => !said.includes(n))]);
+  t(`${id} refused, and the dialog names it`, ["⚠ Not Saved", []], [state, names.concat("Your changes are still in the form.").filter((n) => !said.includes(n))]);
   t(`${id} the form keeps what was typed`, typed, Object.fromEntries(Object.keys(typed).map((k) => [k, at(k).value])));
   t(`${id} the file is unchanged`, [], diff(was, cfg(file)));
   for (const [key, value] of Object.entries(corrected)) edit(at(key), value);
-  t(`${id} corrected, it saves`, ["saved ✓", ""], [await save(tab), dialog()]);
+  t(`${id} corrected, it saves`, ["Saved ✓", ""], [await save(tab), dialog()]);
 };
 await refuse("G3 Race Weekend", "event", "event", { rain: "5", ambientTemp: "-12.5", hour: "10.5" }, { rain: "0.45", hour: "10" },
   ["Race Weekend — rain: must be a number from 0 to 1", "Race Weekend — Session 1 › hourOfDay: must be a whole number from 0 to 23"]);
@@ -144,26 +144,26 @@ await refuse("G8 Race Rules", "eventRules", "eventRules", { maxDriversCount: "0"
 // Empty fields (§5.3).
 let body = await open("event");
 edit(body.querySelector('[data-role="dur"]'), "");
-t("G9 empty session minutes are refused", ["⚠ not saved", true], [await save("event"), dialog().includes("Session 1 › sessionDurationMinutes: must be a number of 1 or more")]);
+t("G9 empty session minutes are refused", ["⚠ Not Saved", true], [await save("event"), dialog().includes("Session 1 › sessionDurationMinutes: must be a number of 1 or more")]);
 edit(body.querySelector('[data-role="dur"]'), "15"); edit(body.querySelector('[data-role="hour"]'), "");
 const hourWas = cfg("event").sessions[0].hourOfDay;
-t("G9 an empty hour is refused", ["⚠ not saved", true, hourWas], [await save("event"), dialog().includes("Session 1 › hourOfDay: must be a whole number from 0 to 23"), cfg("event").sessions[0].hourOfDay]);
+t("G9 an empty hour is refused", ["⚠ Not Saved", true, hourWas], [await save("event"), dialog().includes("Session 1 › hourOfDay: must be a whole number from 0 to 23"), cfg("event").sessions[0].hourOfDay]);
 body = await open(NETWORK);
 edit(body.querySelector('[data-key="maxConnections"]'), "");
-t("G9 empty Max Connections is missing, as before", ["⚠ not saved", true], [await save(NETWORK), dialog().includes("maxConnections: is missing")]);
+t("G9 empty Max Connections is missing, as before", ["⚠ Not Saved", true], [await save(NETWORK), dialog().includes("maxConnections: is missing")]);
 
 // Advanced JSON.
 body = await open("event");
 button(body, "Advanced JSON").click();
 const area = body.querySelector("textarea"), text = JSON.stringify({ ...cfg("event"), rain: 5 }, null, 2), was = cfg("event");
 edit(area, text);
-t("G10 Advanced JSON: refused, the text and the file are kept", ["⚠ not saved", true, true, []],
+t("G10 Advanced JSON: refused, the text and the file are kept", ["⚠ Not Saved", true, true, []],
   [await save("event"), dialog().includes("rain: must be a number from 0 to 1"), area.value === text, diff(was, cfg("event"))]);
 
 // New rows and cards, as the app adds them, are within the limits.
 for (const [tab, add] of [["event", "+ Add Session"], ["entrylist", "+ Add Car Entry"], ["bop", "+ Add BoP Entry"]]) {
   button(await open(tab), add).click();
-  t(`G11 ${add}: a new row saves`, ["saved ✓", ""], [await save(tab), dialog()]);
+  t(`G11 ${add}: a new row saves`, ["Saved ✓", ""], [await save(tab), dialog()]);
 }
 JS
 python3 docs/qa_server.py reset value_ranges >/dev/null; . .qa/env.sh
@@ -181,7 +181,7 @@ t("G12 the form shows the values", ["5", ...LISTS.map((l) => l[2])], [body.query
 t("G12 as the last option of each list", LISTS.map((l) => l[2]), LISTS.map(([k, i]) => labels(lists("event", k)[i]).pop()));
 t("G12 opening changed nothing", [], diff(bad, cfg("event")));
 const state = await save("event"), said = dialog();
-t("G13 saving as it is: refused, all four named", ["⚠ not saved", 4], [state, ["rain:", "weatherRandomness:", "cloudLevel:", "Session 2 › dayOfWeekend:"].filter((n) => said.includes(n)).length]);
+t("G13 saving as it is: refused, all four named", ["⚠ Not Saved", 4], [state, ["rain:", "weatherRandomness:", "cloudLevel:", "Session 2 › dayOfWeekend:"].filter((n) => said.includes(n)).length]);
 edit(body.querySelector('[data-key="rain"]'), "0.1");
 pick(lists("event", "cloudLevel")[0], "Clear"); pick(lists("event", "weatherRandomness")[0], "0 — static weather"); pick(lists("event", "day")[1], "Sunday");
 await save("event");
@@ -191,7 +191,7 @@ t("G13 no custom value is left in the lists", false, ["cloudLevel", "weatherRand
 // Cloud level 0.37 is a custom value within the limits.
 setCfg("event", { ...cfg("event"), cloudLevel: 0.37 });
 body = await open("event");
-t("G14 cloud level 0.37: no warning, saved as it is", ["", "0.37 (Custom Value)", "saved ✓", 0.37], [warning(), shown(lists("event", "cloudLevel")[0]), await save("event"), cfg("event").cloudLevel]);
+t("G14 cloud level 0.37: no warning, saved as it is", ["", "0.37 (Custom Value)", "Saved ✓", 0.37], [warning(), shown(lists("event", "cloudLevel")[0]), await save("event"), cfg("event").cloudLevel]);
 
 // Presets page.
 body = await open("presets");
@@ -228,7 +228,7 @@ PY
 | ID | Do this | Expected |
 | --- | --- | --- |
 | W1 | Open Race Weekend | A warning above the form lists rain ("must be a number from 0 to 1") and weatherRandomness ("must be a whole number from 0 to 7"). Rain shows 5, Weather Randomness shows `9 (Custom Value)`. |
-| W2 | Click Save, read the dialog, press Escape | Dialog "Not saved" with both problems and "Your changes are still in the form." After Escape the values are still there and the text beside Save is "⚠ not saved". |
+| W2 | Click Save, read the dialog, press Escape | Dialog "Not saved" with both problems and "Your changes are still in the form." After Escape the values are still there and the text beside Save is "⚠ Not Saved". |
 | W3 | Type 0.45 in Rain, choose `1 — realistic`, Save | Saved. The tab reloads without the warning, and the list has no `9` any more. |
 | W4 | In the first session type 10.5 as Hour, Save. Then 10, Save. | First refused with "Session 1 › hourOfDay: must be a whole number from 0 to 23", and 10.5 is still in the field. Then saved. |
 | W5 | Balance of Performance: type -40 as Ballast, Save. Then hold the down arrow in the field. | Saved. The arrow does not go below -40. Track and car show `some_new_track (Custom Value)` and `99 (Custom Value)`. In a narrow window the end of the track's label is cut off in the table, which is an existing flaw. |

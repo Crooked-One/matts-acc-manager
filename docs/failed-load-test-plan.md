@@ -51,7 +51,7 @@ Run `reset ""` first. A server error is made by taking away the app's right to r
 | ID | Do this | Expected |
 | --- | --- | --- |
 | W1 | Run the `chmod 000` for `bop.json`, `entrylist.json` and `eventRules.json`, reload, open the three tabs | Each shows a warning box with "Could not load this file" and "HTTP 500", and a "Try Again" button. No Form or Advanced JSON buttons, no fields, no Save |
-| W2 | Run the `chmod 644` for them. On Entry List press Try Again. Open another tab, then Race Rules again. Save both | Both show the values of the file, the second without pressing anything. Both say "saved ✓" |
+| W2 | Run the `chmod 644` for them. On Entry List press Try Again. Open another tab, then Race Rules again. Save both | Both show the values of the file, the second without pressing anything. Both say "Saved ✓" |
 | W3 | On Balance of Performance run `window.fetch = async () => { throw new TypeError("Failed to fetch") }`, then press Try Again. Look at it at 375 px too (`resize_window`, preset mobile) | The same view with "Failed to fetch". It fits the width. Reload afterwards |
 | W4 | Read the console messages | No errors apart from the failed requests themselves |
 
