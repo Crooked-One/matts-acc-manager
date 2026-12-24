@@ -322,6 +322,7 @@ No new Python tests: the server does not change, and its tests cannot reach the 
 | stale-save | C20 and C29 (defaults carried into the text, one deleted again), and the comment above `FILE` that the form fills in the rest | They pass, but their titles describe what no longer happens. Reword them: nothing is carried beside the edit |
 | track-car-lists | B5 adds `forceEntryList: 0` to what it expects | The file as it was |
 | track-car-lists | C5 lets a form fill in missing switches, with the pattern `filledIn`. Passes, but would hide this bug | No difference at all; remove the pattern |
+| track-car-lists | H3 leaves out every setting that a save adds as 0. Passes, but would hide this bug, like C5 | No difference at all; remove the filter |
 | track-car-lists | F16 `null` for LAN Discovery is saved as 0 | Left out. `true` is still saved as 1 |
 | track-car-lists | F18 Force Entry List "set again in the form", by ticking | Pick On. The rest holds |
 | track-car-lists | F18 "yes saves" expects `entries: []` | `entries` is gone from the file |

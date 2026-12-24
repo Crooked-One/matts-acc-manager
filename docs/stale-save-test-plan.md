@@ -155,7 +155,7 @@ python3 docs/qa_server.py reset "" && . .qa/env.sh
 cat docs/qa_fixtures/stale_save.js - <<'JS' | node docs/qa_page.js
 const toJson = () => view("settings", "Advanced JSON"), toForm = () => view("settings", "Form");
 const slots = (v) => type("settings", "maxCarSlots", v), text = (change) => rewrite("settings", change);
-// No tick boxes and few others: the form fills in all the rest.
+// No on/off settings and few others: the form leaves out all the rest.
 const FILE = { serverName: "x", centralEntryListPath: "list", carGroup: "GT3", maxCarSlots: 20, latencyStrategy: 1, nested: { a: 1, b: [1, 2] }, future: "f" };
 const cases = [
   ["nothing, Form", () => {}, [], {}],
@@ -176,19 +176,19 @@ const cases = [
   ["text edit undone in the form", () => { toJson(); text((v) => { v.maxCarSlots = 9; }); toForm(); slots("20"); }, [], {}],
   ["form edit undone after a visit to the text", () => { slots("9"); toJson(); toForm(); slots("20"); }, [], {}],
   ["one of two edits undone in the other view", () => { slots("9"); type("settings", "serverName", "y"); toJson(); text((v) => { v.serverName = "x"; }); toForm(); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
-  ["a tick box the file does not have", () => tick("settings", "allowAutoDQ", false), ["Auto Disqualify: Off new"], { allowAutoDQ: 0 }],
+  ["an on/off setting the file does not have", () => tick("settings", "allowAutoDQ", false), ["Auto Disqualify: Off new"], { allowAutoDQ: 0 }],
   ["the same, saved from the text", () => { tick("settings", "allowAutoDQ", false); toJson(); }, ["Auto Disqualify: Off new"], { allowAutoDQ: 0 }],
-  ["the same, undone after a visit to the text", () => { tick("settings", "allowAutoDQ", false); toJson(); toForm(); tick("settings", "allowAutoDQ", true); }, [], {}],
-  ["defaults carried into the text beside an edit", () => { slots("9"); toJson(); toForm(); toJson(); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
-  ["a default typed into the text", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
+  ["the same, undone after a visit to the text", () => { tick("settings", "allowAutoDQ", false); toJson(); toForm(); tick("settings", "allowAutoDQ", null); }, [], {}],
+  ["there and back beside an edit: nothing is carried along with it", () => { slots("9"); toJson(); toForm(); toJson(); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
+  ["a missing setting typed into the text", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["the same, saved from the form", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); toForm(); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["a number emptied in the form", () => slots(""), ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
   ["emptied in the form, saved from the text", () => { slots(""); toJson(); }, ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
   ["deleted in the text", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
   ["deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); toForm(); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
-  ["deleted in the text, filled in by the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: "" }],
+  ["a text setting deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: undefined }],
   ["deleted in the text, typed again in the form", () => { toJson(); text((v) => { delete v.maxCarSlots; }); toForm(); slots("20"); }, [], {}],
-  ["a filled-in default deleted again in the text", () => { slots("9"); toJson(); text((v) => { delete v.allowAutoDQ; }); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
+  ["a setting that is not there deleted in the text, beside an edit", () => { slots("9"); toJson(); text((v) => { delete v.allowAutoDQ; }); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
   ["null in the text is a deleted setting", () => { toJson(); text((v) => { v.latencyStrategy = null; v.notThere = null; }); toForm(); }, ["Latency Strategy: 1 → — removed"], { latencyStrategy: undefined }],
   ["a new setting the form does not know", () => { toJson(); text((v) => { v.newKey = { z: 1 }; }); toForm(); }, ['newKey: {"z":1} new'], { newKey: { z: 1 } }],
   ["a group is one setting", () => { toJson(); text((v) => { v.nested.b[1] = 3; }); toForm(); }, ['nested: {"a":1,"b":[1,2]} → {"a":1,"b":[1,3]}'], { nested: { a: 1, b: [1, 3] } }],
@@ -260,8 +260,8 @@ for (const [id, act, lines, want] of [
   ["C53 the same, saved from the text", () => { edit(role(cards()[0], "raceNumber"), "6"); view("entrylist", "Advanced JSON"); }, ["Entry 1 › Race Number: 5 → 6", 'Entry 2 › Race Number: "7" → 7'], (e) => { e[0].raceNumber = 6; e[1].raceNumber = 7; }],
   ["C54 an empty driver row is no change", () => button(cards()[1], "+ Add Driver").click(), [NONE], null],
   ["C55 a car removed", () => { button(cards()[1], "Remove This Car").click(); }, ['Entry 2: {"drivers":[{"playerID":"S2"}],"raceNumber":"7"} → — removed'], (e) => { e.pop(); }],
-  ["C56 the list deleted in the text and filled in by the form", () => { view("entrylist", "Advanced JSON"); rewrite("entrylist", (v) => { delete v.entries; }); view("entrylist", "Form"); },
-    [`Entry 1: ${JSON.stringify(LIST.entries[0]).slice(0, 57)}… → — removed`, 'Entry 2: {"drivers":[{"playerID":"S2"}],"raceNumber":"7"} → — removed'], (e) => { e.length = 0; }],
+  ["C56 the list deleted in the text, saved from the form", () => { view("entrylist", "Advanced JSON"); rewrite("entrylist", (v) => { delete v.entries; }); view("entrylist", "Form"); },
+    [`entries: ${JSON.stringify(LIST.entries).slice(0, 57)}… → — removed`], (e, file) => { delete file.entries; }],
 ]) {
   await fresh("entrylist", LIST);
   act();
@@ -271,7 +271,7 @@ for (const [id, act, lines, want] of [
   if (!want) continue;
   await choose(UNCONFLICTED);
   const file = { ...JSON.parse(JSON.stringify(LIST)), forceEntryList: 1 };
-  want(file.entries);
+  want(file.entries, file);
   holds(`${id}: the file`, "entrylist", file);
 }
 
@@ -298,15 +298,15 @@ t("C59 a session filled in by the form is not an edit", [THEIRS, "Track: Monza �
 JS
 ```
 
-400 random series of edits, deletions and switches between the views. The page sends the names of the changed settings with a save. A setting that the user touched and that is saved with another value than the file has must be among them, unless it ends as what the form fills in by itself. One that the user never touched must not be.
+400 random series of edits, deletions and switches between the views. The page sends the names of the changed settings with a save. A setting that the user touched and that is saved with another value than the file has must be among them, unless it ends as what an untouched form gives. One that the user never touched must not be.
 
 ```sh
 cat docs/qa_fixtures/stale_save.js - <<'JS' | node docs/qa_page.js
 let seed = 49;
 const random = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
 const FILE = { serverName: "x", maxCarSlots: "20", dumpEntryList: 1, centralEntryListPath: "list", future: "f", spare: 1 };
-// What each setting can become. "" empties a field; undefined deletes the setting in the text.
-const VALUES = { serverName: ["x", "y", ""], maxCarSlots: [20, 21, ""], latencyStrategy: [0, 1, ""], dumpEntryList: [0, 1], allowAutoDQ: [0, 1], centralEntryListPath: ["list", "l2", ""], metaKey: ["m", "n"], future: ["f", "g"] };
+// What each setting can become. "" empties a field and null picks "(not set)"; undefined deletes the setting in the text.
+const VALUES = { serverName: ["x", "y", ""], maxCarSlots: [20, 21, ""], latencyStrategy: [0, 1, ""], dumpEntryList: [0, 1, null], allowAutoDQ: [0, 1, null], centralEntryListPath: ["list", "l2", ""], metaKey: ["m", "n"], future: ["f", "g"] };
 const TEXT_ONLY = ["metaKey", "future"], KEYS = Object.keys(VALUES);
 let sentBody = null;
 const missing = [], extra = [], wrong = [];
@@ -321,8 +321,11 @@ for (let n = 0; n <= 400; n++) {
     const key = KEYS[random(KEYS.length)];
     if (!inText && TEXT_ONLY.includes(key)) continue;
     let v = VALUES[key][random(VALUES[key].length)];
-    if (inText) { if (random(4) === 0 || v === "") v = undefined; rewrite("settings", (x) => { if (v === undefined) delete x[key]; else x[key] = v; }); }
-    else if (["dumpEntryList", "allowAutoDQ"].includes(key)) tick("settings", key, Boolean(v));
+    if (inText) { if (random(4) === 0 || v === "" || v === null) v = undefined; rewrite("settings", (x) => { if (v === undefined) delete x[key]; else x[key] = v; }); }
+    else if (["dumpEntryList", "allowAutoDQ"].includes(key)) {
+      if (v === null && field("settings", key).localName !== "select") continue; // a tick box has no "(not set)"
+      tick("settings", key, v === null ? null : Boolean(v));
+    }
     else type("settings", key, String(v));
     touched.set(key, v); log.push(`${key}=${JSON.stringify(v)}`);
   }

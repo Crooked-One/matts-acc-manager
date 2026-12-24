@@ -10,6 +10,8 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #17](https://github.com/Crooked-One/matts-acc-manager/issues/17)**: an empty Entry List or Balance of Performance gets no starting card or row. It shows "No entries yet" and saves as empty (E9, E12 to E14).
 
+**Changed by [issue #73](https://github.com/Crooked-One/matts-acc-manager/issues/73)** ([missing-settings-design.md](missing-settings-design.md)): a save adds no setting that the file does not have. An absent on/off setting is a list that says "(not set)" (B5, C5, F16, F18, H3).
+
 ## 1. Start and stop the test copy
 
 ```bash
@@ -41,7 +43,6 @@ Known and not part of this feature (§6 and §7). Do not report them as failures
 
 - The driver category numbers are wrong ([issue #7](https://github.com/Crooked-One/matts-acc-manager/issues/7)). The checks here pass whether or not that is fixed.
 - The Entry List form removes settings it does not show, and drops the category of a driver without a first name.
-- An on/off setting that is absent is written as 0 or its default, and an absent Meta Data as `""`.
 - A top-level setting that is `null` is left out when a form is saved, also one the app does not know.
 - In a session or a Balance of Performance row, an absent number that is not a list is filled in: hour 17, 20 minutes, multiplier 1, ballast and restrictor 0.
 
@@ -104,7 +105,7 @@ const before = cfg("entrylist");
 await open("entrylist");
 t("B5 each number shows its name", [ANY, ...cars.map((x) => x[1])], lists("entrylist", "car").map(shown));
 await save("entrylist");
-t("B5 and is kept", [], diff({ ...before, forceEntryList: 0 }, cfg("entrylist")));
+t("B5 and is kept, and nothing is added", [], diff(before, cfg("entrylist")));
 JS
 ```
 
@@ -152,10 +153,7 @@ setCfg("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 10, restrictor
 for (const n of ["settings", "configuration", "event", "eventRules", "assistRules", "entrylist", "bop"]) {
   const listed = cfg(n);
   await open(n); const state = await save(n);
-  // A form fills in missing switches: true or false in Race Rules, 1 or 0 everywhere else.
-  const filledIn = n === "eventRules" ? /^is\w+: undefined -> (true|false)$/ : /^(is|disable|do|allow|dump|randomize)\w+: undefined -> [01]$/;
-  const added = diff(listed, cfg(n)).filter((d) => !filledIn.test(d));
-  t(`C5 ${n} with listed values`, "[] saved ✓", `${JSON.stringify(added)} ${state}`);
+  t(`C5 ${n} with listed values`, "[] saved ✓", `${JSON.stringify(diff(listed, cfg(n)))} ${state}`);
 }
 JS
 ```
@@ -613,7 +611,7 @@ await fresh("configuration", (d) => { d.registerToLobby = "1"; });
 tick(field("configuration", "registerToLobby"), true); tick(field("configuration", "registerToLobby"), false);
 t("F16 ticked and cleared: saved as 0", ["", 0], [await save("configuration"), cfg("configuration").registerToLobby]);
 await fresh("configuration", (d) => { d.registerToLobby = true; d.lanDiscovery = null; });
-t("F16 true and null still save as 1 and 0", ["", 1, 0], [await save("configuration"), cfg("configuration").registerToLobby, cfg("configuration").lanDiscovery]);
+t("F16 true still saves as 1, null is left out", ["", 1, false], [await save("configuration"), cfg("configuration").registerToLobby, "lanDiscovery" in cfg("configuration")]);
 await fresh("entrylist", (d) => { d.forceEntryList = "1"; });
 const forceState = await save("entrylist"), forceSaid = dialog();
 t("F16 Force Entry List holding text: refused and named", ["⚠ not saved", true, "1"], [forceState, forceSaid.includes("forceEntryList"), cfg("entrylist").forceEntryList]);
@@ -639,20 +637,20 @@ await fresh("entrylist");
 edit(body("entrylist").querySelectorAll('[data-role="raceNumber"]')[1], digits); await save("entrylist");
 t("F17 race number of an entry", [true, []], [dialog().includes("Entry 2 › raceNumber"), diff(files.entrylist, cfg("entrylist"))]);
 
-// F18: deleted in the text, filled in again by the form.
+// F18: deleted in the text, saved from the form.
 const without = (...keys) => (d) => { for (const k of keys) delete d[k]; };
 await fresh("entrylist", (d) => { d.forceEntryList = 1; });
 view("entrylist", "Advanced JSON"); retype("entrylist", without("entries", "forceEntryList")); view("entrylist", "Form");
 n = puts(); window.confirmAnswer = false; await save("entrylist");
-t("F18 entries and a tick box: asks, and no sends nothing", [1, true, true, n], [confirms.length, /\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0]), puts()]);
-tick(document.querySelector("#forceEntryList"), true); confirms.length = 0; await save("entrylist");
+t("F18 entries and an on/off setting: asks, and no sends nothing", [1, true, true, n], [confirms.length, /\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0]), puts()]);
+pick(document.querySelector("#forceEntryList"), "On"); confirms.length = 0; await save("entrylist");
 t("F18 set again in the form: no longer named", [true, false], [/\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0])]);
 view("entrylist", "Advanced JSON"); confirms.length = 0; await save("entrylist");
-t("F18 the filled-in text asks as well", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
+t("F18 the text asks as well", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
 retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); confirms.length = 0; await save("entrylist");
 t("F18 still asked after more switching with changes", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
 window.confirmAnswer = true; confirms.length = 0;
-t("F18 yes saves", ["saved ✓", []], [await save("entrylist"), cfg("entrylist").entries]);
+t("F18 yes saves, and entries are gone", ["saved ✓", false], [await save("entrylist"), "entries" in cfg("entrylist")]);
 confirms.length = 0; await save("entrylist");
 t("F18 not asked again after the save", [], confirms);
 
@@ -664,13 +662,13 @@ t("F18 put back in the text: no question", [[], []], [confirms, diff(files.entry
 window.confirmAnswer = false;
 await fresh("configuration", (d) => { d.registerToLobby = 1; });
 view("configuration", "Advanced JSON"); retype("configuration", without("registerToLobby", "udpPort")); view("configuration", "Form"); await save("configuration");
-t("F18 a removed and a filled-in setting: one question names both", [1, true, true], [confirms.length, /udpPort/.test(confirms[0]), /registerToLobby/.test(confirms[0])]);
+t("F18 a number and an on/off setting: one question names both", [1, true, true], [confirms.length, /udpPort/.test(confirms[0]), /registerToLobby/.test(confirms[0])]);
 await fresh("event");
 view("event", "Advanced JSON"); retype("event", without("sessions", "metaData")); view("event", "Form"); await save("event");
 t("F18 sessions", [1, true], [confirms.length, /sessions/.test(confirms[0])]);
 await fresh("eventRules", (d) => { d.isRefuellingTimeFixed = false; });
 view("eventRules", "Advanced JSON"); retype("eventRules", without("isRefuellingTimeFixed")); view("eventRules", "Form"); await save("eventRules");
-t("F18 filled in with the value the file has: nothing to ask", [[], false], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
+t("F18 one that was off: asks that it is removed, and after No the file still has it", [["Saving removes 1 setting from this file: isRefuellingTimeFixed. Save anyway?"], false], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
 JS
 ```
 
@@ -728,7 +726,7 @@ t("H2 saving the fix removes the warning", [null, 20], [body("event").querySelec
 
 for (const tab of ["configuration", "assistRules"]) {
   const before = cfg(tab); await open(tab); const state = await save(tab);
-  t(`H3 ${tab} without lists saves`, ["saved ✓", []], [state, diff(before, cfg(tab)).filter((d) => !/undefined -> 0$/.test(d))]);
+  t(`H3 ${tab} without lists saves`, ["saved ✓", []], [state, diff(before, cfg(tab))]);
 }
 const network = cfg("configuration");
 await open("configuration"); button(body("configuration"), "Advanced JSON").click();

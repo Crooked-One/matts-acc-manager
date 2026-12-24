@@ -34,7 +34,12 @@ const toastText = () => document.querySelector("#toast").textContent;
 const field = (tab, key) => body(tab).querySelector(`[data-key="${key}"]`);
 const area = (tab) => body(tab).querySelector("textarea.editor");
 const type = (tab, key, value) => { if (!edit(field(tab, key), value)) t(`type ${key}`, "a field that can be edited", "locked or hidden"); };
-const tick = (tab, key, on) => { const box = field(tab, key); box.checked = on; box.dispatchEvent({ type: "input", bubbles: true }); };
+/* Turn an on/off setting on or off. One that the file does not have is a list, where null picks "(not set)". */
+const tick = (tab, key, on) => {
+  const input = field(tab, key);
+  if (input.localName === "select") pick(input, on === null ? "(not set)" : on ? "On" : "Off"); else input.checked = on;
+  input.dispatchEvent({ type: "input", bubbles: true });
+};
 const view = (tab, label) => button(body(tab), label).click();
 /* Change the settings in Advanced JSON as someone who edits the text. */
 const rewrite = (tab, change) => { const v = JSON.parse(area(tab).value); change(v); edit(area(tab), JSON.stringify(v, null, 2)); };
