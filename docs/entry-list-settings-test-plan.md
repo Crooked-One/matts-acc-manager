@@ -60,9 +60,9 @@ cat docs/qa_fixtures/entry_list_settings.js - <<'JS' | node docs/qa_page.js
 for (const n of ["entrylist", "bop", "event"]) {
   const was = cfg(n);
   await open(n);
-  t(`B1 ${n}: saved`, ["saved ✓", ""], [await save(n), dialog()]);
+  t(`B1 ${n}: saved`, ["Saved ✓", ""], [await save(n), dialog()]);
   t(`B1 ${n}: nothing changed`, [], diff(was, cfg(n)));
-  t(`B2 ${n}: saved again without a reload`, ["saved ✓", ""], [await save(n), dialog()]);
+  t(`B2 ${n}: saved again without a reload`, ["Saved ✓", ""], [await save(n), dialog()]);
   t(`B2 ${n}: nothing changed`, text(was), text(cfg(n)));
   await open(n); await save(n);
   t(`B3 ${n}: saved again after a reload`, text(was), text(cfg(n)));
@@ -88,14 +88,14 @@ r = await pass("entrylist", list({ drivers: [{}] }), () => {
   t("C1 missing car settings", ["", "(not set)", "0", "0", "", "", "Default (On)", false, false], sees(cards()[0], ...CAR));
   t("C1 missing driver settings", ["", "", "", "", "(not set)", "(not set)"], sees(driverRows(cards()[0])[0], ...DRIVER));
 });
-t("C1 stay missing", ["saved ✓", text({ drivers: [{}] })], [r.state, text(r.now.entries[0])]);
+t("C1 stay missing", ["Saved ✓", text({ drivers: [{}] })], [r.state, text(r.now.entries[0])]);
 r = await pass("event", weekend({ sessionType: "P" }), () => {
   t("C1 missing session settings", ["Practice", "(not set)", "", "", ""], sees(sessionRows()[0], "type", "day", "hour", "dur", "mul"));
   t("C1 number fields say so", ["not set", "not set", "not set"], ["hour", "dur", "mul"].map((k) => field(sessionRows()[0], k).getAttribute("placeholder")));
 });
-t("C1 stay missing in a session", ["saved ✓", [{ sessionType: "P" }]], [r.state, r.now.sessions]);
+t("C1 stay missing in a session", ["Saved ✓", [{ sessionType: "P" }]], [r.state, r.now.sessions]);
 r = await pass("bop", { entries: [{ track: "spa" }] }, () => t("C1 missing BoP settings", ["(not set)", "0", "0"], sees(bopRows()[0], "car", "ballast", "restrictor")));
-t("C1 stay missing in a BoP row", ["saved ✓", [{ track: "spa" }]], [r.state, r.now.entries]);
+t("C1 stay missing in a BoP row", ["Saved ✓", [{ track: "spa" }]], [r.state, r.now.entries]);
 
 // null counts as missing: the key goes, where the form has a field. Without a field it stays.
 const nulls = (keys) => Object.fromEntries(keys.map((k) => [k, null]));
@@ -127,17 +127,17 @@ for (const [key, value, role, look] of [["raceNumber", "abc", "raceNumber", ""],
   ["isServerAdmin", 2, "admin", false], ["overrideCarModelForCustomCar", 2, "customModel", "2 (Custom Value)"]]) {
   const bad = list(car({ [key]: value }));
   r = await pass("entrylist", bad, () => t(`C4 ${key} ${value} is shown`, look, see(field(cards()[0], role))));
-  t(`C4 ${key} ${value} is refused and kept`, ["⚠ not saved", true, []], [r.state, r.said.includes(`Entry 1 › ${key}: `), diff(bad, r.now)]);
+  t(`C4 ${key} ${value} is refused and kept`, ["⚠ Not Saved", true, []], [r.state, r.said.includes(`Entry 1 › ${key}: `), diff(bad, r.now)]);
 }
 let bad = list(car({}, { nationality: "abc" }));
 r = await pass("entrylist", bad);
-t("C4 nationality abc is refused and kept", ["⚠ not saved", true, []], [r.state, r.said.includes("Entry 1 › Driver 1 › nationality: "), diff(bad, r.now)]);
+t("C4 nationality abc is refused and kept", ["⚠ Not Saved", true, []], [r.state, r.said.includes("Entry 1 › Driver 1 › nationality: "), diff(bad, r.now)]);
 bad = weekend({ ...P, hourOfDay: "x" });
 r = await pass("event", bad);
-t("C4 hour x is refused and kept", ["⚠ not saved", true, []], [r.state, r.said.includes("Session 1 › hourOfDay: "), diff(bad, r.now)]);
+t("C4 hour x is refused and kept", ["⚠ Not Saved", true, []], [r.state, r.said.includes("Session 1 › hourOfDay: "), diff(bad, r.now)]);
 bad = { entries: [{ track: "spa", carModel: 3, restrictor: "x" }] };
 r = await pass("bop", bad);
-t("C4 restrictor x is refused and kept", ["⚠ not saved", true, []], [r.state, r.said.includes("Entry 1 › restrictor: "), diff(bad, r.now)]);
+t("C4 restrictor x is refused and kept", ["⚠ Not Saved", true, []], [r.state, r.said.includes("Entry 1 › restrictor: "), diff(bad, r.now)]);
 
 // Changing a field and back repairs it.
 const flip = (node, role, first, second) => { set(node, role, first); set(node, role, second); };
@@ -166,7 +166,7 @@ t("C7 cleared fields of an entry", { drivers: [{ playerID: "", driverCategory: 1
 r = await pass("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 5, restrictor: 5 }] }, () => { set(bopRows()[0], "ballast", ""); set(bopRows()[0], "restrictor", ""); });
 t("C7 cleared fields of a BoP row", [{ track: "spa", carModel: 3, ballastKg: 0, restrictor: 0 }], r.now.entries);
 r = await pass("event", weekend(P), () => { set(sessionRows()[0], "hour", ""); set(sessionRows()[0], "mul", ""); });
-t("C7 cleared fields of a session are refused", ["⚠ not saved", true, true, [P]],
+t("C7 cleared fields of a session are refused", ["⚠ Not Saved", true, true, [P]],
   [r.state, r.said.includes("Session 1 › hourOfDay: "), r.said.includes("Session 1 › timeMultiplier: "), r.now.sessions]);
 
 // Settings of the whole list.
@@ -179,20 +179,20 @@ const named = (said, n) => NUMBERS.map(([, key]) => said.includes(`Session ${n} 
 const only = (key) => NUMBERS.map(([, k]) => k === key);
 for (const [role, key, value] of NUMBERS) {
   r = await pass("event", weekend(P), () => set(sessionRows()[0], role, ""));
-  t(`C10 ${key} emptied: refused, named, file kept`, ["⚠ not saved", only(key), [P], ""], [r.state, named(r.said, 1), r.now.sessions, see(field(sessionRows()[0], role))]);
+  t(`C10 ${key} emptied: refused, named, file kept`, ["⚠ Not Saved", only(key), [P], ""], [r.state, named(r.said, 1), r.now.sessions, see(field(sessionRows()[0], role))]);
   set(sessionRows()[0], role, value);
-  t(`C10 ${key} corrected: saved`, ["saved ✓", "", [{ ...P, [key]: Number(value) }]], [await save("event"), dialog(), cfg("event").sessions]);
+  t(`C10 ${key} corrected: saved`, ["Saved ✓", "", [{ ...P, [key]: Number(value) }]], [await save("event"), dialog(), cfg("event").sessions]);
 
   r = await pass("event", weekend(P), () => { addTo("event", "+ Add Session"); set(sessionRows()[1], role, ""); });
-  t(`C11 ${key} emptied in a new row: refused, named, file kept`, ["⚠ not saved", only(key), [P]], [r.state, named(r.said, 2), r.now.sessions]);
+  t(`C11 ${key} emptied in a new row: refused, named, file kept`, ["⚠ Not Saved", only(key), [P]], [r.state, named(r.said, 2), r.now.sessions]);
 
   // Typed into a setting the file lacks, then emptied again: emptied by the user, so refused.
   const { [key]: _, ...without } = P;
   r = await pass("event", weekend(without), () => { set(sessionRows()[0], role, value); set(sessionRows()[0], role, ""); });
-  t(`C12 missing ${key} typed and emptied: refused, file kept`, ["⚠ not saved", only(key), [without]], [r.state, named(r.said, 1), r.now.sessions]);
+  t(`C12 missing ${key} typed and emptied: refused, file kept`, ["⚠ Not Saved", only(key), [without]], [r.state, named(r.said, 1), r.now.sessions]);
 }
 r = await pass("event", weekend(P), () => { set(sessionRows()[0], "hour", "0"); set(sessionRows()[0], "mul", "0"); });
-t("C13 a typed 0 is saved", ["saved ✓", [{ ...P, hourOfDay: 0, timeMultiplier: 0 }]], [r.state, r.now.sessions]);
+t("C13 a typed 0 is saved", ["Saved ✓", [{ ...P, hourOfDay: 0, timeMultiplier: 0 }]], [r.state, r.now.sessions]);
 
 // An emptied field stays empty through Advanced JSON and back.
 await pass("event", weekend(P), () => {
@@ -200,26 +200,26 @@ await pass("event", weekend(P), () => {
   button(document.querySelector("#body-event"), "Advanced JSON").click();
 });
 const area = document.querySelector("#body-event").querySelector("textarea");
-t("C14 refused from the form before switching back", ["⚠ not saved", [P]], [await save("event"), (dialog(), cfg("event").sessions)]);
+t("C14 refused from the form before switching back", ["⚠ Not Saved", [P]], [await save("event"), (dialog(), cfg("event").sessions)]);
 edit(area, JSON.stringify({ ...JSON.parse(area.value), futureTop: 2 }, null, 2));
 button(document.querySelector("#body-event"), "Form").click();
 t("C14 still empty in the form", "", see(field(sessionRows()[0], "hour")));
-t("C14 after switching back: refused, named, file kept", ["⚠ not saved", only("hourOfDay"), [P]], [await save("event"), named(dialog(), 1), cfg("event").sessions]);
+t("C14 after switching back: refused, named, file kept", ["⚠ Not Saved", only("hourOfDay"), [P]], [await save("event"), named(dialog(), 1), cfg("event").sessions]);
 JS
 cat docs/qa_fixtures/entry_list_settings.js - <<'JS' | node docs/qa_page.js
 // Rows that are not objects, and drivers that are not a list.
 let r = await pass("entrylist", list(null, "abc", car({})), () => t("C9 a form is built", 3, cards().length));
-t("C9 not an object: refused by name", ["⚠ not saved", true, true, [null, "abc", car({})]], [r.state, r.said.includes("Entry 1: must be an object"), r.said.includes("Entry 2: must be an object"), r.now.entries]);
+t("C9 not an object: refused by name", ["⚠ Not Saved", true, true, [null, "abc", car({})]], [r.state, r.said.includes("Entry 1: must be an object"), r.said.includes("Entry 2: must be an object"), r.now.entries]);
 set(cards()[0], "raceNumber", "7"); set(cards()[1], "raceNumber", "8");
 t("C9 once edited they are objects", ["", [7, 8]], [(await save("entrylist"), dialog()), cfg("entrylist").entries.slice(0, 2).map((e) => e?.raceNumber)]);
 for (const drivers of [[null], "x"]) {
   r = await pass("entrylist", list({ drivers }));
-  t(`C9 drivers ${text(drivers)}: refused and kept`, ["⚠ not saved", { drivers }], [r.state, r.now.entries[0]]);
+  t(`C9 drivers ${text(drivers)}: refused and kept`, ["⚠ Not Saved", { drivers }], [r.state, r.now.entries[0]]);
 }
 r = await pass("bop", { entries: [null] });
-t("C9 a BoP row", ["⚠ not saved", [null]], [r.state, r.now.entries]);
+t("C9 a BoP row", ["⚠ Not Saved", [null]], [r.state, r.now.entries]);
 r = await pass("event", { ...cfg("event"), sessions: [null, { sessionType: "P" }] });
-t("C9 a session", ["⚠ not saved", [null, { sessionType: "P" }]], [r.state, r.now.sessions]);
+t("C9 a session", ["⚠ Not Saved", [null, { sessionType: "P" }]], [r.state, r.now.sessions]);
 JS
 ```
 
@@ -261,7 +261,7 @@ t("D3 the new row emptied: left out", one.drivers, cfg("entrylist").entries[0].d
 
 // A refused save changes nothing for the next one.
 set(cards()[0], "raceNumber", "5000"); set(cards()[0], "customModel", "On");
-t("D4 refused", ["⚠ not saved", true], [await save("entrylist"), dialog().includes("Entry 1 › raceNumber: ")]);
+t("D4 refused", ["⚠ Not Saved", true], [await save("entrylist"), dialog().includes("Entry 1 › raceNumber: ")]);
 set(cards()[0], "raceNumber", "6"); await save("entrylist");
 t("D4 corrected", { ...one, raceNumber: 6, overrideCarModelForCustomCar: 1 }, cfg("entrylist").entries[0]);
 
@@ -350,7 +350,7 @@ let r = await pass("entrylist", minus, () => {
   t("F1 not offered to another car", false, field(cards()[1], "customModel") ? labels(field(cards()[1], "customModel")).some((l) => l.includes("-1")) : "no such field");
   button(cards()[1], "Remove This Car").click();
 });
-t("F2 saved unedited", ["saved ✓", "", []], [r.state, r.said, diff(minus, r.now)]);
+t("F2 saved unedited", ["Saved ✓", "", []], [r.state, r.said, diff(minus, r.now)]);
 await save("entrylist");
 t("F2 saved again", [], diff(minus, cfg("entrylist")));
 set(cards()[0], "customModel", "On"); await save("entrylist"); set(cards()[0], "customModel", "-1 (Custom Value)"); await save("entrylist");
@@ -358,7 +358,7 @@ t("F3 chosen away and back", [], diff(minus, cfg("entrylist")));
 
 const two = list(car({ overrideCarModelForCustomCar: 2 }));
 r = await pass("entrylist", two);
-t("F4 2 is refused with the new message", ["⚠ not saved", true, []], [r.state, r.said.includes("Entry 1 › overrideCarModelForCustomCar: must be -1, 0 or 1 (or true or false)"), diff(two, r.now)]);
+t("F4 2 is refused with the new message", ["⚠ Not Saved", true, []], [r.state, r.said.includes("Entry 1 › overrideCarModelForCustomCar: must be -1, 0 or 1 (or true or false)"), diff(two, r.now)]);
 set(cards()[0], "customModel", "Off");
 await save("entrylist");
 t("F4 Off saves", ["", 0], [dialog(), cfg("entrylist").entries[0].overrideCarModelForCustomCar]);
@@ -391,7 +391,7 @@ t("G4 new row: blank, name, ID, spaces as ID, blank, nationality, blank, categor
 const old = driverRows(card)[0];
 set(old, "playerID", ""); const cleared = warned(old); set(old, "playerID", "S3");
 t("G5 an existing driver: cleared, and typed again", [true, false], [cleared, warned(old)]);
-t("G6 it never blocks a save", ["saved ✓", { playerID: "", driverCategory: 2 }], [await save("entrylist"), cfg("entrylist").entries[2].drivers[1]]);
+t("G6 it never blocks a save", ["Saved ✓", { playerID: "", driverCategory: 2 }], [await save("entrylist"), cfg("entrylist").entries[2].drivers[1]]);
 JS
 ```
 
@@ -425,7 +425,7 @@ const exported = async (slug) => (await fetch(`/api/presets/${slug}/export`)).te
 // 1. Save each form, with one new value of each new field.
 await open("entrylist");
 set(cards()[2], "overrideInfo", true); set(cards()[2], "customModel", "On"); set(driverRows(cards()[2])[0], "nationality", "Germany");
-t("H1 the forms save", ["saved ✓", "saved ✓", "saved ✓"], [await save("entrylist"), (await open("bop"), await save("bop")), (await open("event"), await save("event"))]);
+t("H1 the forms save", ["Saved ✓", "Saved ✓", "Saved ✓"], [await save("entrylist"), (await open("bop"), await save("bop")), (await open("event"), await save("event"))]);
 const NAMES = ["entrylist", "bop", "event"], was = Object.fromEntries(NAMES.map((n) => [n, cfg(n)]));
 t("H1 with the new values", [1, 1, 2], [was.entrylist.entries[2].overrideDriverInfo, was.entrylist.entries[2].overrideCarModelForCustomCar, was.entrylist.entries[2].drivers[0].nationality]);
 const cleared = { ...was.entrylist, entries: was.entrylist.entries.map((e) => ({ ...e, isServerAdmin: 0 })) };
@@ -479,7 +479,7 @@ for (const [n, change] of [["entrylist", (d) => { d.entries[0].futureKey = "edit
   const body = await open(n), want = cfg(n);
   change(want);
   button(body, "Advanced JSON").click(); edit(body.querySelector("textarea.editor"), JSON.stringify(want));
-  t(`I1 ${n}: Advanced JSON saved`, "saved ✓", await save(n));
+  t(`I1 ${n}: Advanced JSON saved`, "Saved ✓", await save(n));
   button(body, "Form").click(); await save(n);
   t(`I1 ${n}: a form save after it undoes nothing`, text(want), text(cfg(n)));
 }

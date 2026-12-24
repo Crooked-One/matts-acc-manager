@@ -339,9 +339,24 @@ for (const status of [403, 500, 502]) {
 fetch = real;
 for (const [id, current, next] of [["F5 four characters", "admin", "abcd"], ["F5 the current password again", "abcd", "abcd"]]) {
   await press(current, next, next);
-  t(`${id}: accepted`, ["password updated ✓", "Password changed", ["", "", ""]], [state.textContent, $("#toast").textContent, fields.map((f) => f.value)]);
+  t(`${id}: accepted`, ["Password Updated ✓", "Password changed", ["", "", ""]], [state.textContent, $("#toast").textContent, fields.map((f) => f.value)]);
 }
 t("F5 still signed in", "admin", (await api("/api/auth/me")).user);
+// "Password Updated ✓" goes after a few seconds; an error stays, and no older timer removes it.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const seen = () => [state.textContent, state.classList.contains("fading")];
+await press("abcd", "abcd", "abcd");
+await refused("F7 an error right after a success", "Current password is incorrect", "SECRET-no", "abcd", "abcd");
+await sleep(4500);
+t("F7 the error is still there", ["⚠ Current password is incorrect", false], seen());
+edit(fields[0], "SECRET-typed");
+t("F7 also after an edit", ["⚠ Current password is incorrect", false], seen());
+const pressed = Date.now();
+await press("abcd", "abcd", "abcd");
+await sleep(2800);
+t("F8 still there after about 3 seconds", ["Password Updated ✓", false], seen());
+await sleep(Math.max(0, pressed + 5500 - Date.now()));
+t("F8 then gone", ["", false], seen());
 JS
 } | node docs/qa_page.js
 printf '{' > .qa/data/auth.json
@@ -411,7 +426,7 @@ Before W5 and W6, read `history.length` and note it: the pane's own Back button 
 | W10 | Required. Open the new page in two tabs of the same browser. Change to `qa-pass-1` in the first, then to `qa-pass-2` in the second | The app opens in the first. The second goes to the sign-in page with "Your password was not changed. Please sign in again.", and `qa-pass-1` signs in |
 | W11 | Required, with the app open in one browser and signed in at a second. Change the password in the second, then use the first | The first goes to the sign-in page at its next request |
 | W12 | `reset ""`, sign in, open the Dashboard with automatic refresh on. Delete `auth.json` and wait | The new page appears within seconds. The same from the Race tab with an unsaved edit, at Save |
-| W13 | `reset ""`, Account tab: a wrong Current Password, then the right one with `qa-pass-1` | "Current password is incorrect" beside the button and as a red toast, and the tab stays. Then "password updated ✓", empty fields, still signed in |
+| W13 | `reset ""`, Account tab: a wrong Current Password, then the right one with `qa-pass-1` | "Current password is incorrect" beside the button and as a red toast, and the tab stays. Then "Password Updated ✓", empty fields, still signed in |
 | W14 | Required. `chmod 555 .qa/data`, try to change the password, `chmod 755 .qa/data`, press Change Password again | The generic message, with the focus on Change Password and what was typed still there. Then the app opens |
 | W15 | Read the accessibility tree of the new page, and the console messages of the whole run | Title, both labels, "At least 4 characters" as the description of the first field, and the error as an alert. No console errors apart from refused requests |
 

@@ -254,7 +254,7 @@ for (const [flow, [start39, start, slug]] of Object.entries(FLOWS)) {
       t(`D1 ${name}: the dialog says so and stays`, ["Apply failed", [`${start39}: ${reason} Some settings may already have changed. Check them in their tabs. The server was not restarted.`], ["Close"]], [title(), says(), choices()]);
       t(`D1 ${name}: no restart`, 0, restarts() - before);
       await tidy(); await go("event");
-      t(`D2 ${name}: Save in the open tab keeps the preset's values`, ["saved ✓", "spa"], [await save("event"), cfg("event").track]);
+      t(`D2 ${name}: Save in the open tab keeps the preset's values`, ["Saved ✓", "spa"], [await save("event"), cfg("event").track]);
     }
   }
 }

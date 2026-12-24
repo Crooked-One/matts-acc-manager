@@ -108,7 +108,7 @@ edit(server.querySelector('[data-key="maxCarSlots"]'), "12");
 const box = server.querySelector('[data-key="isRaceLocked"]');
 box.checked = true; box.dispatchEvent({ type: "input", bubbles: true });
 const state = await save("settings");
-t("C4 Server still writes 1 and 0, and is not loaded again", ["saved ✓", 1, 0], [state, cfg("settings").isRaceLocked, cfg("settings").dumpEntryList]);
+t("C4 Server still writes 1 and 0, and is not loaded again", ["Saved ✓", 1, 0], [state, cfg("settings").isRaceLocked, cfg("settings").dumpEntryList]);
 
 // The server also removes the old name of Lock Preparation Phase, and the tab loads the file again.
 button(server, "Advanced JSON").click();
@@ -116,7 +116,7 @@ edit(server.querySelector("textarea"), JSON.stringify({ ...cfg("settings"), isPr
 await save("settings");
 t("C5 the old name is neither in the file nor in the tab", [false, false],
   [cfg("settings"), JSON.parse(server.querySelector("textarea").value)].map((v) => "isPrePhaseLocked" in v));
-t("C5 the next save asks nothing and stays", ["saved ✓", ""], [await save("settings"), dialog()]);
+t("C5 the next save asks nothing and stays", ["Saved ✓", ""], [await save("settings"), dialog()]);
 JS
 ```
 
@@ -126,7 +126,7 @@ Only what the command line cannot show. Run `reset config_validation` first, sig
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| F1 | Network tab, Advanced JSON, replace the text with `{"udpPort": true, "tcpPort": "x"}`, Save | A dialog titled "Not saved" lists "Network — udpPort: must be a whole number from 1 to 65535" and the tcpPort line, with the footer "Your text is still in the editor." Close has focus. Escape closes it. The editor still holds the typed text, the state says "⚠ not saved", and reloading the tab shows the old values. |
+| F1 | Network tab, Advanced JSON, replace the text with `{"udpPort": true, "tcpPort": "x"}`, Save | A dialog titled "Not saved" lists "Network — udpPort: must be a whole number from 1 to 65535" and the tcpPort line, with the footer "Your text is still in the editor." Close has focus. Escape closes it. The editor still holds the typed text, the state says "⚠ Not Saved", and reloading the tab shows the old values. |
 | F2 | In Advanced JSON, type `{"udpPort": 9201,,}` and Save | Toast "Invalid JSON…". In Chrome the line holding `,,` is selected. No request is sent. |
 | F3 | Write `{"entries": [\n  {"track": "spa" "carModel": 3}\n]}` to `cfg/bop.json` (as `corrupt` in group B does), open Balance of Performance | A warning that stays visible: "bop.json is not valid JSON: Expecting ',' delimiter (line 2, column 19). Fix the text below and save…". Advanced JSON is open with the file's text, line 2 is selected and in view, and Form is disabled. |
 | F4 | Continue F3: add the missing comma, Save | Saved. The tab reloads into the normal BoP form with one Spa row. |

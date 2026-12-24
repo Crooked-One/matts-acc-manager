@@ -104,7 +104,7 @@ Files beside are made with the rights `0600`, because `settings.json` holds pass
 
 One file: two, the backup and the new content. An apply of *n* files: 3*n* − 1, so 17 for a preset with all six sections. A hard disk needs roughly 10 to 30 ms for each, an Unraid array with parity more: a save stays well below what one notices (R1), and a large apply takes up to about half a second while the dialog says "Applying…". On the recommended `/mnt/cache` it is a few milliseconds. This is an estimate and was not measured on an array (section 7.4).
 
-The folder is not flushed. After a power failure within seconds of "saved ✓" the old file can be back, whole. Today nothing is flushed at all.
+The folder is not flushed. After a power failure within seconds of "Saved ✓" the old file can be back, whole. Today nothing is flushed at all.
 
 ### 4.5 Extra files
 
@@ -763,7 +763,7 @@ function showDiskError(title, texts, back) {
   const saveFailed = (e, inJson) => {
     const kept = inJson ? "Your text is still in the editor." : "Your changes are still in the form.";
     if (e.disk) {
-      state.textContent = "⚠ not saved";
+      buttonNote(state, "⚠ Not Saved");
       if (e.disk.version) version = e.disk.version; // the file as this save left it: nobody else changed it
       showDiskError(...(e.disk.unchanged
         ? ["Not saved", [`${e.message} Nothing was saved${e.disk.existed ? ", and the old file is unchanged" : ""}.`,
@@ -906,7 +906,7 @@ No change to `styles.css`: the classes exist, and the phone layout already makes
 | B11 | A read-only file is refused and unchanged, in a writable folder |
 | B12 | After a certain failure the same save works once the cause is gone, with 200 and not 409 |
 | B13 | The manager log has exactly the lines of UX 5.5, one for each failure. If a section is not known: `partly applied preset — name (disk full, changed: event, not known: bop)`. If the log cannot be written, the answer is the same |
-| B14 | Page, config tab: titles, texts, "⚠ not saved", edits and view kept, no toast; for Form, Advanced JSON, repair and a missing file; for Save, Save Anyway and Save Unconflicted Changes |
+| B14 | Page, config tab: titles, texts, "⚠ Not Saved", edits and view kept, no toast; for Form, Advanced JSON, repair and a missing file; for Save, Save Anyway and Save Unconflicted Changes |
 | B15 | Page, presets: every row of UX 5.3. Edits in two tabs survive a certain failure and can be saved; after a partial one the tabs reload. No request to `/api/docker`. The import form keeps its file, the two fields their text |
 | B16 | A 500 without `disk`, a 502 with an HTML page and a lost answer still give today's texts |
 | B17 | Browser: focus on Close, then on Save, Save Current Race Settings as Preset or Apply; Enter, Space and Escape; a double click on Save; 320px and 760px with a preset name of 64 letters |

@@ -55,7 +55,7 @@ for (const tab of TABS) {
   view(tab, "Form"); look();
   states.push(await saveNow(tab)); same.push(raw(tab) === before); look();
   t(`A3 ${tab}: saved again, from the text, and from the form again: the same text each time`, [true, true, true, true], same);
-  t(`A3 ${tab}: "saved ✓" each time, no question, nothing unsaved`, [Array(4).fill("saved ✓"), [], []], [states, [...confirms], unsaved]);
+  t(`A3 ${tab}: "Saved ✓" each time, no question, nothing unsaved`, [Array(4).fill("Saved ✓"), [], []], [states, [...confirms], unsaved]);
   t(`A4 ${tab}: a backup and a log line for each save`, [4, 4], done());
 }
 JS
@@ -78,7 +78,7 @@ for (const tab of TABS) for (const f of outsideRows(tab)) {
     await start(tab, SMALLEST[tab]);
     if (["toggle", "select"].includes(f.type)) choice(tab, f.key, label); else write(tab, f.key, label);
     const state = await saveNow(tab);
-    t(`B1 ${tab}.${f.key} as ${label}`, ["saved ✓", { ...SMALLEST[tab], [f.key]: value }], [state, cfg(tab)]);
+    t(`B1 ${tab}.${f.key} as ${label}`, ["Saved ✓", { ...SMALLEST[tab], [f.key]: value }], [state, cfg(tab)]);
     tried++;
   }
 }
@@ -116,7 +116,7 @@ for (const tab of WITH_TOGGLES) for (const { key } of toggles(tab)) {
   choice(tab, key, "On"); await saveNow(tab);
   t(`C2 ${tab}.${key}: saved as On; the list and the line stay`, [stored(tab, true), CHOICES, "On", [NOTE], []], [cfg(tab)[key], labels(control(tab, key)), see(tab, key), notes(tab), unsavedTabs()]);
   choice(tab, key, NOT_SET); const removing = unsavedTabs(); const state = await saveNow(tab);
-  t(`C3 ${tab}.${key}: "(not set)" removes it, without a question`, [own, "saved ✓", true, [], []], [removing, state, raw(tab) === before, [...confirms], unsavedTabs()]);
+  t(`C3 ${tab}.${key}: "(not set)" removes it, without a question`, [own, "Saved ✓", true, [], []], [removing, state, raw(tab) === before, [...confirms], unsavedTabs()]);
 }
 // Opened again after a save: a tick box, because the file has the setting now.
 for (const [label, on] of [["On", true], ["Off", false]]) {
@@ -276,7 +276,7 @@ for (const [tab, one, other] of [["configuration", "registerToLobby", "lanDiscov
   t(`F1 ${tab}: both are tick boxes in the form`, ["tick box", true, "tick box", false], [kind(tab, one), see(tab, one), kind(tab, other), see(tab, other)]);
   deleteInText(tab, one);
   t(`F2 ${tab}: deleted in the text: a list, and the line`, ["list", NOT_SET, [NOTE]], [kind(tab, one), see(tab, one), notes(tab)]);
-  t(`F2 ${tab}: saved: only the other one is added, and the file never had the first`, ["saved ✓", { ...small, [other]: stored(tab, false) }, []], [await saveNow(tab), cfg(tab), [...confirms]]);
+  t(`F2 ${tab}: saved: only the other one is added, and the file never had the first`, ["Saved ✓", { ...small, [other]: stored(tab, false) }, []], [await saveNow(tab), cfg(tab), [...confirms]]);
 
   for (const on of [true, false]) {
     const has = { ...small, [one]: stored(tab, on), [other]: stored(tab, true) }, what = `${tab}, ${on ? "on" : "off"} in the file, deleted in the text`;
@@ -290,7 +290,7 @@ for (const [tab, one, other] of [["configuration", "registerToLobby", "lanDiscov
     confirms.length = 0; view(tab, "Advanced JSON"); await pressSave(tab); view(tab, "Form");
     t(`F3 ${what}: the same question from the text`, [REMOVES(one)], [...confirms]);
     window.confirmAnswer = true;
-    t(`F3 ${what}: Yes removes it`, ["saved ✓", without(has, one)], [await saveNow(tab), cfg(tab)]);
+    t(`F3 ${what}: Yes removes it`, ["Saved ✓", without(has, one)], [await saveNow(tab), cfg(tab)]);
     confirms.length = 0; await pressSave(tab);
     t(`F3 ${what}: not asked again, still gone`, [[], without(has, one)], [[...confirms], cfg(tab)]);
 
@@ -376,7 +376,7 @@ await choose(ANYWAY);
 holds("G5 Save Anyway: the user's", tab, { ...SMALLEST[tab], registerToLobby: 0 });
 await start(tab, SMALLEST[tab]); choice(tab, "registerToLobby", "On");
 await meanwhile((v) => { v.registerToLobby = 1; });
-t("G5 both chose the same: no question", ["no dialog", "saved ✓"], [title(), beside(tab)]);
+t("G5 both chose the same: no question", ["no dialog", "Saved ✓"], [title(), beside(tab)]);
 // Rows that are missing.
 await start("bop", {}); elsewhere("bop", (v) => { v.entries = [{ track: "spa", carModel: 3 }]; }); await pressSave("bop");
 t("G6 entries added elsewhere: the untouched tab does not undo them silently", [true, NONE], [compared()?.[1]?.startsWith("entries: [{"), compared()?.at(-1)]);
@@ -406,7 +406,7 @@ for (const [tab, key] of [["configuration", "registerToLobby"], ["entrylist", "f
   const before = raw(tab), seen = [kind(tab, key), see(tab, key), above(tab).length];
   const state = await saveNow(tab), said = dialog();
   t(`H3 ${tab}.${key} holding ${JSON.stringify(bad)}: an empty tick box and the warning`, ["tick box", false, 1], seen);
-  t(`H3 ${tab}.${key} holding ${JSON.stringify(bad)}: refused by name, file unchanged`, ["⚠ not saved", true, true], [state, said.includes(key), raw(tab) === before]);
+  t(`H3 ${tab}.${key} holding ${JSON.stringify(bad)}: refused by name, file unchanged`, ["⚠ Not Saved", true, true], [state, said.includes(key), raw(tab) === before]);
 }
 await start("eventRules", { isRefuellingTimeFixed: 1 });
 t("H4 1 in Race Rules: a tick box and the warning, as before", ["tick box", true, 1], [kind("eventRules", "isRefuellingTimeFixed"), see("eventRules", "isRefuellingTimeFixed"), above("eventRules").length]);
@@ -414,7 +414,7 @@ await pressSave("eventRules");
 t("H4 saved as true, and nothing added", { isRefuellingTimeFixed: true }, cfg("eventRules"));
 await start("settings", { carGroup: "GT3" });
 const state = await saveNow("settings"), said = dialog();
-t("H5 no Server Name: refused, the reason is that it is missing", ["⚠ not saved", true, false], [state, /serverName: is missing/.test(said), said.includes("must not be empty")]);
+t("H5 no Server Name: refused, the reason is that it is missing", ["⚠ Not Saved", true, false], [state, /serverName: is missing/.test(said), said.includes("must not be empty")]);
 t("H5 nothing written", { carGroup: "GT3" }, cfg("settings"));
 await start("settings", { ...SMALLEST.settings, isPrePhaseLocked: 1 });
 t("H6 only the old name of Lock Preparation Phase: (not set)", NOT_SET, see("settings", "isPrepPhaseLocked"));
@@ -461,7 +461,7 @@ PY
 | W3 | Race Rules, Network, Server and Entry List at 760 and 320px, each after a reload. Snippet 1 | Two columns at 760px and one at 320px; Entry List has one field above the cars. The lists are as wide as the other fields in the columns and their text is as large. The line wraps. `sideways` is 0. In the Entry List the line is above Force Entry List, and that above "No entries yet" |
 | W4 | Race Rules, keyboard only: Tab from Advanced JSON through the settings | The order is that on screen: each hint, then its field, and the list where its tick box would be. The focus can be seen on the list as on the other lists |
 | W5 | On the list: type "Of", then "On", then use the arrow keys | Off, On, and one step per key, as in Qualifying Standing. "(not set)" can be reached |
-| W6 | Choose On, go to Save with Tab, press Enter. Then choose "(not set)" and save the same way | "saved ✓" twice. The focus is on Save each time. Nothing moves: compare the `fields` of snippet 1 before and after. `GET /api/config/eventRules` has `isRefuellingAllowedInRace` as `true`, then not at all |
+| W6 | Choose On, go to Save with Tab, press Enter. Then choose "(not set)" and save the same way | "Saved ✓" twice. The focus is on Save each time. Nothing moves: compare the `fields` of snippet 1 before and after. `GET /api/config/eventRules` has `isRefuellingAllowedInRace` as `true`, then not at all |
 | W7 | Choose Off, save, reload the page | An empty tick box. The line is still there for the other lists |
 | W8 | Read the accessibility tree of Race Rules (`read_page`), and the list in the browser's accessibility panel if there is one | The list has the name "Refuelling Allowed", without the hint, the value "(not set)" and the line as its description. Qualifying Standing has no description |
 | W9 | Network: delete nothing, open Advanced JSON | The text has no `registerToLobby`, and the line is not to be seen there |

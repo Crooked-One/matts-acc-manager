@@ -2,6 +2,8 @@
 
 Status: approved by the user on 2026-12-24, with the recommended answer to all four questions. Written against commit `c10aeb6`. Covers [#23](https://github.com/Crooked-One/matts-acc-manager/issues/23), widened by the user from applying a preset to every save of a config tab.
 
+Changed after the approval: [#111](https://github.com/Crooked-One/matts-acc-manager/issues/111) put the texts beside Save in title case ("Saving…", "Saved ✓", "⚠ Not Saved"). This document quotes them that way.
+
 **In short:** a save or an apply that the disk interrupts leaves the settings as they were. The app says so, names the file and the cause, and keeps what the user typed. In the rare case that an apply cannot be taken back, the app names the sections that changed.
 
 **Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
@@ -48,7 +50,7 @@ The app overwrites the settings files one after the other, each in place. If the
 
 ### 3.1 A save fails
 
-The app's "Not saved" dialog, which today lists refused values. "⚠ not saved" stays beside Save. No toast.
+The app's "Not saved" dialog, which today lists refused values. "⚠ Not Saved" stays beside Save. No toast.
 
 ```
 +----------------------------------------------------------+
@@ -166,10 +168,10 @@ If several files fail, the first is named.
 
 | State | Title | Text | Beside Save |
 | --- | --- | --- | --- |
-| Save fails | Not saved | *First sentence.* Nothing was saved, and the old file is unchanged. / Your changes are still in the form. *Advice*, then save again. | ⚠ not saved |
-| The same in Advanced JSON or repair | Not saved | "Your text is still in the editor." instead of "Your changes are still in the form." | ⚠ not saved |
-| The file did not exist before | Not saved | "Nothing was saved." without the second half | ⚠ not saved |
-| The old file could not be kept. Only if the design cannot rule this out, see UX-1 | Save failed | *First sentence.* The old file could not be put back and may be damaged. / Your changes are still in the form. Keep this tab open. *Advice*, then save again. A copy of the old file is in cfg-backups. | ⚠ not saved |
+| Save fails | Not saved | *First sentence.* Nothing was saved, and the old file is unchanged. / Your changes are still in the form. *Advice*, then save again. | ⚠ Not Saved |
+| The same in Advanced JSON or repair | Not saved | "Your text is still in the editor." instead of "Your changes are still in the form." | ⚠ Not Saved |
+| The file did not exist before | Not saved | "Nothing was saved." without the second half | ⚠ Not Saved |
+| The old file could not be kept. Only if the design cannot rule this out, see UX-1 | Save failed | *First sentence.* The old file could not be put back and may be damaged. / Your changes are still in the form. Keep this tab open. *Advice*, then save again. A copy of the old file is in cfg-backups. | ⚠ Not Saved |
 | No answer, or an unexpected error | None | As today: "⚠ *reason*" and the red toast "Save failed: *reason*" | ⚠ *reason* |
 
 **Edits.** The tab that was being saved keeps its edits, its view and its mark as unsaved. Other tabs are not touched. A second Save sends the same edits, and does not ask about "newer settings" unless someone else really changed the file.
@@ -228,7 +230,7 @@ The other causes are "no permission", "read-only" and "disk error". The containe
 
 | # | Behaviour | Source |
 | --- | --- | --- |
-| R1 | A save that works looks as today: "saving…", "saved ✓", the toast, no new question, no delay that can be noticed | `renderEditor()` in `app.js`; `stale-save-ux.md` R1 |
+| R1 | A save that works looks as today: "Saving…", "Saved ✓", the toast, no new question, no delay that can be noticed | `renderEditor()` in `app.js`; `stale-save-ux.md` R1 |
 | R2 | An apply and an import that work show the same messages and reload the tabs | `usePreset()` in `presets.js`; `apply-dialog-design.md` |
 | R3 | Refused values: nothing is written, the problem list opens, the edits stay | `config-validation-design.md` 5.2 |
 | R4 | An apply checks every section before it writes the first, and keeps settings the preset does not hold | `presets_apply()` in `main.py`; `config-validation-design.md` 2 |

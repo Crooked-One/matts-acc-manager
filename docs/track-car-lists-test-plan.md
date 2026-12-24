@@ -97,7 +97,7 @@ setCfg("bop", { entries: cars.map(() => ({ track: "spa", carModel: 3 })) });
 await open("bop");
 lists("bop", "car").forEach((s, i) => pick(s, cars[i][1]));
 lists("bop", "track").forEach((s, i) => pick(s, tracks[i % 25][1]));
-t("B4 54 rows saved", "saved ✓", await save("bop"));
+t("B4 54 rows saved", "Saved ✓", await save("bop"));
 t("B4 each car name writes its number", cars.map((x) => x[0]), cfg("bop").entries.map((e) => e.carModel));
 t("B4 each track name writes its ID", cars.map((_, i) => tracks[i % 25][0]), cfg("bop").entries.map((e) => e.track));
 setCfg("entrylist", { entries: [-1, ...cars.map((x) => x[0])].map((n) => ({ drivers: [{ playerID: "S1" }], raceNumber: 1, forcedCarModel: n, overrideDriverInfo: 0, isServerAdmin: 0 })) });
@@ -121,7 +121,7 @@ for (const n of FILES) {
   await open(n);
   seen[n] = document.querySelector("#body-" + n).querySelectorAll("select").map(shown);
   const state = await save(n);
-  t(`C1 ${n}: file unchanged`, "[] saved ✓", `${JSON.stringify(diff(before[n], cfg(n)))} ${state}`);
+  t(`C1 ${n}: file unchanged`, "[] Saved ✓", `${JSON.stringify(diff(before[n], cfg(n)))} ${state}`);
 }
 const HTML = "<img src=x onerror=window.PWN=1>";
 t("C2 Server shows", ["LMP (Custom Value)"], seen.settings);
@@ -153,7 +153,7 @@ setCfg("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 10, restrictor
 for (const n of ["settings", "configuration", "event", "eventRules", "assistRules", "entrylist", "bop"]) {
   const listed = cfg(n);
   await open(n); const state = await save(n);
-  t(`C5 ${n} with listed values`, "[] saved ✓", `${JSON.stringify(diff(listed, cfg(n)))} ${state}`);
+  t(`C5 ${n} with listed values`, "[] Saved ✓", `${JSON.stringify(diff(listed, cfg(n)))} ${state}`);
 }
 JS
 ```
@@ -209,7 +209,7 @@ for (const [name, tab, role, setting, options, unlisted, build, key = role] of L
     is("extra options", listed ? [] : [label], extra(sel));
     const text = await save(tab);
     if (saved === "refused") {
-      is("state", "⚠ not saved", text);
+      is("state", "⚠ Not Saved", text);
       const said = dialog();
       is("problem names the setting", true, said.includes(`${setting}: `));
       is("file", [], diff(make(value), cfg(tab)));
@@ -232,7 +232,7 @@ for (const [name, tab, role, setting, options, unlisted, build, key = role] of L
   t(`D3 ${name}: missing`, [], await all([[undefined, "(not set)", gone]]));
   if (gone) {
     setCfg("event", make(null)); await open("event");
-    t(`D3 ${name}: null counts as missing`, ["(not set)", "⚠ not saved", true], [shown(lists("event", "track")[0]), await save("event"), dialog().includes("track: is missing")]);
+    t(`D3 ${name}: null counts as missing`, ["(not set)", "⚠ Not Saved", true], [shown(lists("event", "track")[0]), await save("event"), dialog().includes("track: is missing")]);
   } else t(`D3 ${name}: null counts as missing`, [], await all([[null, "(not set)", undefined]]));
   if (isText) {
     if (role !== "type") t(`D4 ${name}: text that looks like a number stays text`, [], await all([kept("123"), kept("0.3"), ["", '"" (Custom Value)', ""], [" spa", '" spa" (Custom Value)', " spa"]]));
@@ -263,7 +263,7 @@ const before = { entrylist: cfg("entrylist"), event: cfg("event"), bop: cfg("bop
 await open("entrylist");
 const car = lists("entrylist", "car"), cat = lists("entrylist", "category");
 pick(car[0], "Audi R8 LMS"); pick(car[2], "Ford Mustang GT3"); pick(cat[3], DRIVER_CATEGORIES[2][1]);
-t("E1 saved", "saved ✓", await save("entrylist"));
+t("E1 saved", "Saved ✓", await save("entrylist"));
 t("E1 only the picked values changed, as numbers", ["entries[0].forcedCarModel: 99 -> 3", "entries[2].forcedCarModel: undefined -> 36",
   `entries[3].drivers[0].driverCategory: 7 -> ${DRIVER_CATEGORIES[2][0]}`], diff(before.entrylist, cfg("entrylist")));
 const had = (sel, label) => labels(sel).includes(label);
@@ -289,7 +289,7 @@ const newCard = cards().at(-1), field = (within, role) => within.querySelector(`
 t("E6 new card starts with Any and the first category", ["Any (driver chooses)", DRIVER_CATEGORIES[0][1]], [shown(field(newCard, "car")), shown(field(newCard, "category"))]);
 t("E6 new card and row offer the plain lists", [false, false], [labels(field(newCard, "car")), labels(lists("entrylist", "category")[1])].map((l) => l.some((x) => /\(not/.test(x))));
 field(newCard, "playerID").value = "S9"; field(newCard, "firstName").value = "New";
-t("E6 saved", "saved ✓", await save("entrylist"));
+t("E6 saved", "Saved ✓", await save("entrylist"));
 const e = cfg("entrylist").entries, old = before.entrylist.entries;
 t("E6 the other cards are unchanged", [], diff([old[0], old[2], old[3], old[4]], e.slice(0, 4)));
 t("E6 new card in the file", { drivers: [{ playerID: "S9", firstName: "New", driverCategory: DRIVER_CATEGORIES[0][0] }], raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 }, e[4]);
@@ -321,18 +321,18 @@ for (const [tab, add, remove, role, first, entry] of NEW) {
   const tabBody = () => document.querySelector("#body-" + tab);
   setCfg(tab, { entries: [] }); await open(tab);
   t(`E9 empty ${tab}: no row, the text and the Add button`, [0, 1, true], [count[tab](), notes(tab), Boolean(button(tabBody(), add))]);
-  t(`E9 empty ${tab}: saved as empty`, ["saved ✓", []], [await save(tab), cfg(tab).entries]);
+  t(`E9 empty ${tab}: saved as empty`, ["Saved ✓", []], [await save(tab), cfg(tab).entries]);
   button(tabBody(), add).click();
   t(`E13 ${tab}: one row added with starting values`, [1, first], [count[tab](), shown(lists(tab, role)[0])]);
-  t(`E13 ${tab}: saved as one entry`, ["saved ✓", [entry]], [await save(tab), cfg(tab).entries]);
+  t(`E13 ${tab}: saved as one entry`, ["Saved ✓", [entry]], [await save(tab), cfg(tab).entries]);
   setCfg(tab, { entries: [entry] }); await open(tab);
   button(tabBody(), remove).click();
   t(`E14 ${tab}: the last row removed`, [0, 1], [count[tab](), notes(tab)]);
-  t(`E14 ${tab}: saved as empty`, ["saved ✓", []], [await save(tab), cfg(tab).entries]);
+  t(`E14 ${tab}: saved as empty`, ["Saved ✓", []], [await save(tab), cfg(tab).entries]);
 }
 setCfg("entrylist", { forceEntryList: 0, entries: [] }); await open("entrylist");
 document.querySelector("#forceEntryList").checked = true;
-t("E12 Force Entry List ticked on an empty list: nothing else changes", ["saved ✓", { forceEntryList: 1, entries: [] }], [await save("entrylist"), cfg("entrylist")]);
+t("E12 Force Entry List ticked on an empty list: nothing else changes", ["Saved ✓", { forceEntryList: 1, entries: [] }], [await save("entrylist"), cfg("entrylist")]);
 setCfg("event", { track: "spa", sessions: [] }); await open("event");
 t("E9 no sessions: one Practice on Friday", ["Practice", "Friday"], [shown(lists("event", "type")[0]), shown(lists("event", "day")[0])]);
 
@@ -342,7 +342,7 @@ setCfg("entrylist", bad); await open("entrylist");
 t("E10 the tab warns about both", true, ["Entry 2 › forcedCarModel", "Entry 5 › forcedCarModel"].every((s) => document.querySelector("#body-entrylist").textContent.includes(s)));
 pick(lists("entrylist", "car")[0], "BMW M4 GT3");
 const state = await save("entrylist"), said = dialog();
-t("E10 refused, naming both entries", ["⚠ not saved", true, true, true], [state, said.includes("Entry 2 › forcedCarModel"), said.includes("Entry 5 › forcedCarModel"), said.includes("still in the form")]);
+t("E10 refused, naming both entries", ["⚠ Not Saved", true, true, true], [state, said.includes("Entry 2 › forcedCarModel"), said.includes("Entry 5 › forcedCarModel"), said.includes("still in the form")]);
 t("E10 file unchanged", [], diff(bad, cfg("entrylist")));
 t("E10 the choices are still there", ["BMW M4 GT3", "[3] (Custom Value)", "(not set)", "Any (driver chooses)", '"" (Custom Value)'], lists("entrylist", "car").map(shown));
 pick(lists("entrylist", "car")[1], "Audi R8 LMS"); pick(lists("entrylist", "car")[4], "Porsche 991 GT3 R");
@@ -397,10 +397,10 @@ t("F4 the form is there once", [1, 1], [body("event").querySelectorAll(".form-gr
 const file = cfg("event"), puts = () => requests.filter((r) => r.startsWith("PUT")).length;
 view("event", "Advanced JSON");
 text("event").value = JSON.stringify({ ...file, track: 7 }); const state = await save("event"), said = dialog();
-t("F5 refused JSON save: text kept, file unchanged", ["⚠ not saved", true, 7, []], [state, said.includes("track: must be text"), JSON.parse(text("event").value).track, diff(file, cfg("event"))]);
+t("F5 refused JSON save: text kept, file unchanged", ["⚠ Not Saved", true, 7, []], [state, said.includes("track: must be text"), JSON.parse(text("event").value).track, diff(file, cfg("event"))]);
 view("event", "Form");
 const carried = shown(lists("event", "track")[0]), again = await save("event"); dialog();
-t("F5 the form takes the text over: a form save is refused too", ["7 (Custom Value)", "⚠ not saved", []], [carried, again, diff(file, cfg("event"))]);
+t("F5 the form takes the text over: a form save is refused too", ["7 (Custom Value)", "⚠ Not Saved", []], [carried, again, diff(file, cfg("event"))]);
 view("event", "Advanced JSON"); text("event").value = '{"track": }'; const n = puts(); await save("event");
 t("F6 invalid JSON is not sent", [n, []], [puts(), diff(file, cfg("event"))]);
 
@@ -505,12 +505,12 @@ await open("event");
 const file = cfg("event"), hour = () => document.querySelector("#sessions-table").querySelector('[data-role="hour"]');
 hour().value = "99"; const state = await save("event"); dialog();
 view("event", "Advanced JSON");
-t("F15 refused form save, then the text", ["⚠ not saved", 99, []], [state, JSON.parse(area("event").value).sessions[0].hourOfDay, diff(file, cfg("event"))]);
+t("F15 refused form save, then the text", ["⚠ Not Saved", 99, []], [state, JSON.parse(area("event").value).sessions[0].hourOfDay, diff(file, cfg("event"))]);
 retype("event", (d) => { d.track = 7; }); const state2 = await save("event"); dialog();
 view("event", "Form");
-t("F15 refused JSON save, then the form", ["⚠ not saved", "7 (Custom Value)", "99", []], [state2, shown(lists("event", "track")[0]), hour().value, diff(file, cfg("event"))]);
+t("F15 refused JSON save, then the form", ["⚠ Not Saved", "7 (Custom Value)", "99", []], [state2, shown(lists("event", "track")[0]), hour().value, diff(file, cfg("event"))]);
 pick(lists("event", "track")[0], "Spa"); hour().value = "12";
-t("F15 and the corrected form saves", ["saved ✓", "spa", 12], [await save("event"), cfg("event").track, cfg("event").sessions[0].hourOfDay]);
+t("F15 and the corrected form saves", ["Saved ✓", "spa", 12], [await save("event"), cfg("event").track, cfg("event").sessions[0].hourOfDay]);
 JS
 python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
@@ -536,7 +536,7 @@ retype((d) => { d.rain = 0.1; }); view("Form"); confirms.length = 0; await save(
 t("F14 still asked after more switching with changes", ["cloudLevel futureKey"], names());
 window.confirmAnswer = true; confirms.length = 0;
 const state = await save("event");
-t("F14 answering yes saves without them", [1, "saved ✓", false, false, 21], [confirms.length, state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
+t("F14 answering yes saves without them", [1, "Saved ✓", false, false, 21], [confirms.length, state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
 confirms.length = 0; await save("event");
 t("F14 not asked again after the save", [], confirms);
 
@@ -586,24 +586,24 @@ const structuredClone = (v) => JSON.parse(JSON.stringify(v));
 for (const bad of ["hot", "", true, [5], { a: 1 }]) {
   const file = await fresh("event", (d) => { d.ambientTemp = bad; });
   const state = await save("event"), said = dialog();
-  t(`F16 number holding ${JSON.stringify(bad)}: refused and named`, ["⚠ not saved", true, []], [state, said.includes("ambientTemp"), diff(file, cfg("event"))]);
+  t(`F16 number holding ${JSON.stringify(bad)}: refused and named`, ["⚠ Not Saved", true, []], [state, said.includes("ambientTemp"), diff(file, cfg("event"))]);
 }
 edit(field("event", "ambientTemp"), "21");
 t("F16 a typed number replaces it", ["", 21], [await save("event"), cfg("event").ambientTemp]);
 await fresh("event", (d) => { d.ambientTemp = "hot"; });
 edit(field("event", "ambientTemp"), "2"); edit(field("event", "ambientTemp"), "");
-// A tab that opened with a warning is loaded again after a save, so "saved ✓" is gone.
+// A tab that opened with a warning is loaded again after a save, so "Saved ✓" is gone.
 t("F16 typed and emptied again: removed", ["", false], [await save("event"), "ambientTemp" in cfg("event")]);
 await fresh("event", (d) => { d.ambientTemp = "24"; });
 t("F16 a number stored as text is still corrected", ["", 24], [await save("event"), cfg("event").ambientTemp]);
 await fresh("event", (d) => { d.metaData = { a: 1 }; });
 const metaState = await save("event"), metaSaid = dialog();
-t("F16 text setting holding an object: refused and named", ["⚠ not saved", true, { a: 1 }], [metaState, metaSaid.includes("metaData"), cfg("event").metaData]);
+t("F16 text setting holding an object: refused and named", ["⚠ Not Saved", true, { a: 1 }], [metaState, metaSaid.includes("metaData"), cfg("event").metaData]);
 
 for (const bad of ["1", 2, "yes", []]) {
   const file = await fresh("configuration", (d) => { d.registerToLobby = bad; });
   const state = await save("configuration"), said = dialog();
-  t(`F16 tick box holding ${JSON.stringify(bad)}: refused and named`, ["⚠ not saved", true, []], [state, said.includes("registerToLobby"), diff(file, cfg("configuration"))]);
+  t(`F16 tick box holding ${JSON.stringify(bad)}: refused and named`, ["⚠ Not Saved", true, []], [state, said.includes("registerToLobby"), diff(file, cfg("configuration"))]);
 }
 tick(field("configuration", "registerToLobby"), true);
 t("F16 ticked: saved as 1", ["", 1], [await save("configuration"), cfg("configuration").registerToLobby]);
@@ -614,12 +614,12 @@ await fresh("configuration", (d) => { d.registerToLobby = true; d.lanDiscovery =
 t("F16 true still saves as 1, null is left out", ["", 1, false], [await save("configuration"), cfg("configuration").registerToLobby, "lanDiscovery" in cfg("configuration")]);
 await fresh("entrylist", (d) => { d.forceEntryList = "1"; });
 const forceState = await save("entrylist"), forceSaid = dialog();
-t("F16 Force Entry List holding text: refused and named", ["⚠ not saved", true, "1"], [forceState, forceSaid.includes("forceEntryList"), cfg("entrylist").forceEntryList]);
+t("F16 Force Entry List holding text: refused and named", ["⚠ Not Saved", true, "1"], [forceState, forceSaid.includes("forceEntryList"), cfg("entrylist").forceEntryList]);
 
 await fresh("configuration");
 view("configuration", "Advanced JSON"); retype("configuration", (d) => { d.registerToLobby = "1"; d.maxConnections = "abc"; }); view("configuration", "Form");
 const carriedState = await save("configuration"), carriedSaid = dialog();
-t("F16 typed in Advanced JSON, saved in the form: both named", ["⚠ not saved", true, true, []],
+t("F16 typed in Advanced JSON, saved in the form: both named", ["⚠ Not Saved", true, true, []],
   [carriedState, carriedSaid.includes("registerToLobby"), carriedSaid.includes("maxConnections"), diff(files.configuration, cfg("configuration"))]);
 
 // F17: input that is no number. The browser reports such a field as empty.
@@ -628,11 +628,11 @@ await fresh("event");
 let n = puts();
 edit(field("event", "ambientTemp"), "1e"); edit(body("event").querySelectorAll('[data-role="hour"]')[1], digits);
 const badState = await save("event"), badSaid = dialog();
-t("F17 not sent, and every such field is named", ["⚠ not saved", n, true, true], [badState, puts(), badSaid.includes("ambientTemp"), badSaid.includes("Session 2 › hourOfDay")]);
+t("F17 not sent, and every such field is named", ["⚠ Not Saved", n, true, true], [badState, puts(), badSaid.includes("ambientTemp"), badSaid.includes("Session 2 › hourOfDay")]);
 view("event", "Advanced JSON"); const switchSaid = dialog();
 t("F17 switching to Advanced JSON is refused too", [false, true], [inJson("event"), switchSaid.includes("ambientTemp")]);
 edit(field("event", "ambientTemp"), "20"); edit(body("event").querySelectorAll('[data-role="hour"]')[1], "12");
-t("F17 corrected: saved", ["saved ✓", 20, 12], [await save("event"), cfg("event").ambientTemp, cfg("event").sessions[1].hourOfDay]);
+t("F17 corrected: saved", ["Saved ✓", 20, 12], [await save("event"), cfg("event").ambientTemp, cfg("event").sessions[1].hourOfDay]);
 await fresh("entrylist");
 edit(body("entrylist").querySelectorAll('[data-role="raceNumber"]')[1], digits); await save("entrylist");
 t("F17 race number of an entry", [true, []], [dialog().includes("Entry 2 › raceNumber"), diff(files.entrylist, cfg("entrylist"))]);
@@ -650,7 +650,7 @@ t("F18 the text asks as well", [1, true], [confirms.length, /\bentries\b/.test(c
 retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); confirms.length = 0; await save("entrylist");
 t("F18 still asked after more switching with changes", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
 window.confirmAnswer = true; confirms.length = 0;
-t("F18 yes saves, and entries are gone", ["saved ✓", false], [await save("entrylist"), "entries" in cfg("entrylist")]);
+t("F18 yes saves, and entries are gone", ["Saved ✓", false], [await save("entrylist"), "entries" in cfg("entrylist")]);
 confirms.length = 0; await save("entrylist");
 t("F18 not asked again after the save", [], confirms);
 
@@ -726,7 +726,7 @@ t("H2 saving the fix removes the warning", [null, 20], [body("event").querySelec
 
 for (const tab of ["configuration", "assistRules"]) {
   const before = cfg(tab); await open(tab); const state = await save(tab);
-  t(`H3 ${tab} without lists saves`, ["saved ✓", []], [state, diff(before, cfg(tab))]);
+  t(`H3 ${tab} without lists saves`, ["Saved ✓", []], [state, diff(before, cfg(tab))]);
 }
 const network = cfg("configuration");
 await open("configuration"); button(body("configuration"), "Advanced JSON").click();
@@ -765,7 +765,7 @@ const typeDuring = async (release, get, value) => {
 // I1, I2: typing in the other view during a save.
 await start(); pick(field("track"), "Zolder");
 let release = hold(); press(); await settle();
-t("I1 the save is still running", ["zolder", "saving…"], [cfg("event").track, state()]);
+t("I1 the save is still running", ["zolder", "Saving…"], [cfg("event").track, state()]);
 view("Advanced JSON");
 t("I1 form save: text typed meanwhile is not replaced", true, await typeDuring(release, area, area().value.replace('"ambientTemp": 20', '"ambientTemp": 33')));
 t("I1 file, form and text agree", ["zolder", "zolder", "zolder"], all("track"));
@@ -799,11 +799,11 @@ const usable = async (id) => {
   view("Advanced JSON"); got.push(edit(area(), JSON.stringify({ ...spa, ambientTemp: 26 })));
   const before = puts(); press(); await settle();
   got.push(puts() - before, cfg("event").ambientTemp, state());
-  t(`I5 ${id}: the page works again`, [true, true, 1, 26, "saved ✓"], got);
+  t(`I5 ${id}: the page works again`, [true, true, 1, 26, "Saved ✓"], got);
 };
 await start(); await save("event"); await usable("saved");
 await start(); view("Advanced JSON"); area().value = JSON.stringify({ ...spa, track: 7 });
-t("I5 refused", ["⚠ not saved", true], [await save("event"), dialog().includes("track: must be text")]); await usable("refused");
+t("I5 refused", ["⚠ Not Saved", true], [await save("event"), dialog().includes("track: must be text")]); await usable("refused");
 await start(); offline = true; const failed = await save("event"); offline = false;
 t("I5 network error", "⚠ Failed to fetch", failed); await usable("network error");
 await start(); view("Advanced JSON"); const less = { ...spa }; delete less.rain; area().value = JSON.stringify(less);
@@ -835,7 +835,7 @@ The command line already covers what the forms read and write. This section conf
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | Run `rm -rf .qa/before && cp -R .qa/data/cfg .qa/before`, reload the page, run snippet 1 in it, then the comparison below | The snippet returns `saved ✓` five times and `PWN: "undefined"`. Five PASS lines. |
+| W1 | Run `rm -rf .qa/before && cp -R .qa/data/cfg .qa/before`, reload the page, run snippet 1 in it, then the comparison below | The snippet returns `Saved ✓` five times and `PWN: "undefined"`. Five PASS lines. |
 | W2 | Balance of Performance: set the car list of the first row to Ford Mustang GT3 with `form_input`, click Save | `GET /api/config/bop` has `carModel` 36 in the first entry, as a number |
 | W3 | Set the same list to `99 (Custom Value)`, which is its last option, and click Save | 99 is back in the first entry, as a number |
 | W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (Custom Value)` is last and selected on the first card, and on no other card. |
@@ -844,7 +844,7 @@ The command line already covers what the forms read and write. This section conf
 | W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide, except the driver tables of the Entry List, which are wider than 900 and scroll in their own box (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
 | W9 | Read the console messages | No errors, apart from the 422 of W6 |
-| W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
+| W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "Saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
 | W11 | Race Weekend, Advanced JSON: set `"track": 7`, move to Save with Tab, press Enter. In the dialog press Escape. Set a valid track and save again. | Dialog "Not saved". After Escape the text is still there and the focus is on Save. The second save works. Reload the page afterwards. |
 
 Snippet 1:
@@ -857,7 +857,7 @@ for (const id of ["settings", "event", "eventRules", "entrylist", "bop"]) {
   while (!document.querySelector(`#body-${id} .save-bar`)) await qaWait(50);
   document.querySelector(`#body-${id} .save-bar button`).click();
   const state = document.querySelector(`#body-${id} .save-bar .muted`);
-  for (let i = 0; i < 100 && /^(saving…)?$/.test(state.textContent); i++) await qaWait(50);
+  for (let i = 0; i < 100 && /^(Saving…)?$/.test(state.textContent); i++) await qaWait(50);
   said[id] = state.textContent;
 }
 ({ said, PWN: typeof window.PWN, images: document.querySelectorAll("#main img").length })

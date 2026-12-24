@@ -67,7 +67,7 @@ for (const tab of CONFIG_TABS.filter((x) => x.file)) {
   await clear(); await open(tab.id); const file = `cfg/${tab.file}.json`, was = disk(".qa/data/" + file);
   protect(file); await press(tab.id);
   t(`B1 ${tab.label}: the dialog`, ["Not saved", [`${DENIED(tab.file + ".json")} ${UNCHANGED}`, `${FORM} ${RIGHTS}, then save again.`], ["Close"]], shows());
-  t(`B1 ${tab.label}: beside Save, no toast, the file as before`, ["⚠ not saved", "", true], [beside(tab.id), toastText(), was === disk(".qa/data/" + file)]);
+  t(`B1 ${tab.label}: beside Save, no toast, the file as before`, ["⚠ Not Saved", "", true], [beside(tab.id), toastText(), was === disk(".qa/data/" + file)]);
 }
 
 // One tab in full. The full disk is imitated: these are the words of the picture in UX 3.1.
@@ -82,16 +82,16 @@ await choose("Close");
 t("B2 closed: the focus is on Save, the edit and the mark as unsaved stay", ["no dialog", "Save", "33", ["Race Weekend"], false, 24],
   [title(), focus(), temp().value, unsavedTabs(), inText("event"), cfg("event").ambientTemp]);
 await clear(); await press("event");
-t("B2 once the cause is gone, Save works without a question", ["saved ✓", "no dialog", "event saved", 33, []], [beside("event"), title(), toastText(), cfg("event").ambientTemp, unsavedTabs()]);
+t("B2 once the cause is gone, Save works without a question", ["Saved ✓", "no dialog", "event saved", 33, []], [beside("event"), title(), toastText(), cfg("event").ambientTemp, unsavedTabs()]);
 
 // Advanced JSON.
 await type33(); button(body("event"), "Advanced JSON").click();
 edit(area("event"), JSON.stringify({ ...LIVE, ambientTemp: 31 })); protect("cfg/event.json"); await press("event");
 t("B3 Advanced JSON", ["Not saved", [`${DENIED("event.json")} ${UNCHANGED}`, `${TEXT} ${RIGHTS}, then save again.`], ["Close"]], shows());
 await choose("Close");
-t("B3 Advanced JSON: the text and the view stay", ["⚠ not saved", true, 31, "Save"], [beside("event"), inText("event"), JSON.parse(area("event").value).ambientTemp, focus()]);
+t("B3 Advanced JSON: the text and the view stay", ["⚠ Not Saved", true, 31, "Save"], [beside("event"), inText("event"), JSON.parse(area("event").value).ambientTemp, focus()]);
 await clear(); await press("event");
-t("B3 Advanced JSON: then it is saved", ["saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
+t("B3 Advanced JSON: then it is saved", ["Saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
 
 // Repair.
 await clear(); setCfg("event", "{ broken"); await open("event"); edit(area("event"), JSON.stringify({ ...LIVE, ambientTemp: 32 }));
@@ -104,11 +104,11 @@ t("B4 repair: then it is saved", ["no dialog", 32], [title(), cfg("event").ambie
 
 // A file that did not exist.
 await clear(); removeCfg("bop"); await open("bop"); closed("cfg"); await press("bop");
-t("B5 missing file: no word about an old one", ["Not saved", [`${DENIED("bop.json")} Nothing was saved.`, `${FORM} ${RIGHTS}, then save again.`], ["Close"], "⚠ not saved"], [...shows(), beside("bop")]);
+t("B5 missing file: no word about an old one", ["Not saved", [`${DENIED("bop.json")} Nothing was saved.`, `${FORM} ${RIGHTS}, then save again.`], ["Close"], "⚠ Not Saved"], [...shows(), beside("bop")]);
 await clear();
 t("B5 missing file: still missing", "", disk(".qa/data/cfg/bop.json"));
 await press("bop");
-t("B5 missing file: then it is made", ["saved ✓", "no dialog", []], [beside("bop"), title(), cfg("bop").entries]);
+t("B5 missing file: then it is made", ["Saved ✓", "no dialog", []], [beside("bop"), title(), cfg("bop").entries]);
 
 // The backup.
 await type33(); closed("cfg-backups"); await press("event");
@@ -122,7 +122,7 @@ for (const label of ["Save Anyway", "Save Unconflicted Changes"]) {
   t(`B7 ${label}: that dialog has closed, this one is open`, ["Not saved", [`${DENIED("event.json")} ${UNCHANGED}`, `${FORM} ${RIGHTS}, then save again.`], ["Close"], 1],
     [...shows(), document.querySelectorAll("dialog").length]);
   await choose("Close");
-  t(`B7 ${label}: nothing combined or discarded, the focus is on Save`, ["⚠ not saved", "33", "monza", "spa", 24, "Save"],
+  t(`B7 ${label}: nothing combined or discarded, the focus is on Save`, ["⚠ Not Saved", "33", "monza", "spa", 24, "Save"],
     [beside("event"), temp().value, body("event").querySelector('[data-key="track"]').value, cfg("event").track, cfg("event").ambientTemp, focus()]);
   await clear(); await press("event");
   t(`B7 ${label}: the next save asks again`, true, title().startsWith("Not saved: Race Weekend has changed"));
@@ -144,9 +144,9 @@ const degrees = () => { try { return cfg("event").ambientTemp; } catch { return 
 await damaged(true);
 t("B8 not put back: the dialog", DAMAGED, shows());
 await choose("Close");
-t("B8 not put back: beside Save, no toast, the edit stays", ["⚠ not saved", "", "33", "Save"], [beside("event"), toastText(), temp().value, focus()]);
+t("B8 not put back: beside Save, no toast, the edit stays", ["⚠ Not Saved", "", "33", "Save"], [beside("event"), toastText(), temp().value, focus()]);
 await clear(); await press("event");
-t("B8 not put back: the next save asks nothing", ["saved ✓", "no dialog", 33], [beside("event"), title(), degrees()]);
+t("B8 not put back: the next save asks nothing", ["Saved ✓", "no dialog", 33], [beside("event"), title(), degrees()]);
 await damaged(false); await choose("Close"); await clear(); await press("event");
 t("B8 without a version, the next save asks", true, title().startsWith("Not saved: Race Weekend"));
 await clear();
@@ -172,7 +172,7 @@ async function bothSave(id) {
   await clear(); await go("event");
   const seen = [temp().value, unsavedTabs()], first = await save("event");
   await go("assistRules"); seen.push(steer().value);
-  t(`${id}: both edits are there and can be saved`, [["33", ["Race Weekend", "Assists"], "44"], "saved ✓", "saved ✓", "no dialog", "monza", 33, 44],
+  t(`${id}: both edits are there and can be saved`, [["33", ["Race Weekend", "Assists"], "44"], "Saved ✓", "Saved ✓", "no dialog", "monza", 33, 44],
     [seen, first, await save("assistRules"), title(), cfg("event").track, cfg("event").ambientTemp, cfg("assistRules").stabilityControlLevelMax]);
   const assists = cfg("assistRules"); assists.stabilityControlLevelMax = 0; setCfg("assistRules", assists);
 }
@@ -346,14 +346,14 @@ window.refuse = (method, end, part) => {
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | `chmod 444 .qa/data/cfg/event.json`. Race Weekend, type 33 as the temperature, Save. Then `chmod 644`, close, Save | The dialog of UX 3.1 with "The app has no permission to write event.json." The focus is on Close. No toast. "⚠ not saved" beside Save, and 33 is still there. Afterwards "saved ✓" without a question |
+| W1 | `chmod 444 .qa/data/cfg/event.json`. Race Weekend, type 33 as the temperature, Save. Then `chmod 644`, close, Save | The dialog of UX 3.1 with "The app has no permission to write event.json." The focus is on Close. No toast. "⚠ Not Saved" beside Save, and 33 is still there. Afterwards "Saved ✓" without a question |
 | W2 | As W1. Close the dialog with Enter, then again with Space, with Escape and with a click | Each closes it. `document.activeElement` is Save each time |
 | W3 | As W1, with a real double click on Save | The dialog stays open |
 | W4 | As W1, but change the track in a second browser tab first, and choose Save Anyway | One dialog at the end, "Not saved". After closing it the focus is on Save |
 | W5 | `chmod 444 .qa/data/cfg/bop.json`. Type in Race Weekend and in Assists without saving. Presets, Apply on Source Preset, Yes. Close with Escape. Repeat with Enter and with a click | "Preset not applied" as in UX 3.2, with both tabs named. The focus is on Close, then on Apply of that card. Both edits are still there. `.qa/docker.log` has no restart |
 | W6 | `chmod 444 .qa/data/presets/source.json`. Save a preset with the name `source`, agree to replace it. Close | "Preset not saved". The name and the label stay. The focus is on Save Current Race Settings as Preset |
 | W7 | `refuse("POST", "/apply", true)`, Apply on Source Preset, No | "Preset only partly applied" as in UX 3.3: red box, a list with one line for each section, the yellow warning, the advice. The state is said in words. Restart Server can still be pressed (do not press it) |
-| W8 | Save Race Weekend five times, and apply Source Preset, without anything refused | Everything looks as before the change: "saving…", "saved ✓", the green toast. No delay that one notices |
+| W8 | Save Race Weekend five times, and apply Source Preset, without anything refused | Everything looks as before the change: "Saving…", "Saved ✓", the green toast. No delay that one notices |
 | W9 | The dialogs of W1, W5, W6 and W7 at 760, 375 and 320 px. Snippet 2 in each. For W6 save a preset with a name of 64 letters without a space, with `chmod 555 .qa/data/presets`; for W5 import and apply one with such a name and label | Close is full width and at least 44 px high. `sideways` is 0 for the dialog and the page. The long name wraps. A dialog that is taller than the screen scrolls, and Close can be reached |
 | W10 | The dialogs of W1 and W7 in the accessibility tree (`read_page`) | The dialog has the title as its name. In W1 its description is the cause and "Nothing was saved". The red box of W7 has the role alert, and the list is a list |
 | W11 | Read the console messages | No errors apart from the expected 422 and 500 answers |
