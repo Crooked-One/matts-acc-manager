@@ -1,10 +1,10 @@
 # Stage briefs
 
-Each section says what to put in the brief. `worker-rules.md` already covers the worktree, `.venv`, what not to touch, cleaning up and the report, so do not repeat those.
+Each section says what to put in the brief. `../shared/worker-rules.md` already covers the worktree, `.venv`, what not to touch, cleaning up and the report, so do not repeat those.
 
 Every brief has four parts:
 
-1. `Read <full path>/worker-rules.md and follow it.`
+1. `Read <full path>/shared/worker-rules.md and follow it.`
 2. Two or three sentences of background: the issue, what is done, what comes after.
 3. The task, with files, commits and the user's decisions that affect it.
 4. What is out of scope, including issues already filed, and what done means.

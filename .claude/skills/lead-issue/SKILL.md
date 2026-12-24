@@ -11,7 +11,7 @@ Request: $ARGUMENTS
 You are the lead. The user talks only to you, and decides; workers do the stages. Each worker is a subagent with its own context, because one stage can fill a context window and the user does not want to manage a window per stage. Your own context has to last the whole issue, so take in reports and diffs, not the work itself.
 
 - [stages.md](stages.md): the brief for each stage. Read a stage's section just before you start it.
-- [worker-rules.md](worker-rules.md): what every worker follows. Its full path, for your briefs, is `${CLAUDE_SKILL_DIR}/worker-rules.md`.
+- [worker-rules.md](../shared/worker-rules.md): what every worker follows. Its full path, for your briefs, is `${CLAUDE_SKILL_DIR}/../shared/worker-rules.md`.
 
 ## The run
 
@@ -87,7 +87,7 @@ You run at the level the user started you with; opus at medium is enough. Do not
 
 ## Run a stage
 
-1. Write the brief from the stage's section in `stages.md`. Name files, commits and decisions; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/worker-rules.md and follow it.`
+1. Write the brief from the stage's section in `stages.md`. Name files, commits and decisions; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/../shared/worker-rules.md and follow it.`
 2. Start it with the Agent tool: type `general-purpose`, a description such as "Design #5", and the `model` and `effort` from "Levels". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
 3. Tell the user what is running, at which level if you raised it, and what comes next, then end your turn. Its report will wake you, so do not poll.
 4. The user may write while a worker runs. Answer, or do what they ask, such as filing an issue. Leave the worktree's files alone until the worker is done. If they change something about the running stage, pass it on with SendMessage.
