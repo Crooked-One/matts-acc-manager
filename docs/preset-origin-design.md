@@ -1,6 +1,6 @@
 # Preset requests from other origins: technical design
 
-Status: draft, waiting for the user's approval. Written against commit `61c37bf` on 2026-12-24. Covers [#91](https://github.com/Crooked-One/matts-acc-manager/issues/91).
+Status: approved by the user on 2026-12-24. Written against commit `61c37bf` on 2026-12-24. Covers [#91](https://github.com/Crooked-One/matts-acc-manager/issues/91).
 
 Test plan: `preset-origin-test-plan.md`, written after approval.
 
