@@ -1,10 +1,10 @@
 # When the disk refuses a save: user experience
 
-Status: proposal of 2026-12-24, not approved yet. Written against commit `c10aeb6`. Covers [#23](https://github.com/Crooked-One/matts-acc-manager/issues/23), widened by the user from applying a preset to every save of a config tab.
+Status: approved by the user on 2026-12-24, with the recommended answer to all four questions. Written against commit `c10aeb6`. Covers [#23](https://github.com/Crooked-One/matts-acc-manager/issues/23), widened by the user from applying a preset to every save of a config tab.
 
 **In short:** a save or an apply that the disk interrupts leaves the settings as they were. The app says so, names the file and the cause, and keeps what the user typed. In the rare case that an apply cannot be taken back, the app names the sections that changed.
 
-**Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written as if the recommendations in section 4 were accepted.
+**Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
 
 ## 1. The problem
 
@@ -112,7 +112,7 @@ After an import the box starts with "The preset was imported, but it was not app
 
 The Restart Server button stays usable. The app warns and does not lock.
 
-## 4. Open questions
+## 4. Questions, all answered with a)
 
 **Q1. Does the message name the file and the cause?**
 
@@ -260,7 +260,7 @@ The other causes are "no permission", "read-only" and "disk error". The containe
 | Topic | Decision | Decided by |
 | --- | --- | --- |
 | Saves of one tab are covered as well as applies | Yes | User |
-| Cause in the message, dialog, manager log, presets | Q1 to Q4 | **Open.** Recommended: a) for each |
+| Cause in the message, dialog, manager log, presets | Q1 to Q4: a) for each. This adds preset files to the change | User |
 | All or nothing, with the exception in 3.3 | Option B | UX. Follows from the issue: "either every section is written or none is" |
 | The promise leaves out a power failure during an apply | Said in section 1. Closing the gap needs a check at the app's start, for a gap of milliseconds | UX |
 | Unsaved edits after a failed apply that changed nothing | They stay, and the dialog says so. The reason for reloading is gone | UX |
