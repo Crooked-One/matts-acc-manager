@@ -306,16 +306,9 @@ The attack has not been tried in a browser yet, so the first step is to see it w
 
 4. In this version, use the app's own page: apply a preset, and import one with Yes and with No. All succeed. The import request has `X-ACC-Manager`, and a multipart content type with a boundary.
 
-5. **Plain http on a LAN address** is how most people open the app, and there the browser sends no `Sec-Fetch-Site`. Steps 3 and 4 on `127.0.0.1` do not show it. Repeat them for this version through the computer's own LAN address, with a forwarder for the app and for the hostile page, and look in the network list that `Sec-Fetch-Site` is absent and `Origin` is there. While it runs, others on the network can reach the test copy, so stop it straight afterwards. Do not write the address down in the results. If this cannot be done, report it as not run.
+5. **Plain http on a LAN address** is how most people open the app, and there the browser sends no `Sec-Fetch-Site`. Steps 3 and 4 on `127.0.0.1` do not show it. Repeat them in a throwaway Chrome that knows this computer as `acc.test`, which gives the same conditions without opening anything to the network (W5 in the test plan). Look in the network list that `Sec-Fetch-Site` is absent and `Origin` is there.
 
-   ```bash
-   # forward.js: node forward.js <LAN address> 8395   and   node forward.js <LAN address> 8399
-   const net = require("net"), [, , host, port] = process.argv;
-   net.createServer((a) => { const b = net.connect(port, "127.0.0.1"); a.pipe(b).pipe(a);
-     a.on("error", () => b.destroy()); b.on("error", () => a.destroy()); }).listen(port, host);
-   ```
-
-6. Stop what you started: the web server, the forwarders and both copies. Run `clean` in the old copy first, because `clean` in this checkout deletes all of `.qa/`.
+6. Stop what you started: the web server, that Chrome and both copies. Run `clean` in the old copy first, because `clean` in this checkout deletes all of `.qa/`.
 
 **What no test here covers:** a real nginx or SWAG, and Safari and Firefox.
 

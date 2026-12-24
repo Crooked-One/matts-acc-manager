@@ -22,7 +22,7 @@ python3 docs/qa_server.py stop
 
 - **The two requests of the issue change nothing (A).** The reason for the change. Then the same from a real page, where the attack must first be seen to work on the old version (W1 to W3).
 - **The app's own Apply and import still work (C, W4),** also behind a proxy that changes `Host`. A rule that refuses everything would pass every check for refusals.
-- **Plain http on a LAN address (W5).** Most people open the app this way, and there the browser sends no `Sec-Fetch-Site`. `127.0.0.1` does not show it.
+- **Plain http on a name that is not localhost (W5).** Most people open the app this way, at a LAN address, and there the browser sends no `Sec-Fetch-Site`. `127.0.0.1` does not show it.
 
 ## 3. Command-line tests
 
@@ -228,31 +228,22 @@ If an attack does not work on the old version, the result for this version prove
 | ID | Do this, in this version | Expected |
 | --- | --- | --- |
 | W4 | Reset, sign in. In the app's own page apply Source Preset with No. Import a file with Yes, and another with No. Look at the import requests in the network list | All succeed. Both import requests have `X-ACC-Manager: 1` and the content type `multipart/form-data` with a boundary |
-| W5 | W1 to W4 again through the computer's own LAN address, as below | As on `127.0.0.1`. The request headers have `Origin` and **no** `Sec-Fetch-Site`; if it is there, this was not the plain-http case |
+| W5 | W1 to W4 again at `http://acc.test:<port>`, as below | As on `127.0.0.1`. The request headers have `Origin` and **no** `Sec-Fetch-Site`; if it is there, this was not the plain-http case |
 | W6 | Read the console messages of the app's page | No errors apart from expected 4xx answers |
 
 To choose a file, copy the first `js` block from section 4 of [preset-import-export-test-plan.md](preset-import-export-test-plan.md).
 
-**W5, plain http on a LAN address.** Save this as `.qa/forward.js`. It passes connections from the LAN address on to the copy and to the hostile page:
-
-```js
-const net = require("net"), [, , host, port] = process.argv;
-net.createServer((a) => { const b = net.connect(port, "127.0.0.1"); a.pipe(b).pipe(a);
-  a.on("error", () => b.destroy()); b.on("error", () => a.destroy()); }).listen(port, host);
-```
+**W5, plain http.** A browser treats a LAN address and any other name over plain http alike. So give this computer the made-up name `acc.test` in a throwaway Chrome. All servers stay on `127.0.0.1`, and nothing is opened to the network:
 
 ```bash
-node .qa/forward.js <LAN address> 8395    # each keeps running
-node .qa/forward.js <LAN address> 8399
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --no-first-run \
+  --user-data-dir="$PWD/.qa/chrome" --remote-debugging-port=9222 \
+  --host-resolver-rules="MAP acc.test 127.0.0.1" about:blank    # keeps running
 ```
 
-Sign in at `http://<LAN address>:8395` and open `http://<LAN address>:8399/?port=8395`. The hostile page then attacks the LAN address by itself. Only this version is needed.
+Drive it through the debugging port, for example from Node, which has `WebSocket`. Sign in at `http://acc.test:<port>` and open `http://acc.test:8399/?port=<port>`. The hostile page then attacks `acc.test` by itself. Do W1 to W3 on the old version here too. Without Chrome, report W5 as NOT RUN.
 
-- While the forwarders run, others on the network can reach the test copy. **Stop both straight afterwards**, before writing anything down.
-- Do not write the address in the results, a file, a commit or an issue. Leave it out of screenshots.
-- If this cannot be done, report W5 as NOT RUN.
-
-**When finished,** stop the forwarders and the web server. Then clean the old copy first, because `clean` in this checkout deletes all of `.qa/`:
+**When finished,** stop that Chrome and the web server. Then clean the old copy first, because `clean` in this checkout deletes all of `.qa/`:
 
 ```bash
 QA_PORT=8394 python3 .qa/old/docs/qa_server.py clean
