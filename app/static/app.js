@@ -1635,8 +1635,11 @@ async function loadAccount() {
       toast("Password changed", "ok");
       cur.value = np.value = cp.value = "";
     } catch (e) {
-      state.textContent = "⚠ " + e.message;
-      toast("Password change failed: " + e.message, "err");
+      // Without an answer, or with one that a proxy made up, there is no message for the user.
+      const known = e.status < 500 && e.message !== `HTTP ${e.status}`;
+      const msg = known ? e.message : "Something went wrong. Please try again, or check the container log.";
+      state.textContent = "⚠ " + msg;
+      toast("Password change failed: " + msg, "err");
     }
   };
   saveBar.append(saveBtn, state);

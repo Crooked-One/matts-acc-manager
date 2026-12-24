@@ -1,14 +1,13 @@
 """Session-based authentication for the ACC Manager GUI.
 
-Credentials resolve in this order:
-  1. A persisted override file (<data>/auth.json) — created when the user
-     changes their password from the in-app Account tab. Takes precedence so
-     the change survives container updates.
-  2. Environment variables ACC_AUTH_USER / ACC_AUTH_PASS (default admin/admin).
+The login is stored in <data>/auth.json, which only the app writes. Without that
+file the login is admin / admin, and all a session can do is choose a new
+password (AuthMiddleware in main.py). Deleting the file is the way back in when
+the password is forgotten.
 
-Only a missing override file leads to step 2. When it exists but is damaged,
-nobody can sign in until it is deleted: falling back would let the default
-password in again. The reason goes to the container log, not to the login page.
+Only a missing file means admin / admin. When it exists but is damaged, nobody
+can sign in until it is deleted: falling back would let the default password in
+again. The reason goes to the container log, not to the login page.
 
 Sessions live in <data>/sessions.json (inside the mounted volume), so a
 container restart or update keeps everyone signed in — the browser cookie
@@ -23,6 +22,7 @@ import logging
 import os
 import secrets
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -52,6 +52,11 @@ class AuthManager:
         self.sessions_file = Path(data_dir) / "sessions.json"
         self._sessions: dict[str, dict] = self._load_sessions()
         self._damage_logged = 0.0
+        # Held while a session starts or ends and during the first password change, so that
+        # nobody gets in with the default password while it is being replaced
+        self._lock = threading.RLock()
+        # During that change: the one session that will remain
+        self._staying: str | None = None
         try:
             self._persisted()
         except AuthFileDamaged:
@@ -74,14 +79,36 @@ class AuthManager:
 
     def _save_sessions(self) -> None:
         try:
-            self.sessions_file.parent.mkdir(parents=True, exist_ok=True)
-            self.sessions_file.write_text(json.dumps(self._sessions))
+            self._write((self.sessions_file, json.dumps(self._sessions)))
         except OSError:
             pass  # sessions degrade to in-memory only; never block a login
 
+    @staticmethod
+    def _write(*files: tuple[Path, str]) -> None:
+        """Replace whole files, in this order. All new contents are on the disk before the
+        first file is replaced, so a full disk or an interruption leaves the old ones."""
+        ready: list[tuple[Path, Path]] = []
+        try:
+            for path, text in files:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_name(f"{path.name}.{secrets.token_hex(4)}.tmp")
+                ready.append((tmp, path))
+                with open(tmp, "w") as f:
+                    f.write(text)
+                    f.flush()
+                    os.fsync(f.fileno())
+                if path.exists():
+                    shutil.copymode(path, tmp)
+            for tmp, path in ready:
+                os.replace(tmp, path)
+        except BaseException:
+            for tmp, _ in ready:
+                tmp.unlink(missing_ok=True)
+            raise
+
     # ---------- credentials ----------
     def _persisted(self) -> dict | None:
-        """Return the persisted override record, or None if there is no file.
+        """Return the stored login, or None if there is no file.
         Raises AuthFileDamaged when there is one that cannot be used."""
         try:
             data = json.loads(self.auth_file.read_text())
@@ -102,10 +129,21 @@ class AuthManager:
             raise AuthFileDamaged
         return data
 
+    def must_change_password(self) -> bool:
+        """Is the login still admin / admin? Asked on every request, so it only looks whether
+        there is a file. It must call missing what _persisted() calls missing, and nothing else."""
+        try:
+            self.auth_file.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            return True
+        except OSError:
+            pass
+        return False
+
     def _log_damage(self) -> None:
         log.error("The password file %s cannot be read or is incomplete, so every sign-in is refused. "
-                  "Delete the file to reset the login to ACC_AUTH_USER / ACC_AUTH_PASS "
-                  "(admin / admin if they are not set).", self.auth_file)
+                  "Delete the file to reset the login to admin / admin, then sign in and choose a new "
+                  "password straight away.", self.auth_file)
 
     def current_username(self) -> str:
         """The name that can sign in; empty while auth.json is damaged."""
@@ -113,9 +151,7 @@ class AuthManager:
             p = self._persisted()
         except AuthFileDamaged:
             return ""
-        if p:
-            return str(p["username"])
-        return os.environ.get("ACC_AUTH_USER", DEFAULT_USER)
+        return str(p["username"]) if p else DEFAULT_USER
 
     @staticmethod
     def _hash(password: str, salt: str, iterations: int) -> str:
@@ -137,41 +173,66 @@ class AuthManager:
                 return False
             computed = self._hash(password, str(p["salt"]), int(p.get("iterations", HASH_ITERATIONS)))
             return secrets.compare_digest(computed, str(p["password_hash"]))
-        env_user = os.environ.get("ACC_AUTH_USER", DEFAULT_USER)
-        env_pass = os.environ.get("ACC_AUTH_PASS", DEFAULT_PASSWORD)
-        # As bytes: compare_digest() raises TypeError for text that is not ASCII
-        return username == env_user and secrets.compare_digest(password.encode("utf-8"), env_pass.encode("utf-8"))
+        return username == DEFAULT_USER and password == DEFAULT_PASSWORD
 
-    def set_password(self, username: str, new_password: str) -> None:
-        """Persist a new password (hash + salt) so it survives container updates.
-        An interrupted write leaves the old file, and so the old password, in place."""
+    def _record(self, username: str, password: str) -> str:
+        """The content of auth.json for this login: a hash and its salt, not the password."""
         salt = secrets.token_hex(16)
-        data = {
+        return json.dumps({
             "username": username,
             "salt": salt,
             "iterations": HASH_ITERATIONS,
-            "password_hash": self._hash(new_password, salt, HASH_ITERATIONS),
-        }
-        self.auth_file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = self.auth_file.with_name(f"auth.json.{secrets.token_hex(4)}.tmp")
-        try:
-            with open(tmp, "w") as f:
-                f.write(json.dumps(data, indent=2))
-                f.flush()
-                os.fsync(f.fileno())
-            if self.auth_file.exists():
-                shutil.copymode(self.auth_file, tmp)
-            os.replace(tmp, self.auth_file)
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
+            "password_hash": self._hash(password, salt, HASH_ITERATIONS),
+        }, indent=2)
+
+    def set_password(self, username: str, new_password: str) -> None:
+        """Persist a new password so it survives container updates.
+        A failed write leaves the old file, and so the old password, in place."""
+        self._write((self.auth_file, self._record(username, new_password)))
+
+    def set_first_password(self, token: str | None, new_password: str) -> str:
+        """Replace admin / admin and end every session but this one. Returns
+          "changed"   done; the login is admin with the new password
+          "repeated"  this password is already in place: the answer to the first try was lost
+          "refused"   nothing was changed: the session has ended, or someone was faster
+        Raises OSError when a file cannot be written. Nothing has changed then.
+        The other sessions stay in memory until both files are written, so that a failure cannot
+        lose them. access() keeps them out meanwhile."""
+        with self._lock:
+            user = self.session_user(token)
+            if not user:
+                return "refused"
+            if not self.must_change_password():
+                return "repeated" if self.verify(user, new_password) else "refused"
+            # The session may have another name, from a version that read it from the environment
+            only = {token: {**self._sessions[token], "user": DEFAULT_USER}}
+            self._staying = token
+            try:
+                # The sessions first: if it stops in between, people have to sign in again. The
+                # other way round, sessions that were ended would come back at a restart.
+                self._write((self.sessions_file, json.dumps(only)),
+                            (self.auth_file, self._record(DEFAULT_USER, new_password)))
+                self._sessions = only
+            except BaseException:
+                self._save_sessions()  # the others, in case their file was already replaced
+                raise
+            finally:
+                self._staying = None  # only after the others are gone
+            return "changed"
 
     # ---------- sessions ----------
+    def sign_in(self, username: str, password: str) -> str | None:
+        """The token of a new session, or None for a wrong name or password.
+        Raises AuthFileDamaged like verify()."""
+        with self._lock:
+            return self.create_session(username) if self.verify(username, password) else None
+
     def create_session(self, username: str) -> str:
         token = secrets.token_urlsafe(32)
-        self._sessions[token] = {"user": username, "expires": time.time() + SESSION_TTL_SECONDS}
-        self._prune()
-        self._save_sessions()
+        with self._lock:
+            self._sessions[token] = {"user": username, "expires": time.time() + SESSION_TTL_SECONDS}
+            self._prune()
+            self._save_sessions()
         return token
 
     def session_user(self, token: str | None) -> str | None:
@@ -186,9 +247,21 @@ class AuthManager:
             return None
         return s["user"]
 
+    def access(self, token: str | None) -> tuple[str | None, bool]:
+        """The user of this session, or None, and whether the password must be changed first.
+        Asked on every request, also while set_first_password() runs, and without waiting for it.
+        The order matters. When no change is required, auth.json is in place, so the sessions
+        that the change ends are either gone or kept out by _staying. Asked the other way
+        round, one of them could still be found just before and get in just after."""
+        must_change = self.must_change_password()
+        if not must_change and self._staying not in (None, token):
+            return None, False
+        return self.session_user(token), must_change
+
     def destroy_session(self, token: str | None) -> None:
-        if token and self._sessions.pop(token, None) is not None:
-            self._save_sessions()
+        with self._lock:
+            if token and self._sessions.pop(token, None) is not None:
+                self._save_sessions()
 
     def _prune(self) -> None:
         now = time.time()

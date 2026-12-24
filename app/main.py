@@ -13,8 +13,10 @@ Env vars:
 """
 from __future__ import annotations
 
+import logging
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs
@@ -28,7 +30,9 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
 from .activity_log import ActivityLog
-from .auth import AuthFileDamaged, AuthManager, COOKIE_NAME, SESSION_TTL_SECONDS
+from .auth import (
+    COOKIE_NAME, DEFAULT_PASSWORD, DEFAULT_USER, SESSION_TTL_SECONDS, AuthFileDamaged, AuthManager,
+)
 from .config_rules import ConfigProblems, check_all, problem, read_as_off
 from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
@@ -45,6 +49,14 @@ APP_VERSION = "0.3.2"
 # (below) so that a stranger cannot make the server parse a file upload, or a
 # body of any size, before credentials are checked.
 LOGIN_MAX_BYTES = 8192
+
+MIN_PASSWORD_LEN = 4
+# The answer to every failure that is not about the password itself. The reason goes to the
+# container log. new-password.html and app.js use the same text when no answer arrives.
+SOMETHING_WRONG = "Something went wrong. Please try again, or check the container log."
+
+# uvicorn's own logger, so that messages show in the container log
+log = logging.getLogger("uvicorn.error")
 
 DATA_DIR = os.environ.get("ACC_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data"))
 CFG_DIR = os.environ.get("ACC_CONFIG_DIR", str(Path(DATA_DIR) / "cfg"))
@@ -64,11 +76,12 @@ app = FastAPI(title="Matt's ACC Manager", version=APP_VERSION)
 class NoCacheStatic(BaseHTTPMiddleware):
     """Force browsers to revalidate static assets so GUI updates show up
     without a hard refresh (StaticFiles still sends ETag/Last-Modified, so
-    revalidation is a cheap 304 when nothing changed)."""
+    revalidation is a cheap 304 when nothing changed). The pages too: from its own
+    copy a browser would not learn that it now has to go to another page."""
 
     async def dispatch(self, request, call_next):
         response = await call_next(request)
-        if request.url.path.startswith("/static/"):
+        if request.url.path.startswith("/static/") or request.url.path in ("/", "/login"):
             response.headers["Cache-Control"] = "no-cache"
         return response
 
@@ -79,21 +92,31 @@ app.add_middleware(NoCacheStatic)
 # Paths that don't require a login session (everything else is gated)
 _PUBLIC_PATHS = {"/login"}
 _PUBLIC_PREFIXES = ("/static/",)
+# All that a session can do while the login is still admin / admin
+_FIRST_PASSWORD_PATHS = {"/new-password", "/api/auth/first-password", "/logout"}
 
 
 class AuthMiddleware(BaseHTTPMiddleware):
     """Gate the GUI behind a login session. Unauthenticated browser
-    requests are redirected to the sign-in page; API requests get a 401."""
+    requests are redirected to the sign-in page; API requests get a 401.
+    While the login is still admin / admin, a session leads only to the page
+    that asks for a new password. API requests get a 401 here too: every version
+    of the page answers that by opening /login, which leads on to the new page."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
         if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
             return await call_next(request)
-        if auth.session_user(request.cookies.get(COOKIE_NAME)):
+        user, must_change = auth.access(request.cookies.get(COOKIE_NAME))
+        if not user:
+            detail, page = "Not authenticated", "/login"
+        elif must_change and path not in _FIRST_PASSWORD_PATHS:
+            detail, page = "The default password must be changed first", "/new-password"
+        else:
             return await call_next(request)
         if path.startswith("/api/"):
-            return JSONResponse({"detail": "Not authenticated"}, status_code=401)
-        return RedirectResponse("/login", status_code=303)
+            return JSONResponse({"detail": detail}, status_code=401)
+        return RedirectResponse(page, status_code=303)
 
 
 app.add_middleware(AuthMiddleware)
@@ -138,6 +161,11 @@ class PasswordChange(BaseModel):
     confirm_password: str
 
 
+class FirstPassword(BaseModel):
+    new_password: str
+    confirm_password: str
+
+
 MAX_PROBLEMS = 50  # sent in one answer; "count" gives the total
 
 
@@ -154,7 +182,9 @@ def _user(request: Request) -> str:
 
 # ---------- auth (built-in GUI login) ----------
 @app.get("/login")
-def login_page():
+def login_page(request: Request):
+    if auth.must_change_password() and auth.session_user(request.cookies.get(COOKIE_NAME)):
+        return RedirectResponse("/new-password", status_code=303)
     return FileResponse(STATIC / "login.html")
 
 
@@ -189,13 +219,13 @@ async def _login_fields(request: Request) -> tuple[str, str]:
 async def login_submit(request: Request):
     username, password = await _login_fields(request)
     try:
-        verified = auth.verify(username, password)
+        token = auth.sign_in(username, password)
     except AuthFileDamaged:
-        verified = False  # the reason is in the container log; a stranger gets the usual answer
-    if verified:
-        token = auth.create_session(username)
+        token = None  # the reason is in the container log; a stranger gets the usual answer
+    if token:
         activity.record("signed in", user=username)
-        resp = RedirectResponse("/", status_code=303)
+        # Straight to the new page: a browser may still have a copy of "/" from an older version
+        resp = RedirectResponse("/new-password" if auth.must_change_password() else "/", status_code=303)
         resp.set_cookie(
             COOKIE_NAME, token,
             max_age=SESSION_TTL_SECONDS, httponly=True, samesite="lax", path="/",
@@ -218,23 +248,63 @@ def auth_me(request: Request):
     return {"user": user or auth.current_username(), "version": APP_VERSION}
 
 
+def _check_new_password(new: str, confirm: str, default_refused: str) -> None:
+    """The rules for a new password. 422 with the first one that is broken."""
+    if new != confirm:
+        raise HTTPException(422, "New password and confirmation do not match")
+    if len(new) < MIN_PASSWORD_LEN:
+        raise HTTPException(422, f"New password must be at least {MIN_PASSWORD_LEN} characters")
+    if new == DEFAULT_PASSWORD:
+        raise HTTPException(422, default_refused)
+
+
+@contextmanager
+def _password_failures() -> Iterator[None]:
+    """Turn a failure to read or write the password into the generic answer, with the reason
+    in the container log. An OSError names a file and a cause, never what was being written."""
+    try:
+        yield
+    except AuthFileDamaged as e:  # verify() has logged it
+        raise HTTPException(500, SOMETHING_WRONG) from e
+    except OSError as e:
+        log.error("The password was not changed, because a file in %s could not be written: %s",
+                  auth.auth_file.parent, e)
+        raise HTTPException(500, SOMETHING_WRONG) from e
+
+
+@app.get("/new-password")
+def new_password_page():
+    """Asks for a new password while the login is still admin / admin. Never stored by the
+    browser, so that Back asks the server again and gets the app instead of an old form."""
+    if not auth.must_change_password():
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(STATIC / "new-password.html", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/auth/first-password")
+def first_password(body: FirstPassword, request: Request):
+    """Replace admin / admin. Does not ask for the current password: everyone knows it."""
+    _check_new_password(body.new_password, body.confirm_password,
+                        "New password must be different from the current one")
+    with _password_failures():
+        outcome = auth.set_first_password(request.cookies.get(COOKIE_NAME), body.new_password)
+    if outcome == "refused":
+        raise HTTPException(409, "The password was not changed")
+    if outcome == "changed":
+        activity.record("changed account password", user=DEFAULT_USER)
+    return {"ok": True}
+
+
 @app.post("/api/auth/password")
 def change_password(body: PasswordChange, request: Request):
     user = auth.session_user(request.cookies.get(COOKIE_NAME))
     if not user:
         raise HTTPException(401, "Not authenticated")
-    try:
-        verified = auth.verify(user, body.current_password)
-    except AuthFileDamaged:
-        raise HTTPException(409, "The password file auth.json cannot be read. Delete it from the data folder "
-                                 "to reset the login, then change the password again.")
-    if not verified:
-        raise HTTPException(401, "Current password is incorrect")
-    if body.new_password != body.confirm_password:
-        raise HTTPException(422, "New password and confirmation do not match")
-    if len(body.new_password) < 4:
-        raise HTTPException(422, "New password must be at least 4 characters")
-    auth.set_password(user, body.new_password)
+    with _password_failures():
+        if not auth.verify(user, body.current_password):
+            raise HTTPException(403, "Current password is incorrect")  # not 401: the page takes that as signed out
+        _check_new_password(body.new_password, body.confirm_password, "The default password cannot be used")
+        auth.set_password(user, body.new_password)
     activity.record("changed account password", user=user)
     return {"ok": True, "user": user}
 

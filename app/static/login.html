@@ -42,14 +42,16 @@
 
     <button type="submit" class="primary login-btn">Sign In</button>
 
-    <p class="login-hint muted">First time here? Use <strong>admin</strong> / <strong>admin</strong> — you can change it later in the Account tab.</p>
+    <p class="login-hint muted">First time here, or was the login reset? Use <strong>admin</strong> / <strong>admin</strong>, then choose a new password.</p>
   </form>
 </main>
 <script>
-  /* Show the error banner when the server bounces back with ?error=1 */
-  if (new URLSearchParams(location.search).has("error")) {
-    document.getElementById("login-error").classList.remove("hidden");
-  }
+  /* Show the error banner when the server bounces back with ?error=1, or when
+     new-password.html sends the user here because its change did not count. */
+  const query = new URLSearchParams(location.search);
+  const banner = document.getElementById("login-error");
+  if (query.has("unchanged")) banner.textContent = "Your password was not changed. Please sign in again.";
+  if (query.has("error") || query.has("unchanged")) banner.classList.remove("hidden");
 </script>
 </body>
 </html>

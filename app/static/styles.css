@@ -80,7 +80,7 @@ h2 { font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-s
 .field.wide { grid-column: 1 / -1; }
 .field label { font-size: .82rem; color: var(--muted); font-weight: 600; }
 .field .hint { font-size: .75rem; color: var(--muted); font-weight: 400; }
-.field input[type="text"], .field input[type="number"], .field select, .field textarea {
+.field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .field textarea {
   background: var(--bg); color: var(--text); border: 1px solid var(--border);
   border-radius: 6px; padding: 8px 10px; font-size: .9rem; font-family: inherit;
 }
@@ -338,6 +338,7 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   border-radius: 6px; padding: 9px 12px; font-size: .85rem;
 }
 .login-btn { width: 100%; padding: 11px; font-size: .95rem; margin-top: 2px; }
+.login-card button:disabled { opacity: .5; cursor: not-allowed; }
 .login-hint { margin: 0; font-size: .76rem; text-align: center; line-height: 1.5; }
 
 @media (max-width: 760px) {
@@ -366,10 +367,11 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   /* Tighter spacing and 16px form controls (prevents iOS zoom-on-focus) */
   main { padding: 16px 14px 48px; overflow-x: auto; }
   .panel { padding: 14px; }
-  .field input[type="text"], .field input[type="number"], .field select, .field textarea,
+  .field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .field textarea,
   table.editor input, table.editor select { font-size: 1rem; }
   /* Wide editor tables get a minimum width and scroll inside main */
   table.editor { min-width: 520px; }
+  .login-card button { min-height: 44px; }
   /* Bigger, easier-to-tap checkboxes */
   .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
     width: 18px; height: 18px; accent-color: var(--accent);
