@@ -1,6 +1,6 @@
 # Settings missing from a file: user experience
 
-Status: proposal, not approved. Written against commit `f0772af` on 2026-12-23. Covers [#73](https://github.com/Crooked-One/matts-acc-manager/issues/73).
+Status: approved by the user on 2026-12-23, with the recommended answer to all four questions. Written against commit `f0772af` on 2026-12-23. Covers [#73](https://github.com/Crooked-One/matts-acc-manager/issues/73).
 
 **In short:** a setting that is missing from the file stays missing until the user chooses a value. Where the form would show a tick box, it shows a list with On, Off and "(not set)" instead, and says "(not set)". A complete file looks and works as today.
 
@@ -69,9 +69,9 @@ Refuelling Allowed (i)    +--------------------------------------+
 
 **Mock-up:** `ux-mockup.html`, made with the app's own styles, shows each state at desktop and phone width. It is not in the repository; the lead has it.
 
-## 4. Open questions
+## 4. Questions, all answered
 
-The document is written as if every recommendation were accepted.
+The user accepted every recommendation: 1a, 2a, 3a and 4a.
 
 | # | Question | Options | Recommendation |
 | --- | --- | --- | --- |
@@ -188,8 +188,8 @@ Existing test plans may expect an untouched save to add settings, for example `f
 | --- | --- | --- |
 | Scope | All affected tabs, not only Race Rules | User |
 | Title case for buttons and field labels | Yes. "(not set)" is a value and keeps the spelling it has today | User; UX for "(not set)" |
-| A missing setting stays missing until the user changes it | Proposed | Lead's idea, recommended here |
-| Look, explaining line, stated defaults, release notes | Questions 1 to 4 | Open |
+| A missing setting stays missing until the user changes it | Yes | User, on the lead's and UX's recommendation |
+| Look, explaining line, stated defaults, release notes | 1a a list, 2a a line, 3a "(not set)" for all, 4a a line in the release notes | User |
 | No assumed values for the three settings that have one today | They follow the same rule | UX. Two of the three have no stated default |
 | Text and number fields look as today | An empty field claims nothing, and "not set" beside every empty password would raise questions | UX |
 | The list stays after a save, until the tab loads again | Nothing jumps, and there is a way back | UX |
