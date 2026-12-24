@@ -45,11 +45,7 @@ Known and not part of this feature. Do not report them as failures: the issues i
 python3 docs/qa_run.py checks docs/entry-list-settings-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 ### B. An unedited save keeps the file
 

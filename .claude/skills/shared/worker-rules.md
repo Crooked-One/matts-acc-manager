@@ -33,6 +33,17 @@ For everything else, choose a sensible default and list it in your report.
 - **You need a file that is not listed:** if your brief or its plan names the files that may change, stop before changing any other. Return with `STATUS: NEEDS ANSWERS`, the file and the reason.
 - **The task is too big** to do well in one go: do not hurry it or do half. Return with `STATUS: BLOCKED` and a suggested split into smaller tasks.
 
+## Test the impacted areas
+
+Run the tests of what the change touches, and no others. Your brief names them. If the change reaches further than the brief says, add those tests and say so in your report.
+
+- **To find them,** list what changed with `git diff <base>`, then search `test_*.py`, `docs/*-test-plan.md` and `docs/qa_fixtures/` for the changed functions, routes, settings and texts, and for the tabs and modules that use them.
+- **Python tests:** each file that tests a changed module or route, run by itself: `<python> test_config_rules.py`.
+- **Test plans:** the feature's own plan, and from other plans only the groups that exercise the changed code: `python3 docs/qa_run.py checks docs/<name>-test-plan.md [A B ...]`. Run one command at a time in a checkout, because they share `.qa/`.
+- **Shared code,** such as `api()`, `el()` or `ConfigStore`: the areas that rely on the behaviour that changed.
+- **A new Python file, or a change to the map in `CLAUDE.md`:** also group A of `docs/stale-save-test-plan.md`.
+- If no test covers a changed part, say so under NOT TESTED.
+
 ## Test once
 
 - Other stages test too. Run what your brief and the skill ask for, and do not add another stage's testing to be safe.
@@ -42,7 +53,7 @@ For everything else, choose a sensible default and list it in your report.
 ## Before you return
 
 - Wait for every command you started. If your turn ends while tests are running, the lead takes the stage as finished.
-- Run the Python tests and every test plan with `python3 docs/qa_run.py all`, except in the Design and Tests stages, which run only what their job in `plan-feature` names. Do not start several `checks` commands at once in one checkout, because they share `.qa/`.
+- Run the tests of the impacted areas on your last commit. The Design and Tests stages run only what their job in `plan-feature` names.
 - Stop what you started, and run `python3 docs/qa_server.py clean`.
 - Commit your work in clear commits that name the issue, and leave `git status` clean. QA makes no commits.
 
@@ -54,7 +65,7 @@ At most 30 lines. Put longer material, such as full reproduction steps, in `.cla
 STATUS: DONE | NEEDS ANSWERS | BLOCKED
 COMMITS: hash and subject of each
 RESULT: two to four sentences
-CHECKS: each plan with passed / failed / not run
+CHECKS: the impacted areas, and each test file and plan run, with passed / failed / not run
 CHOICES MADE FOR THE USER: what, and why
 NOT TESTED: what, and why
 UNEXPLAINED: anything odd you saw and could not account for

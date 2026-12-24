@@ -85,11 +85,7 @@ Run all groups with one command. It prints only failures and takes under half a 
 python3 docs/qa_run.py checks docs/preset-import-export-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 Add a group letter, such as `H`, to run only that one. To run a block by hand, run it from the repo root after `start`.
 

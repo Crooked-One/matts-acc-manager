@@ -40,11 +40,7 @@ The dashboard data has three drivers: car 99, car 36 and no car.
 python3 docs/qa_run.py checks docs/value-ranges-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list and on the dashboard is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 

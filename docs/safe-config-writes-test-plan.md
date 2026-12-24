@@ -40,7 +40,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/safe-config-writes-test-plan.md
 ```
 
-Then the Python tests and every plan: `python3 docs/qa_run.py all`.
+Then run the tests of the other areas the change impacts, if any.
 
 `test_safe_config_writes.py` covers what is written, answered and logged. Its class `Disk` stands between the app and the disk and refuses single steps: opening, writing, flushing, or taking over a name.
 

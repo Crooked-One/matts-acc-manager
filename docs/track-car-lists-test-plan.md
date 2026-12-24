@@ -52,11 +52,7 @@ Known and not part of this feature (§6 and §7). Do not report them as failures
 python3 docs/qa_run.py checks docs/track-car-lists-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 ### B. The lists
 

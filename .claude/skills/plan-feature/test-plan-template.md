@@ -29,13 +29,13 @@ Problems already found in the design, and the riskiest behaviour.
 python3 docs/qa_run.py checks docs/<name>-test-plan.md
 ```
 
-Then the Python tests and every plan: `python3 docs/qa_run.py all`.
+Then the tests of the other impacted areas: <Python test files, and older plans with their groups>.
 
 <!-- Helpers from .qa/env.sh: $U (address), q (signed-in curl), code (status only),
      t ID EXPECTED ACTUAL (prints PASS or FAIL), live (fingerprint of the live config).
      Each "### X. Title" heading starts a group, whose sh fences run together. -->
 
-<!-- `python3 docs/qa_run.py all` runs the Python tests once, and every plan beside them.
+<!-- The Python tests run by themselves.
      Do not start them here, and do not repeat values they cover. Below: forms, the running
      server, damaged files, and one check per path that the rule is connected. -->
 

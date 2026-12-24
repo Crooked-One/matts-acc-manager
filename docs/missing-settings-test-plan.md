@@ -32,7 +32,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/missing-settings-test-plan.md
 ```
 
-Then the Python tests and every plan: `python3 docs/qa_run.py all`.
+Then run the tests of the other areas the change impacts, if any.
 
 The helpers come from [stale_save.js](qa_fixtures/stale_save.js) and [missing_settings.js](qa_fixtures/missing_settings.js). What the server accepts, refuses, compares and writes is covered by `test_config_rules.py` and `test_config_save.py`.
 

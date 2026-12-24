@@ -18,7 +18,7 @@ You are the lead. The user talks only to you, and decides; workers do the stages
 | Stage | Done by | Afterwards |
 | --- | --- | --- |
 | Start | you | **Stop** if there is something to choose: issue, route, parent sync. On the small route, **always stop:** approval of the change |
-| Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into main? |
+| Sync, only if the parent has commits the fork lacks | worker | **Stop:** merge it into development? |
 | User experience, if anything the user sees or does changes | worker | **Stop, always:** show the mock-up, explain what changes, ask its open questions and ask for approval |
 | Design | new worker | **Stop, always:** its questions, if any, then explain the design and ask for approval |
 | Tests: the feature's Python tests and test plan | new worker | carry on |
@@ -42,9 +42,9 @@ Approving the design covers Tests, Build and QA, up to the QA result, so do not 
 | How the app looks and behaves today, and the mock-up | User experience, in the browser |
 | The risky parts of the design, and what it breaks in older plans | Design, on the prototype |
 | The new and corrected checks on the unchanged app, where those of new behaviour must fail | Tests. Nothing else is run there |
-| The Python tests and every command-line check of every plan (`python3 docs/qa_run.py all`) | Build, and again in QA: it takes about half a minute, and QA must not rest on the builder's word |
+| The Python tests and command-line checks of the impacted areas, as `worker-rules.md` defines them | Build, and again in QA, because QA must not rest on the builder's word |
 | The finished change in the browser | QA |
-| Cases no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
+| Cases in the impacted areas that no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
 **Small route:** for a few lines with one obvious approach, skip the User experience, Design and Tests stages. There are no documents, so explain the change in the conversation: first what the user will see, then the cause, what changes in which functions, and what you decided against. Then ask for approval and end your turn. Do this even if the user has just told you to lead the issue. If you are unsure which route fits, take the full one.
 
@@ -74,20 +74,20 @@ You run at the level the user started you with; opus at medium is enough. Do not
 ## Start
 
 1. Run `git worktree list`. If there is already a worktree for this issue, go to "Resume".
-2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count main...upstream/main`, `main` against `origin/main`, `git status --short`, and `echo $CLAUDE_EFFORT` for your own level. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
+2. Look, in one or two calls: the issue and its comments, `git fetch` for both remotes, `git rev-list --left-right --count development...upstream/main`, `development` against `origin/development`, `git status --short`, and `echo $CLAUDE_EFFORT` for your own level. Read only enough code to choose the route. With no issue number, list the open issues and recommend one. Problems that damage saved settings come first.
 3. If something needs choosing, ask it all in one AskUserQuestion, your recommendation first. If nothing does, say which route you are taking; on the full route begin, on the small route ask for approval of the change first. If you are not on opus at medium, add one line saying what you are on, and carry on without waiting.
-4. Make one worktree and one branch for the whole issue. Branch from `main`, or from `origin/main` if that is ahead; if they have diverged, ask.
+4. Make one worktree and one branch for the whole issue. Branch from `development`, or from `origin/development` if that is ahead; if they have diverged, ask.
 
    ```bash
-   git worktree add .claude/worktrees/issue-<n>-<slug> -b issue-<n>-<slug> main
+   git worktree add .claude/worktrees/issue-<n>-<slug> -b issue-<n>-<slug> development
    ```
 
-   Then call EnterWorktree with that `path`. While you are in the worktree, Claude Code blocks edits and git commands aimed at the main checkout, for you and for every worker, so `main` cannot change before the user says so.
+   Then call EnterWorktree with that `path`. While you are in the worktree, Claude Code blocks edits and git commands aimed at the main checkout, for you and for every worker, so `development` cannot change before the user says so.
 5. Write `.claude/run/state.md` in the worktree (git ignores it): the issue, route, stops the user moved, and for each stage its status, commit, worker ID, model and effort, with the reason if the effort was raised. Add the user's decisions in their own words, problems found and what became of each, and what is not tested. Update it whenever one of these changes.
 
 ## Run a stage
 
-1. Write the brief from the stage's section in `stages.md`. Name files, commits and decisions; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/../shared/worker-rules.md and follow it.`
+1. Write the brief from the stage's section in `stages.md`. Name files, commits, decisions and the tests of the impacted areas; the worker sees nothing of this conversation. Its first line is: `Read ${CLAUDE_SKILL_DIR}/../shared/worker-rules.md and follow it.`
 2. Start it with the Agent tool: type `general-purpose`, a description such as "Design #5", and the `model` and `effort` from "Levels". Do not use separate sessions or terminals, even if you have a tool for them: the point is one conversation. Run one worker at a time, because they share the worktree and the QA server.
 3. Tell the user what is running, at which level if you raised it, and what comes next, then end your turn. Its report will wake you, so do not poll.
 4. The user may write while a worker runs. Answer, or do what they ask, such as filing an issue. Leave the worktree's files alone until the worker is done. If they change something about the running stage, pass it on with SendMessage.
@@ -142,14 +142,16 @@ After two rounds of fixes on the same problem, stop and discuss it instead of st
 
 ## Merge
 
-Before asking, confirm that the branch is ahead of `main` with nothing missing (`git merge-base --is-ancestor main HEAD`), and list its commits. Name what each part of a yes does: merge into main, push main to the fork, close the issue.
+A run ends at `development`. Merging `development` into `main` is the user's own step, not part of a run.
+
+Before asking, confirm that the branch is ahead of `development` with nothing missing (`git merge-base --is-ancestor development HEAD`), and list its commits. Name what each part of a yes does: merge into development, push development to the fork, close the issue.
 
 1. ExitWorktree with `keep`.
-2. In the main checkout: it is on `main`, the tree is clean, and `origin/main` is an ancestor of `main`. If the user has uncommitted work there, stop and name the files.
-3. `git merge --ff-only <branch>`, then run the Python tests: `.venv/bin/python -m unittest` with the files the workflow names. If they fail, do not push; say so.
+2. In the main checkout: it is on `development`, the tree is clean, and `origin/development`, if it exists, is an ancestor of `development`. If the user has uncommitted work there, stop and name the files.
+3. `git merge --ff-only <branch>`, then run the Python test files of the impacted areas with `.venv/bin/python -m unittest`. If they fail, do not push; say so.
 4. Push or close only if the user said so. Report the commit.
 
-If `main` has moved, do not force it. Have a worker merge `main` into the branch and rerun the checks, then ask again.
+If `development` has moved, do not force it. Have a worker merge `development` into the branch and rerun the checks of the impacted areas, then ask again.
 
 A sync is merged the same way, before the user experience stage. Then go back into the worktree with EnterWorktree and its `path`.
 
@@ -157,7 +159,7 @@ A sync is merged the same way, before the user experience stage. Then go back in
 
 The user tests on a real ACC server before anything goes to the parent project. Give them:
 
-- the image that a push to `main` publishes (see `.github/workflows/docker.yml`; the owner's name is lowercase), and whether the build of that commit passed (`gh run list --commit <full hash>`)
+- how the change reaches that server: a push to `main` publishes the image (see `.github/workflows/docker.yml`; the owner's name is lowercase), so it holds this change once the user has merged `development` into `main` and pushed it
 - three to five things to try, starting with what QA could not test
 
 Then ask whether to remove the worktree and branch. On a yes, use `git worktree remove` and `git branch -d`. If either refuses, find out why instead of forcing it. Mention the parent PR in a sentence, but do not start it until the user asks.

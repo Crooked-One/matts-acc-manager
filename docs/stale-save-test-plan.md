@@ -30,11 +30,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/stale-save-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 [stale_save.js](qa_fixtures/stale_save.js) holds the helpers and the texts. A comparison is written as lines: `Track: Monza → Spa`, with `new`, `removed`, `elsewhere` and `yours` for the tags.
 

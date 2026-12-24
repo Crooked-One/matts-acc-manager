@@ -32,11 +32,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/first-sign-in-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 `test_auth.py` covers every route and rule of the server, simultaneous changes, requests at every step of the change, the order of the two writes and failures between them. The checks below use a real process, real files and the real pages.
 

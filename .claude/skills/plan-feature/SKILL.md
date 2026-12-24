@@ -39,13 +39,15 @@ Write backend code as blocks a script can apply. The formats are in `python3 doc
 
 ```bash
 python3 docs/qa_run.py proto docs/<name>-design.md
-python3 docs/qa_run.py all --proto
+python3 docs/qa_run.py checks docs/<older>-test-plan.md [A B ...] --proto
 ```
 
-The first command builds a copy of the app in `.qa/proto` with the design's code applied. Your checkout is not changed. The second runs the Python tests and every existing test plan on that copy.
+The first command builds a copy of the app in `.qa/proto` with the design's code applied. Your checkout is not changed. The second runs groups of an existing test plan on that copy. For a Python test file, run it from inside `.qa/proto`.
+
+"Impacted areas" below means what "Test the impacted areas" in [worker-rules.md](../shared/worker-rules.md) says.
 
 - **The risky parts:** try them in `.qa/proto` with short throwaway scripts. In section 6, state the behaviours, limits and failure cases that must be proven, for the worker who writes the tests.
-- **The existing tests and older plans:** run them all once, on the prototype, with the second command above. In section 6, list the checks the design contradicts and what they should expect instead. Do not edit them.
+- **The existing tests of the impacted areas:** run them once, on the prototype. In section 6, name them for the later steps, and list the checks the design contradicts and what they should expect instead. Do not edit them.
 - A new file in `app/` needs its line in the map in `CLAUDE.md`: make it part of the design's code, because a check in the stale-save plan looks for it.
 - Do not run the unchanged app or open a browser. Later steps do that.
 
@@ -65,14 +67,14 @@ Fix the design, not just the prototype, then run `proto` and whatever the fix af
 Write the Python tests in `test_*.py`, and name a new file in `.github/workflows/docker.yml` too. For the test plan, copy [test-plan-template.md](test-plan-template.md) to `docs/<name>-test-plan.md`.
 
 - **Take expected results from the approved user experience and the behaviour the design states**, not from its code blocks: a check copied from the code repeats its mistakes. Use the blocks only for names, such as functions and routes.
-- **Test each rule in one place.** Tables of values and what the API accepts, refuses or writes belong in the Python tests, which `qa_run.py all` runs once for all plans. The plan adds what those cannot show: forms, the running server, files damaged on disk, and one check per path that the rule is connected. Do not repeat a table from the Python tests.
+- **Test each rule in one place.** Tables of values and what the API accepts, refuses or writes belong in the Python tests. The plan adds what those cannot show: forms, the running server, files damaged on disk, and one check per path that the rule is connected. Do not repeat a table from the Python tests.
 - Prefer command-line checks. One browser step can cost as much as dozens of them, so keep the browser for what only it can show.
 - Put test data for the feature in `docs/qa_fixtures/<name>.py`, using underscores in the name. `preset_transfer.py` is an example. Start private values with `SECRET-` or `LIVE-`, so one search finds a leak.
 - Correct the older checks that the design contradicts, in plans and Python tests. Never loosen one so that it always passes.
 - Run your new and corrected checks once on the unchanged app: `python3 docs/qa_run.py checks <plan> [groups]`, and each Python test file you touched. Checks of new behaviour must fail for the expected reason, not because of a mistake in the check; a failed import counts only if the design adds that module. A check that already passes there proves nothing about the feature unless it guards existing behaviour or is paired with one that fails. That is enough proof of the checks: do not plant bugs to test them.
 - Leave out checks that fit only this change, such as "no other files changed" or "the test was added". They fail or prove nothing after the next one. Read the diff instead.
 - Say what the plan cannot cover, such as real hardware or other browsers.
-- Commit the tests, the plan, its test data and the corrected older checks. Do not run everything or open a browser: Build and QA do that.
+- Commit the tests, the plan, its test data and the corrected older checks. Do not run other tests or open a browser: Build and QA do that.
 
 ## 5. Put the code in
 
@@ -83,7 +85,7 @@ python3 docs/qa_server.py restart
 
 1. Apply the design rather than retyping its code, and write the parts it only describes. The restart matters: a test copy that is still running keeps the old backend.
 2. Read the diff as a reviewer would.
-3. Run `python3 docs/qa_run.py all`: the Python tests and every command-line check of every plan. Fix the cause of a failure, and correct the design where it was wrong. Do not change what a check expects: if one looks wrong, leave it failing and report it with evidence.
+3. Run the Python tests and command-line checks of the impacted areas. Fix the cause of a failure, and correct the design where it was wrong. Do not change what a check expects: if one looks wrong, leave it failing and report it with evidence.
 4. Leave the browser steps to QA, and say that they were not run.
 
 ## 6. Finish
@@ -92,7 +94,7 @@ Run `python3 docs/qa_server.py clean`. Tell the user what was run and what was n
 
 ## Keep it cheap
 
-- Print results, not logs. `qa_run.py` shows only problems; read `.qa/checks.log`, or `.qa/logs/` after `all`, only when one needs explaining.
+- Print results, not logs. `qa_run.py` shows only problems; read `.qa/checks.log` only when one needs explaining.
 - Change several places in a document with one script that requires each old text to occur exactly once. This avoids rereading the file.
 - Group independent commands into one call. Run slow ones, such as a 15-second timeout, beside other work.
 - When you write the same helper twice, add it to `docs/qa_server.py` or `docs/qa_run.py`. When something surprises you, add one line to `CLAUDE.md`, and remove lines that are no longer true.

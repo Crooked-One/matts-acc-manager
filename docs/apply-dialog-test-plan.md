@@ -36,11 +36,7 @@ await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "stop"
 python3 docs/qa_run.py checks docs/apply-dialog-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 [apply_dialog.js](qa_fixtures/apply_dialog.js) holds the helpers and the texts of §5.4. `changed()` compares the presets, `cfg/`, `.qa/docker.log` and `manager.log` with an earlier state.
 
