@@ -323,8 +323,14 @@ const helpers = {
 for (const [name, value] of Object.entries(helpers)) page["qa_" + name] = value;
 
 (async () => {
-  if (PAGE === "index.html") vm.runInContext(fs.readFileSync(path.join(ROOT, "app/static/app.js"), "utf8"), page, { filename: "app/static/app.js" });
-  for (const [, code] of HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)) vm.runInContext(code, page, { filename: PAGE });
+  // The page's scripts in the order of the HTML, files and inline ones. As in a browser, they share their top-level names.
+  for (const [tag, attributes, code] of HTML.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    const src = attributes.match(/^ src="\/static\/([^"]+)"$/)?.[1];
+    if (attributes && !src) throw new Error(`${PAGE} has a script tag that qa_page.js does not know: ${tag.split("\n")[0]}`);
+    const name = src ? "app/static/" + src : PAGE;
+    if (src && !fs.existsSync(path.join(ROOT, name))) throw new Error(`${PAGE} loads ${name}, and there is no such file`);
+    vm.runInContext(src ? helpers.readFile(name) : code, page, { filename: name });
+  }
   await helpers.settle();
   // The helpers are local names of the test, so they cannot clash with the app's own.
   const names = Object.keys(helpers);

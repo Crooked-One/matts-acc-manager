@@ -626,7 +626,7 @@ for (const label of [UNCONFLICTED, LOAD]) {
   t(`E14 ${label}: and nowhere after`, [false, "theirs"], [everything().includes("precious"), field("event", "metaData").value]);
 }
 JS
-t "E14 one thing in the browser's storage" 'localStorage.setItem("acc-tab"' "$(grep -oE '(localStorage|sessionStorage)\.setItem\("[^"]*"|indexedDB' app/static/app.js)"
+t "E14 one thing in the browser's storage" 'localStorage.setItem("acc-tab"' "$(grep -ohE '(localStorage|sessionStorage)\.setItem\("[^"]*"|indexedDB' app/static/*.js)"
 ```
 
 ### F. Failures at each step (§5.4)
