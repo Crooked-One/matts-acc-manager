@@ -37,7 +37,7 @@ For everything else, choose a sensible default and list it in your report.
 ## Before you return
 
 - Wait for every command you started. If your turn ends while tests are running, the lead takes the stage as finished.
-- Run the Python tests and every test plan with `python3 docs/qa_run.py all`. Do not start several `checks` commands at once in one checkout, because they share `.qa/`.
+- Run the Python tests and every test plan with `python3 docs/qa_run.py all`, except in the Design and Tests stages, which run only what their job in `plan-feature` names. Do not start several `checks` commands at once in one checkout, because they share `.qa/`.
 - Stop what you started, and run `python3 docs/qa_server.py clean`.
 - Commit your work in clear commits that name the issue, and leave `git status` clean. QA makes no commits.
 

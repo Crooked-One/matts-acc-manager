@@ -49,11 +49,15 @@ Each element and how it behaves; each outcome and the exact message for it. Cove
 
 **Traps:** …
 
-## 6. Tests
+## 6. What the tests must prove
 
-The Python tests, as code blocks like those in section 4. Tables of values belong here, not in the test plan.
+For the worker who writes the tests, so no test code. Give the exact result expected of each.
 
-**For the test plan:** what the Python tests cannot reach, such as forms.
+**Behaviours:** …
+
+**Limits:** values just inside and just outside each one.
+
+**Failure cases:** what the user is told, what has changed by then, and what must still work.
 
 **Older checks this contradicts:** plan, check, and what it should expect instead.
 

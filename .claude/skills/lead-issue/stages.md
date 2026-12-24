@@ -11,7 +11,7 @@ Every brief has four parts:
 
 Give the worker what you know and say where it comes from. Do not present a guess as a fact.
 
-Every check in every test plan must pass, on any branch. A check that fails because the design changes what it expects is corrected with the change, never loosened.
+From the end of Build on, every check in every test plan must pass, on any branch. Before that, only the checks the Tests stage wrote or corrected may fail. A check that fails because the design changes what it expects is corrected with the change, never loosened.
 
 ## Sync
 
@@ -49,34 +49,48 @@ Send the user's changes to the same worker. When the user approves, record it yo
 
 - Read the issue with `gh issue view`. Use the `plan-feature` skill, job "Write a design", sized to the change.
 - If there is an approved `docs/<name>-ux.md`, name it and its commit. It is the specification: the design does not reopen it or add visible behaviour. If something in it cannot be built, contradicts itself or costs far more than it is worth, the worker returns NEEDS ANSWERS with evidence and options.
-- The design maps every UX requirement to the section that delivers it and how it is tested, and says for each item of the regression list whether it is at risk and why it still holds.
+- The design maps every UX requirement to the section that delivers it and the behaviour in section 6 that proves it, and says for each item of the regression list whether it is at risk and why it still holds.
 - Restate the outcomes the issue asks for, and name the nearby code and documents it must fit in with.
 - List what must be looked up rather than remembered, such as game data. It needs a source, and disagreements between sources are flagged.
 - The worker returns its questions for the user before writing, as `plan-feature` step 1 says.
 - Prove the risky parts with the prototype. Name the one result that would show it works.
-- Run the older test plans once, on the prototype only. The design lists the checks it contradicts and what each should expect instead. Changing those plans is left to the build.
-- No app code in the checkout, no test plan and no browser.
+- Run the existing tests and older plans once, on the prototype only.
+- No app code in the checkout, no tests, no test plan and no browser. Section 6 tells the Tests worker what to prove and which older checks to correct.
 - **Done:** `docs/<name>-design.md` is committed and makes sense without this conversation, because later workers only have the document.
+
+## Tests
+
+Always a new worker, never the one that wrote the design: whoever designs a feature tests what they had in mind. It comes before Build because a check written after the code tends to repeat what the code does.
+
+- Use `plan-feature`, job "Write the tests". Name the design and its commit, and quote the words with which the user approved it. Without them, do not start this stage.
+- List what the tests must cover, starting with the central check, and any test problems the design stage reported. With a user experience document, that includes its exact texts and its regression list.
+- The worker checks only its own work: its new and corrected checks, once, on the unchanged app. No run of everything, no browser and no QA pass; Build and QA do those. It writes the browser steps for QA.
+- It reports problems in the design and does not redesign.
+- No code in `app/`.
+- **Done:** the Python tests, test plan, test data and corrected older checks are committed, and the report says which checks fail on the unchanged app and why, which pass and what they guard, and any design problems.
+
+If it reports a design problem that affects what a check expects, settle it before Build: the Design worker corrects the design, then the Tests worker its checks. If the correction would change what the user approved, ask the user first.
 
 ## Build
 
-One new worker writes the test plan and then puts the code in. The design already holds most of the code, so this is still someone else's work being tested.
+Always a new worker, never the one that wrote the design or the tests.
 
-- Use `plan-feature`, job "Build a design". Name the design and its commit, and quote the words with which the user approved it. Without them, do not start this stage.
-- List what the test plan must cover, starting with the central check, and any test problems the design stage reported. With a user experience document, that includes its exact texts and its regression list.
+- Use `plan-feature`, job "Build a design". Name the design, the commit with the tests, and the checks that fail there. Quote the approval, as for Tests.
 - Say which files in `app/` are expected to change.
-- The order matters: write the plan and correct older checks the design contradicts, run the new checks on the app as it is now, commit, and only then apply the design. A check written after the code tends to repeat what the code does.
+- The worker writes the code only and makes the failing checks pass without changing what a check expects. If a check looks wrong, it leaves it failing, finishes the rest and reports it with evidence.
 - Read the diff afterwards as a reviewer would, including how it meets the code around it.
-- No browser. Write the browser steps for QA, and report which browser checks of older plans touch the changed code, by plan and ID.
-- **Done:** the plan and the code are committed separately, every command-line check of every plan in `docs/` is at 0 failed, and the report has the counts of the new plan before and after, and any difference from the design.
+- No browser. Report which browser checks of older plans touch the changed code, by plan and ID.
+- **Done:** the code is committed, the Python tests and every command-line check of every plan in `docs/` are at 0 failed, apart from checks reported as wrong, and the report has any difference from the design.
 
 If the design turns out to be wrong or incomplete, the worker corrects small things that follow from what the user approved, in the design too, and lists them. If a correction would change what the user approved, it stops and reports, and you tell the user.
+
+If you agree that a check is wrong, the Tests worker corrects it and the Build worker runs everything again, before QA. If you do not, send Build back to the code.
 
 On the small route there is no design: describe the approved change exactly, quote the approval, and ask for a check that fails before it and passes after it, where that is practical. Then the command-line checks of every plan.
 
 ## QA
 
-Always a new worker, never the one that built it.
+Always a new worker, never one that wrote the design, the tests or the code.
 
 - Say so: "You did not write this code. Do not treat earlier passing results as evidence."
 - Give the commit to test, the commit before the change, and the test plan. It stands alone. Give the user experience document too, if there is one: QA compares the app with it, because a test plan can repeat a mistake of the design.
