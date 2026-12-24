@@ -138,8 +138,15 @@ async function loadPresets() {
     else if (!p._error) bits.push("no race settings");
     const stamp = fmtStamp(p.updated_at || p.created_at);
     if (stamp) bits.push(`updated ${stamp}`);
-    if (bits.length || p.problems) {
+    if (bits.length || p.problems || p._error) {
       const meta = el("div", { class: "preset-meta" }, bits.join(" · "));
+      if (p._error) {
+        if (bits.length) meta.appendChild(document.createTextNode(" · "));
+        meta.appendChild(el("span", {
+          class: "needs-fixing",
+          title: "Delete the preset, or save it again under the same name.",
+        }, "⚠ this preset file is damaged"));
+      }
       if (p.problems) {
         // Counted by the server with the same check Apply and Export use.
         if (bits.length) meta.appendChild(document.createTextNode(" · "));
@@ -560,7 +567,11 @@ async function deletePreset(p) {
     await api(presetUrl(p), { method: "DELETE" });
     toast("Preset deleted", "ok");
     loadPresets();
-  } catch (e) { toast("Delete failed: " + e.message, "err"); }
+  } catch (e) {
+    if (e.status !== 404) { toast("Delete failed: " + e.message, "err"); return; }
+    toast(`“${presetTitle(p)}” no longer exists. It was removed from the list.`, "err");
+    loadPresets();
+  }
 }
 
 /* A config value as the comparisons show it: as the form does for a tick box or a list to pick from,
@@ -642,6 +653,11 @@ async function togglePreview(p, card, btn) {
   btn.textContent = "Hide";
   box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
   card.appendChild(box);
+  if (p._error) { // the server could not read the preset file, so there is nothing to compare
+    box.replaceChildren(el("div", { class: "dialog-warning" },
+      "This preset file is damaged, so it cannot be compared or applied. To remove it from the list, click Delete."));
+    return;
+  }
   try {
     const current = await api("/api/config");
     box.innerHTML = "";

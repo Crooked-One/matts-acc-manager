@@ -231,6 +231,70 @@ t "D2 it was that slow, and one restart was asked for" "yes 1" "$([ $((SECONDS -
 python3 docs/qa_server.py docker ok >/dev/null
 ```
 
+### I. A damaged preset file, and deleting one that is gone (#100, #101)
+
+The cards, Preview and Delete of the real page. `confirm()` is imitated.
+
+```sh
+python3 docs/qa_server.py reset preset_transfer >/dev/null && . .qa/env.sh
+python3 - <<'PY'
+for name, data in [("cut-off", '\ufeff{"name": "cut-off", "configs": {'.encode("utf-16-le")),
+                   ("empty", b""), ("list", "\ufeff[]".encode("utf-16-le"))]:
+    open(f".qa/data/presets/{name}.json", "wb").write(data)
+PY
+node docs/qa_page.js <<'JS'
+const panel = () => document.querySelector("#body-presets");
+const titles = () => panel().querySelectorAll(".preset-card strong").map((s) => s.textContent);
+const card = (title) => panel().querySelectorAll(".preset-card").find((c) => c.querySelector("strong").textContent === title);
+const toasted = () => { const e = document.querySelector("#toast"); return [e.textContent, e.className]; };
+const buttons = (title) => card(title).querySelectorAll("button").map((b) => b.textContent);
+async function click(title, text) {
+  requests.length = 0;
+  document.querySelector("#toast").textContent = "";
+  button(card(title), text).click();
+  await settle();
+}
+const GONE = "This preset file is damaged, so it cannot be compared or applied. To remove it from the list, click Delete.";
+await open("presets");
+
+for (const name of ["cut-off", "empty", "list"]) {
+  const mark = card(name).querySelector(".preset-meta .needs-fixing");
+  t(`I1 ${name}: the mark, what to do, and the buttons`,
+    ["⚠ this preset file is damaged", "⚠ this preset file is damaged", "Delete the preset, or save it again under the same name.", ["Preview", "Apply", "Delete"]],
+    [card(name).querySelector(".preset-meta")?.textContent, mark?.textContent, mark?.getAttribute("title"), buttons(name)]);
+  await click(name, "Preview");
+  const box = card(name).querySelector(".preview");
+  t(`I2 ${name}: Preview says only that the file is damaged, and asks the server nothing`,
+    [GONE, GONE, false, "Hide", []],
+    [box?.textContent, box?.querySelector(".dialog-warning")?.textContent, box?.textContent.includes("No changes"), buttons(name)[0], [...requests]]);
+  await click(name, "Hide");
+  t(`I3 ${name}: Hide removes the box`, [true, "Preview"], [card(name).querySelector(".preview") === null, buttons(name)[0]]);
+}
+
+const meta = card("Source Preset").querySelector(".preset-meta");
+await click("Source Preset", "Preview");
+t("I4 an ordinary preset has no such mark and previews as before", [false, true, ["GET /api/config"]],
+  [meta.textContent.includes("damaged"), card("Source Preset").querySelector(".preview").textContent.includes("everything else stays as it is."), [...requests]]);
+
+// Removed elsewhere after the page loaded its list.
+const others = titles().filter((x) => x !== "Network Only");
+await fetch("/api/presets/network-only", { method: "DELETE" });
+await click("Network Only", "Delete");
+t("I5 deleting a preset that is gone says so", ["“Network Only” no longer exists. It was removed from the list.", "toast err"], toasted());
+t("I6 and its card goes, the others stay", [others, ["DELETE /api/presets/network-only", "GET /api/presets"]], [titles(), [...requests]]);
+
+const before = titles();
+offline = true;
+await click("Source Preset", "Delete");
+offline = false;
+t("I7 another failure says Delete failed, and the card stays without a reload",
+  [["Delete failed: Failed to fetch", "toast err"], before, ["DELETE /api/presets/source"]], [toasted(), titles(), [...requests]]);
+
+await click("empty", "Delete");
+t("I8 a damaged preset is deleted as before", [["Preset deleted", "toast ok"], false], [toasted(), titles().includes("empty")]);
+JS
+```
+
 ## 4. Browser tests
 
 Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
@@ -289,6 +353,8 @@ Click and type with the normal browser tools for everything else.
 | F28 | (new, Q8) Pick `["long.json", qaDoc("n".repeat(80), "Long")]`. Look at the save form. | The name is cut to 64 characters and imports. The save fields have `maxlength` 64 and 100, and the text above them says what is not saved. |
 | F29 | (new, N1) Run `. .qa/env.sh; python3 -c "open('.qa/data/presets/zz-noname.json','wb').write('\ufeff{\"configs\":{\"event\":{\"track\":\"imola\"}}}'.encode('utf-16-le'))"` and import a preset named `日本`. Reload, then on the zz-noname card click **Apply** and choose **No, Apply Only**, then click **Delete** and accept. | The card is titled `zz-noname`; the question, the toast and the confirm text say “zz-noname”, never "undefined". Apply sets the track to Imola. Delete removes that card only: the 日本 card and `.qa/data/presets/preset.json` stay. |
 | F30 | (new, N3) Import `d = JSON.parse(qaDoc("f","F")); d.configs.entrylist = {forceEntryList: 1}` | The question has no entry list warning. With `{entries: []}` it has one (F25). |
+| F31 | (new, #100) Run `. .qa/env.sh; printf 'not json' > .qa/data/presets/a-very-long-name-for-a-damaged-preset-file.json`, set the viewport to 375×812 and reload. Look at the damaged cards, then click **Preview** on one. Reset the viewport and remove the file afterwards. | The mark and the Preview text are in the warning colour and wrap inside the card, the buttons stay reachable, and the page does not scroll sideways |
+| F32 | (new, #101) Reload, run `await fetch("/api/presets/cup-a-b", {method: "DELETE"})`, then click **Delete** on Cup A/B and accept. | The red toast “Cup A/B” no longer exists. It was removed from the list. is readable while the card goes |
 
 **Export snippet for F2.** It captures the file instead of saving it, so nothing is downloaded. Afterwards read `await qaExports[0].blob.text()`.
 
