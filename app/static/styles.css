@@ -88,6 +88,7 @@ h2 { font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-s
 .toggle-row { display: flex; align-items: center; gap: 9px; background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
 .toggle-row label { font-size: .85rem; color: var(--text); font-weight: 400; flex: 1; }
 .toggle-row .hint { display: block; }
+.not-set-note { font-size: .82rem; line-height: 1.45; max-width: 760px; margin: 0 0 14px; }
 
 /* ---------- tables ---------- */
 table.editor { width: 100%; border-collapse: collapse; margin-top: 8px; }

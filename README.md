@@ -20,6 +20,9 @@ hand-editing JSON config files.
     qualifying session, and the few settings the server needs. If anything is wrong,
     nothing is written and the page lists each problem. A tab warns about problems in
     its file, and a tab whose file is not valid JSON shows the text for repair.
+  - A save **leaves out settings that are not in the file**. The form shows them as "(not set)"
+    or as an empty field, and the game server decides what it uses for them. They are written
+    once you give them a value.
   - A save **never silently undoes a newer change**. If the settings were changed after the
     tab loaded them, by another window, a preset or a text editor, nothing is written. The
     page shows both sides and offers to save the changes that do not conflict, to load

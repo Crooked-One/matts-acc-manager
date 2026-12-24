@@ -87,9 +87,9 @@ const FIELDS = {
     { key: "doDriverSwapBroadcast", label: "Broadcast Driver Swaps", type: "toggle", hint: "Announce driver swaps to all drivers" },
     { key: "shortFormationLap", label: "Short Formation Lap", type: "toggle", hint: "Use a shortened formation lap before the race" },
     { key: "formationLapType", label: "Formation Lap Type", type: "number", min: 0, max: 5, hint: "3 = default, with position control; 0 = old limiter lap; 1 = free, private servers only. The handbook does not describe other values" },
-    { key: "allowAutoDQ", label: "Auto Disqualify", type: "toggle", dflt: 1, hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
-    { key: "randomizeTrackWhenEmpty", label: "Randomize Track When Empty", type: "toggle", dflt: 0, hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
-    { key: "ignorePrematureDisconnects", label: "Ignore Premature Disconnects", type: "toggle", dflt: 1, hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
+    { key: "allowAutoDQ", label: "Auto Disqualify", type: "toggle", hint: "1 = rule-breakers are disqualified automatically; 0 = they get a 30s Stop&Go penalty with three laps to use /dq or /clear" },
+    { key: "randomizeTrackWhenEmpty", label: "Randomize Track When Empty", type: "toggle", hint: "Switch to a random track when the last driver leaves (resets to the first session)" },
+    { key: "ignorePrematureDisconnects", label: "Ignore Premature Disconnects", type: "toggle", hint: "Keep on — stops drivers losing connections at random (Kunos recommends leaving this on)" },
     { key: "latencyStrategy", label: "Latency Strategy", type: "number", hint: "0 = default" },
     { key: "centralEntryListPath", label: "Central Entry List Path", type: "text", hint: "Optional override for cfg/entrylist.json — share one roster across servers" },
   ],
@@ -514,10 +514,15 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   jsonWrap.appendChild(ta);
 
   const buildForm = () => {
-    formWrap.innerHTML = "";
+    const note = el("p", { class: "muted not-set-note", id: "not-set-" + name }, NOT_SET_NOTE);
+    formWrap.replaceChildren(note);
     if (name === "entrylist") renderEntryListEditor(formWrap, data);
     else if (name === "bop") renderBoPEditor(formWrap, data);
     else renderFormEditor(formWrap, name, data);
+    // Lists in rows have no data-key. The note stays as it is until the form is built again.
+    const notSet = Array.from(formWrap.querySelectorAll("select[data-key]")).filter((sel) => pickedValue(sel) === undefined);
+    for (const sel of notSet) sel.setAttribute("aria-describedby", note.id);
+    if (!notSet.length) note.remove();
   };
   if (unreadable) formWrap.classList.add("hidden"); // no form until the text is fixed and saved
   else buildForm();
@@ -532,7 +537,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   let base = unreadable ? null : isRow(data) ? data : {};
   version ||= "unknown";
   // `edits`: settings the user changed before the last switch between the views. `untouched`: what
-  // the form gives when nobody has touched it. It fills in settings that the file does not have and
+  // the form gives when nobody has touched it. It fills in a first session when there is none and
   // turns some text into numbers, and none of that is the user's change.
   let edits = new Set(), untouched = {};
   // The settings that the user has changed, if `now` is what the visible view holds.
@@ -548,7 +553,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const deleted = new Map();
   const setAgain = (k, now) => k in now && JSON.stringify(now[k]) !== deleted.get(k);
   const forgetSetAgain = (now) => { for (const k of [...deleted.keys()]) if (setAgain(k, now)) deleted.delete(k); };
-  const formValues = () => JSON.stringify(collectForm(name, data));
+  const formValues = () => JSON.stringify(collectForm(name, data, base));
   const inLine = () => { text = ta.value; values = formValues(); };
   const nothingEdited = () => { edits = new Set(); untouched = JSON.parse(values); };
   const jsonShown = () => !jsonWrap.classList.contains("hidden");
@@ -577,7 +582,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
     if (!inJson && !numbersReadable("Not saved")) { state.textContent = "⚠ not saved"; return; }
-    const out = inJson ? readText() : collectForm(name, data);
+    const out = inJson ? readText() : collectForm(name, data, base);
     if (out === undefined) return;
     // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
     // only for settings removed in the text: one emptied in the form was meant to go.
@@ -702,11 +707,11 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     formBtn.classList.toggle("primary", !json);
   };
   // Switching carries unsaved changes over. A view that was not changed leaves the other as it
-  // is: collectForm() adds defaults the user did not type.
+  // is: collectForm() can add or correct values that the user did not type.
   jsonBtn.onclick = () => {
     if (jsonShown() || !numbersReadable("Cannot switch to Advanced JSON")) return;
     if (formValues() !== values) {
-      const now = collectForm(name, data);
+      const now = collectForm(name, data, base);
       edits = editsIn(now, false);
       forgetSetAgain(now);
       ta.value = JSON.stringify(now, null, 2);
@@ -885,12 +890,33 @@ function unsavedTabs() {
   return CONFIG_TABS.filter((t) => t.file in loadedData && unsavedIn[t.file]?.()).map((t) => t.label);
 }
 
+const NOT_SET_NOTE = "“(not set)” means that this file does not have the setting, so the game server decides what it uses. "
+  + "Saving leaves it out until you choose a value.";
+
+/* An on/off setting outside rows: a tick box, or a list with "(not set)" when the setting is missing,
+   because an empty tick box would say that it is off. Read either with toggleValue(). */
+function toggleField(f, value) {
+  const missing = value == null;
+  const input = missing ? pickList([[1, "On"], [0, "Off"]], undefined, { "data-key": f.key, "aria-label": f.label })
+    : el("input", { type: "checkbox", "data-key": f.key });
+  if (!missing) input.checked = value === 1 || value === true;
+  rememberStored(input, value);
+  const label = el("label", {}, f.label, f.hint ? tipIcon(f.hint) : null);
+  return missing ? el("div", { class: "field" }, label, input) : el("div", { class: "toggle-row" }, input, label);
+}
+
+/* On or off as the file needs it; undefined leaves the setting out. The game server needs true and
+   false in eventRules.json, and reads 1 as off. The other files use 1 and 0. */
+function toggleValue(name, input) {
+  const on = input.localName === "select" ? pickedValue(input) : Number(input.checked);
+  return name === "eventRules" && on !== undefined ? Boolean(on) : on;
+}
+
 function renderFormEditor(wrap, name, data) {
   const grid = el("div", { class: "form-grid" });
   for (const f of FIELDS[name] || []) {
-    // dflt = value used when the key is missing from the stored config,
-    // so toggles render at their ACC handbook default instead of 0/off.
-    const val = data[f.key] !== undefined ? data[f.key] : f.dflt;
+    if (f.type === "toggle") { grid.appendChild(toggleField(f, data[f.key])); continue; }
+    const val = data[f.key];
     const field = el("div", { class: "field" + (f.type === "text" && f.key.endsWith("Path") ? " wide" : "") });
     const flabel = el("label", {});
     flabel.appendChild(document.createTextNode(f.label));
@@ -899,17 +925,6 @@ function renderFormEditor(wrap, name, data) {
     let input;
     if (f.type === "select") {
       input = pickList(optionsOf(f), val, { "data-key": f.key });
-    } else if (f.type === "toggle") {
-      const row = el("div", { class: "toggle-row" });
-      const cb = el("input", { type: "checkbox", "data-key": f.key });
-      cb.checked = val === 1 || val === true;
-      rememberStored(cb, data[f.key]);
-      const tlabel = el("label", {});
-      tlabel.appendChild(document.createTextNode(f.label));
-      if (f.hint) tlabel.appendChild(tipIcon(f.hint));
-      row.append(cb, tlabel);
-      grid.appendChild(row);
-      continue;
     } else {
       input = el("input", { type: f.type === "number" ? "number" : "text", "data-key": f.key });
       if (f.min != null) input.min = f.min;
@@ -1055,15 +1070,10 @@ function collectSessions() {
 const emptyNote = () => el("p", { class: "muted empty-note" }, "No entries yet");
 
 function renderEntryListEditor(wrap, data) {
-  const forceRow = el("div", { class: "toggle-row", style: "max-width:460px;margin-bottom:14px" });
-  const cb = el("input", { type: "checkbox", id: "forceEntryList" });
-  cb.checked = data.forceEntryList === 1 || data.forceEntryList === true;
-  rememberStored(cb, data.forceEntryList);
-  const forceLabel = el("label", {});
-  forceLabel.appendChild(document.createTextNode(FORCE_ENTRY_LIST.label));
-  forceLabel.appendChild(tipIcon(FORCE_ENTRY_LIST.hint));
-  forceRow.append(cb, forceLabel);
-  wrap.appendChild(forceRow);
+  const forceField = toggleField(FORCE_ENTRY_LIST, data.forceEntryList);
+  forceField.setAttribute("style", "max-width:460px;margin-bottom:14px");
+  forceField.querySelector("[data-key]").id = "forceEntryList";
+  wrap.appendChild(forceField);
 
   wrap.appendChild(el("div", { id: "entrylist-entries" }));
   const entriesContainer = wrap.querySelector("#entrylist-entries");
@@ -1252,13 +1262,27 @@ function addBoPRow(tbody, saved) {
 }
 
 /* ---------- collect form values into the data object ---------- */
-function collectForm(name, data) {
+/* `data` is what the form was built from, `base` what the file held when the tab last loaded or saved
+   it. They differ after a switch from Advanced JSON. A missing setting stays missing until the user
+   gives it a value. */
+function collectForm(name, data, base) {
   const out = { ...data }; // keep unknown keys
   const body = $("#body-" + tabIdForFile(name));
+  // An empty field or list is saved if it empties what the file has, or if Advanced JSON has it empty.
+  // Otherwise the setting is still missing.
+  const savesEmpty = (key, empty) => data[key] != null && (base?.[key] != null || sameJson(data[key], empty));
+  const setRows = (rows) => { if (rows.length || savesEmpty("entries", [])) out.entries = rows; else delete out.entries; };
+  for (const f of fieldsOf(name)) {
+    const node = f.fields ? null : body.querySelector(`[data-key="${f.key}"]`);
+    if (!node || keepsStored(node)) continue;
+    if (f.type === "toggle") out[f.key] = toggleValue(name, node);
+    else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
+    else if (f.type === "select") out[f.key] = pickedValue(node);
+    else out[f.key] = node.value !== "" || savesEmpty(f.key, "") ? node.value : null;
+    if (out[f.key] == null) delete out[f.key];
+  }
   if (name === "entrylist") {
-    const force = $("#forceEntryList");
-    if (!keepsStored(force)) out.forceEntryList = force.checked ? 1 : 0;
-    out.entries = Array.from($("#entrylist-entries").children).map((card) => {
+    setRows(Array.from($("#entrylist-entries").children).map((card) => {
       const drivers = Array.from(card.querySelectorAll("table tbody tr")).filter((tr) => !isBlankRow(tr)).map((tr) => collectRow(tr));
       // A card whose saved entry had no drivers keeps that as it was until one is added.
       const hadDrivers = Array.isArray(card._saved?.drivers) && card._saved.drivers.length > 0;
@@ -1271,22 +1295,12 @@ function collectForm(name, data) {
         return entry;
       }
       return { ...(isRow(entry) ? entry : {}), drivers };
-    });
+    }));
     return out;
   }
   if (name === "bop") {
-    out.entries = $$("#bop-table tbody tr").map((tr) => collectRow(tr));
+    setRows($$("#bop-table tbody tr").map((tr) => collectRow(tr)));
     return out;
-  }
-  for (const f of FIELDS[name] || []) {
-    const node = body.querySelector(`[data-key="${f.key}"]`);
-    if (!node || keepsStored(node)) continue;
-    // The game server needs true and false in eventRules.json, and reads 1 as off. The other files use 1 and 0.
-    if (f.type === "toggle") out[f.key] = name === "eventRules" ? node.checked : Number(node.checked);
-    else if (f.type === "number") out[f.key] = node.value === "" ? null : Number(node.value);
-    else if (f.type === "select") out[f.key] = pickedValue(node);
-    else out[f.key] = node.value;
-    if (out[f.key] == null) delete out[f.key];
   }
   if (name === "event") out.sessions = collectSessions();
   // clean nulls
