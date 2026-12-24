@@ -109,6 +109,8 @@ The first line that fits decides.
 | `Origin` equal to `http://` or `https://` plus `Host`, ignoring case | Allowed |
 | Any other `Origin`, including `null` and an empty one | Refused |
 
+An empty `Sec-Fetch-Site` counts as absent, so the later lines decide.
+
 Without a session the answer is 401 as before, whatever the headers say.
 
 ### 4.2 Why three signals
@@ -292,7 +294,7 @@ The attack has not been tried in a browser yet, so the first step is to see it w
    </script>
    ```
 
-3. For the old version and then for this one: sign in at `http://127.0.0.1:<port>` (admin / admin) and note the track in Race Weekend. In the same browser open `http://127.0.0.1:8399/?port=<port>`. All ports share one cookie, so sign in again whenever you change the version. Run `reset ""` with the same `QA_PORT` before each row.
+3. For the old version and then for this one: sign in at `http://127.0.0.1:<port>` (admin / admin) and note the track in Race Weekend. In the same browser open `http://127.0.0.1:8399/?port=<port>`. Run `reset ""` with the same `QA_PORT` before each row. All ports share one cookie and a reset ends every session, so sign in again after every reset and whenever you change the version.
 
    | Press | Old version: the attack works | This version |
    | --- | --- | --- |

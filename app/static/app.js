@@ -217,9 +217,11 @@ function toast(msg, kind = "ok") {
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
 
-/* `withVersion`: answer { body, version }, for a config file. */
+/* `withVersion`: answer { body, version }, for a config file.
+   X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
 async function api(path, opts = {}, withVersion = false) {
-  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const headers = { "X-ACC-Manager": "1", ...(opts.headers || { "Content-Type": "application/json" }) };
+  const r = await fetch(path, { ...opts, headers });
   if (r.status === 401) { window.location.href = "/login"; throw Object.assign(new Error("Not authenticated"), { status: 401 }); }
   const body = await r.json().catch(() => {
     // Data that was asked for must not be taken as empty: a form would show it as empty settings.

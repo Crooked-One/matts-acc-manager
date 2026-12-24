@@ -96,12 +96,36 @@ _PUBLIC_PREFIXES = ("/static/",)
 _FIRST_PASSWORD_PATHS = {"/new-password", "/api/auth/first-password", "/logout"}
 
 
+_NOT_FROM_THIS_PAGE = ("The app could not tell that this request came from its own page. "
+                       "Reload the page and try again.")
+
+
+def _from_another_origin(request: Request) -> bool:
+    """Whether a browser may have sent this for a page that is not this app's. A page on another
+    port of the same host is the same site, so its requests carry the session cookie."""
+    # The browser's own word for it. It leaves this out over plain http, except to localhost.
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site not in ("same-origin", "none")
+    # Sent by api() in app.js. A browser asks this server before it lets another origin send
+    # it, and the server never agrees. So this holds behind a proxy that changes Host too.
+    if request.headers.get("x-acc-manager"):
+        return False
+    # A page opened before that header was added, or a script. Current browsers add Origin
+    # to every POST, so a request without it is taken as coming from a script.
+    origin = request.headers.get("origin")
+    host = request.headers.get("host", "").lower()
+    return origin is not None and origin.lower() not in (f"http://{host}", f"https://{host}")
+
+
 class AuthMiddleware(BaseHTTPMiddleware):
     """Gate the GUI behind a login session. Unauthenticated browser
     requests are redirected to the sign-in page; API requests get a 401.
     While the login is still admin / admin, a session leads only to the page
     that asks for a new password. API requests get a 401 here too: every version
-    of the page answers that by opening /login, which leads on to the new page."""
+    of the page answers that by opening /login, which leads on to the new page.
+    With a session, a request that changes presets or applies one must also come from
+    the app's own page or from a script, not from a page of another origin."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -112,6 +136,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
             detail, page = "Not authenticated", "/login"
         elif must_change and path not in _FIRST_PASSWORD_PATHS:
             detail, page = "The default password must be changed first", "/new-password"
+        elif (path.startswith("/api/presets") and request.method not in ("GET", "HEAD", "OPTIONS")
+              and _from_another_origin(request)):
+            return JSONResponse({"detail": _NOT_FROM_THIS_PAGE}, status_code=403)
         else:
             return await call_next(request)
         if path.startswith("/api/"):
