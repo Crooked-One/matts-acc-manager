@@ -12,6 +12,8 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #73](https://github.com/Crooked-One/matts-acc-manager/issues/73)** ([missing-settings-design.md](missing-settings-design.md)): a save adds no setting that the file does not have. An absent on/off setting is a list that says "(not set)" (B5, C5, F16, F18, H3).
 
+**Changed by [issue #51](https://github.com/Crooked-One/matts-acc-manager/issues/51)** ([connected-drivers-design.md](connected-drivers-design.md)): the Dashboard lists who is online and not the entry list, and a car that is not in the list is "Car model 99" there (G1, G3, W7). The server reports cars only as numbers, so the check of other types is gone.
+
 ## 1. Start and stop the test copy
 
 ```bash
@@ -36,8 +38,6 @@ python3 docs/qa_server.py stop
 - **Form and Advanced JSON (F).** Saving in one view must not be undone by saving in the other.
 - **Slow saves (I).** Nothing typed while a save is running may be accepted and then replaced.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
-
-One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (Custom Value)` in the forms but as `Car "99" (Custom Value)` on the dashboard. The game writes numbers, so no check covers it.
 
 Known and not part of this feature (§6 and §7). Do not report them as failures:
 
@@ -673,27 +673,18 @@ JS
 ```sh
 python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
+const HTML = "<img src=x onerror=window.PWN=1>";
 const rows = () => document.querySelectorAll("#clients-list .client-row").map((r) => r.children.map((c) => c.textContent));
-const cars = () => rows().map((r) => r.slice(1).filter((c) => !c.startsWith("#") && !DRIVER_CATEGORIES.some(([, l]) => l === c)).join());
 await open("dashboard"); await loadDashboard(); await settle();
-t("G1 one row per driver, with race numbers", ["Driver1 Test #1", "Driver2 Test #2", "Driver3 Test #3", "Driver4 Test #4", "Driver5 Test #4", "Driver6 Test #5"],
-  rows().map((r) => `${r[0]} ${r.find((c) => c.startsWith("#"))}`));
-t("G1 unlisted car shown, any and absent left out", ["Car 99 (Custom Value)", "Ford Mustang GT3", "", "", "", "Porsche 991 GT3 R"], cars());
+t("G1 nobody online: no rows, whatever the entry list has", [], rows());
+[["Driver1 Test", 1, 99], ["Driver2 Test", 2, 36], ["Driver3 Test", 3, -1], ["Driver4 Test", 4, 0], [HTML, 5, 3]].forEach((d) => game("join", ...d));
+await later(10);
+t("G1 drivers who are online: unlisted car shown, any left out", [["Driver1 Test", "#1", "Car model 99"], ["Driver2 Test", "#2", "Ford Mustang GT3"],
+  ["Driver3 Test", "#3"], ["Driver4 Test", "#4", "Porsche 991 GT3 R"]], rows().slice(0, 4));
+t("G3 HTML in a name is only text", [[HTML, "#5", "Audi R8 LMS"]], rows().slice(4));
 const cards = document.querySelector("#live-cards");
 t("G2 track and car group as they are", [true, true], [/<img src=x/i.test(cards.textContent), cards.textContent.includes("LMP")]);
 t("G2 HTML is only text", [0, "undefined"], [document.querySelectorAll("img").length, typeof window.PWN]);
-JS
-python3 - <<'PY'
-import json, pathlib
-entries = [{"forcedCarModel": v, "drivers": [{"playerID": "S1", "firstName": str(i)}]}
-           for i, v in enumerate(["3", None, 99, 80, -1, 0, "<img src=x onerror=window.PWN=1>"])]
-pathlib.Path(".qa/data/cfg/current/entrylist.txt").write_bytes(("\ufeff" + json.dumps({"entries": entries})).encode("utf-16-le"))
-PY
-node docs/qa_page.js <<'JS'
-await loadDashboard(); await settle();
-t("G3 numbers as text, null and HTML as the car", ["Audi R8 LMS", "", "Car 99 (Custom Value)", "Audi R8 LMS GT2", "", "Porsche 991 GT3 R", ""],
-  document.querySelectorAll("#clients-list .client-row").map((r) => r.children.slice(1).map((c) => c.textContent).join()));
-t("G3 HTML is only text", 0, document.querySelectorAll("img").length);
 JS
 ```
 
@@ -837,7 +828,7 @@ The command line already covers what the forms read and write. This section conf
 | W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (Custom Value)` is last and selected on the first card, and on no other card. |
 | W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (Custom Value)`. Its options no longer include the HTML text. |
 | W6 | Race Weekend, Advanced JSON: delete the `track` line and Save. Accept the question. | Dialog "Not saved" with "Race Weekend — track: is missing…". The text stays in the editor. The file still has a track. |
-| W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
+| W7 | Dashboard, after `python3 docs/qa_server.py game join "Driver1 Test" 1 99` | (changed by issue #51) Within 10 seconds Driver1 Test is listed with the chip "Car model 99", and nobody else. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide, except the driver tables of the Entry List, which are wider than 900 and scroll in their own box (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
 | W9 | Read the console messages | No errors, apart from the 422 of W6 |
 | W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "Saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
