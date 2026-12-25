@@ -665,9 +665,9 @@ The setup steps have the same words as the app (UX 5.6). The section comes right
 - (Optional) the Docker socket mounted, so the dashboard can start/stop/
   restart the game container for you.
 =======
-- (Optional) the Docker socket mounted. Without it the app has no buttons to
-  start, stop and restart the game container, and cannot show who is online.
-  Everything else works.
+- (Optional) the Docker socket mounted. Without it the app cannot start, stop or
+  restart the game container, and cannot show who is online. Everything else
+  works.
 - (Optional) a TTY for the game server's container, to show who is online: see
   [Show who is online](#show-who-is-online).
 >>>>>>>
