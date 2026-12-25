@@ -15,6 +15,7 @@ from test_helpers import DATA, AppTest, main  # before anything from app
 
 from app.config_rules import check
 from app.config_store import CONFIG_FILES, default_for
+from app.preset_transfer import PORTABLE_SETTINGS
 
 SESSIONS = [{"sessionType": "Q", "hourOfDay": 10, "dayOfWeekend": 2, "timeMultiplier": 1,
              "sessionDurationMinutes": 15},
@@ -456,6 +457,53 @@ class ConfigRulesTest(AppTest):
         self.assertEqual(self.live(), before)
         self.write_preset("q", {"event": {"track": "spa"}})  # supplies what is missing
         self.assertEqual(self.apply("q").status_code, 200)
+
+    def test_apply_creates_a_missing_file_with_the_presets_settings_only(self):
+        """No starting values of the app come with them (#104)."""
+        values = {
+            "event": {"track": "spa", "sessions": SESSIONS},
+            "eventRules": {"tyreSetCount": 8, "isRefuellingTimeFixed": True},
+            "assistRules": {"disableAutosteer": 0},
+            "entrylist": {"entries": []},
+            "bop": {"entries": [{"track": "spa", "carModel": 3, "ballastKg": 5}]},
+        }
+        for section, wanted in values.items():
+            with self.subTest(section):
+                (DATA / "cfg" / CONFIG_FILES[section]).unlink()
+                self.write_preset("p", {section: wanted})
+                r = self.apply("p")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(main.store.read(section), wanted)
+
+    def test_apply_creates_a_missing_settings_file_with_the_server_settings(self):
+        (DATA / "cfg" / "settings.json").unlink()
+        race = {"carGroup": "GT4", "allowAutoDQ": 0}
+        self.write_preset("p", {"settings": race})
+        r = self.apply("p")
+        self.assertEqual(r.status_code, 200, r.text)
+        server = {k: v for k, v in default_for("settings").items() if k not in PORTABLE_SETTINGS}
+        self.assertIn("serverName", server)
+        self.assertIn("configVersion", server)
+        self.assertEqual(main.store.read("settings"), {**server, **race})
+
+    def test_apply_keeps_the_other_settings_of_an_existing_file(self):
+        race = {"settings": {"carGroup": "GT4"}, "eventRules": {"tyreSetCount": 8}}
+        self.write_preset("p", race)
+        self.assertEqual(self.apply("p").status_code, 200)
+        for section, values in race.items():
+            with self.subTest(section):  # unknown settings too
+                self.assertEqual(main.store.read(section), {**FORMS[section], **values})
+
+    def test_apply_is_refused_if_a_missing_event_file_would_lack_a_required_setting(self):
+        (DATA / "cfg" / "event.json").unlink()
+        for setting, event in (("track", {"sessions": SESSIONS}), ("sessions", {"track": "spa"})):
+            with self.subTest(setting):
+                self.write_preset("p", {"settings": {"carGroup": "GT4"}, "event": event, "bop": {"entries": []}})
+                before = self.live()
+                detail = self.assert_refused(self.apply("p"), setting)
+                self.assertTrue(detail["problems"][0]["message"].startswith("is missing"))
+                self.assertEqual(self.live(), before)  # no event.json, and the others as they were
+                self.assertEqual(self.backups(), [])
 
     def test_flags_and_numbers(self):
         for value in (True, False, 0, 1, 1.0):

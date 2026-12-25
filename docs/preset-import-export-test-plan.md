@@ -291,6 +291,52 @@ t("I8 a damaged preset is deleted as before", [["Preset deleted", "toast ok"], f
 JS
 ```
 
+### J. Preview of a file that does not exist (#104)
+
+One grey line below the name of a section whose live file is missing. A file that holds `{}` or cannot be read is not missing.
+
+```sh
+python3 docs/qa_server.py reset preset_transfer >/dev/null && . .qa/env.sh
+node docs/qa_page.js <<'JS'
+const card = () => document.querySelector("#body-presets").querySelectorAll(".preset-card").find((c) => c.querySelector("strong").textContent === "Source Preset");
+const texts = (within, cls) => within.querySelectorAll(cls).map((e) => e.textContent);
+async function preview() {
+  await open("presets");
+  button(card(), "Preview").click();
+  await settle();
+  return card().querySelector(".preview");
+}
+// Every grey line about a missing file: what stands above it, its classes, its text, and what follows.
+const lines = (box) => box.children.filter((e) => e.textContent.startsWith("The file "))
+  .map((e) => { const all = box.children, i = all.indexOf(e); return [all[i - 1].textContent, e.getAttribute("class"), e.textContent, all[i + 1].getAttribute("class")]; });
+const line = (section, file) => [sectionLabel(section), "muted", `The file ${file} does not exist. Applying will create it.`, "diff-row"];
+
+setCfg("eventRules", { ...cfg("eventRules"), tyreSetCount: 9 }); // as in the preset, the section would not show
+let box = await preview();
+const sections = texts(box, ".diff-section");
+t("J1 no line while every file exists", [[], true], [lines(box), sections.includes(sectionLabel("eventRules"))]);
+
+removeCfg("eventRules");
+box = await preview();
+const rows = box.querySelectorAll(".diff-row").length;
+t("J2 one line, for the missing file, between the name of its section and its settings", [line("eventRules", "eventRules.json")], lines(box));
+t("J3 the rows are tagged new, and the count and the sections stay", [["new", "new"], true, sections],
+  [texts(box, ".diff-tag").slice(0, 2), box.textContent.includes(`${rows} changes — everything else stays as it is.`), texts(box, ".diff-section")]);
+
+removeCfg("settings");
+removeCfg("bop");
+box = await preview();
+t("J4 each missing file is named under its own section",
+  [line("settings", "settings.json"), line("eventRules", "eventRules.json"), line("bop", "bop.json")].sort(), lines(box).sort());
+
+setCfg("eventRules", {});
+setCfg("bop", "not json");
+setCfg("settings", {});
+box = await preview();
+t("J5 none for a file that holds {} or cannot be read", [[], 1], [lines(box), box.querySelectorAll(".dialog-warning").length]);
+JS
+```
+
 ## 4. Browser tests
 
 Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
