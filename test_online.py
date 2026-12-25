@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import re
 import sys
 import time
 import unittest
@@ -25,13 +26,20 @@ from fastapi.testclient import TestClient
 
 DOCS = Path(__file__).resolve().parent / "docs"
 sys.path.insert(0, str(DOCS))
-from qa_container import START, Container, as_output, player  # noqa: E402
+from qa_container import START, Container, as_output, console_rows, player  # noqa: E402
 
 ROUTE = "/api/live/drivers"
 LONG = "Maximiliana Bernadette Featherstone-Cholmondeley van der Testwijk Smit"  # 70 characters
 JANE, SAM, MAX = ("Jane Doe", 64, 36), ("Sam Sample", 5, 32), (LONG, 118, 30)
 TRAFFIC = "Tcp message count ({} clients): 46=2, 50=1, 79=2,"  # comes often
 REFUSED = (404, 500, 501)
+# From the real server, as `cat -v` shows them: a join (the first of these is in game_output.txt too) and a leave
+REAL_ROWS = (
+    "2026-12-25T17:59:28.195734088Z ^[[?25l1 client(s) online^[[?25h^M^M",
+    "2026-12-25T17:59:28.199352805Z ^[[?25lSent handshake response for car 1001 connection 0 with 1250 bytes^[[?25h^M^M",
+    "2026-12-25T18:01:26.209720865Z ^[[?25lRemoving dead connection 0  (last lastUdpPaketReceived 5262)^[[?25h^M^M",
+    "2026-12-25T18:01:26.211711985Z ^[[?25l0 client(s) online^[[?25h^M^M",
+)
 
 
 def squeezed(name: str) -> str:
@@ -167,9 +175,18 @@ class JoinAndLeaveTest(OnlineTestCase):
         self.box.started = "2026-12-25T17:58:57.9Z"
         self.box.clock = self.box.clock.replace(year=2026, month=12, day=25, hour=17, minute=59, second=28,
                                                 microsecond=199_000)
+        self.assertIn(as_output(REAL_ROWS[0]), self.box.lines)  # the count comes before the handshake
         self.shows(1)  # connected, but not accepted yet
-        self.box.say("Sent handshake response for car 1001 connection 0 with 1250 bytes")
-        self.shows(1, ("Jane Sample", 64, 36))
+        for row, *expected in ((REAL_ROWS[1], 1, ("Jane Sample", 64, 36)), (REAL_ROWS[2], 1), (REAL_ROWS[3], 0)):
+            self.box.lines.append(as_output(row))
+            with self.subTest(row):
+                self.shows(*expected)
+
+    def test_the_imitation_prints_the_real_rows(self):
+        for row in REAL_ROWS:
+            text = as_output(row).decode().split(" ", 1)[1]
+            with self.subTest(row):
+                self.assertEqual(console_rows(re.sub(r"\x1b\[\?25[lh]|\r", "", text)), [text])
 
     def test_names_of_every_length(self):  # B2: the line is cut at every possible place
         letters = "Ab cde fghi ünö " * 9
@@ -324,6 +341,37 @@ class FalseReportsTest(OnlineTestCase):
                 self.box.join(*SAM)
                 self.box.chat("Sam Sample", "x" * (80 - len("CHAT Sam Sample: ")) + report.split("\n")[0])
                 self.shows(2, JANE, SAM)
+
+    def test_a_chat_text_with_a_line_break(self):
+        for report in self.REPORTS.values():
+            for text in (f"hi\n{report}", f"hi\n{report}\nbye"):
+                with self.subTest(text):
+                    self.new_box()
+                    self.box.join(*JANE)
+                    self.box.join(*SAM)
+                    self.box.chat("Sam Sample", text)
+                    self.box.quiet()
+                    self.shows(2, JANE, SAM)
+                    self.restart_manager()
+                    self.shows(2, JANE, SAM)
+                    self.box.leave(0)
+                    self.shows(1, SAM)
+
+    def test_a_name_with_the_lines_of_a_join_that_follows(self):
+        """Without any control character: the console cuts the line so that a report begins the next row."""
+        handshake = "Sent handshake response for car {} connection {} with"
+        car = "Creating new car connection: carId 1002, carModel 32, raceNumber #5"
+        for title, report in (("their own", handshake.format(1001, 0)), ("the next one's", handshake.format(1002, 1)),
+                              ("the next one's car", car)):
+            with self.subTest(title):
+                self.new_box()
+                evil = "y" * (80 - len(self.ID)) + report
+                self.box.join(evil, 118, 30)
+                self.shows(1, (evil, 118, 30))
+                self.box.join(*SAM)
+                self.shows(2, (evil, 118, 30), SAM)
+                self.box.chat(evil)
+                self.shows(2, (evil, 118, 30), SAM)
 
     def test_the_first_driver_leaves_and_then_the_one_with_the_report(self):
         for title, evil in self.cases():

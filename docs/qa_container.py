@@ -2,7 +2,7 @@
 
 The fake Docker of qa_server.py and test_online.py both use it, so there is one place that says
 what a real server prints and how. The text of the lines and the look of the rows come from a real
-server: docs/qa_fixtures/game_output.txt is a part of its output. All names and IDs are invented.
+server: docs/qa_fixtures/game_output.txt is a part of its output, REAL_ROWS in test_online.py another. All names and IDs are invented.
 
 Standard library only.
 """
@@ -48,7 +48,7 @@ START = (
 def console_rows(line: str, cursor: int = 0) -> list[str]:
     """One line of the server as the rows that WINE's console makes of it, without Docker's time stamps.
 
-    This is the only place that knows this. Checked against game_output.txt:
+    This is the only place that knows this. Checked against game_output.txt and REAL_ROWS:
     - a row has at most 80 characters, and a longer line goes on in the next one, also within a word
     - a line of exactly 80 characters is one row
     - a line break in a name begins a new row, and a carriage return goes back to the start of the row

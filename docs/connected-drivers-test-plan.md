@@ -28,7 +28,7 @@ python3 docs/qa_server.py game status paused           # or exited, restarting, 
 python3 docs/qa_server.py docker hang                  # Docker does not answer; also none, missing, no-output, stall, ok
 ```
 
-The fake prints what a real server prints. [qa_container.py](qa_container.py) has the lines, and in `console_rows()` the way WINE's console cuts and ends them. That was checked against a part of a real output, [game_output.txt](qa_fixtures/game_output.txt), in which names and IDs are invented.
+The fake prints what a real server prints. [qa_container.py](qa_container.py) has the lines, and in `console_rows()` the way WINE's console cuts and ends them. That was checked against a part of a real output, [game_output.txt](qa_fixtures/game_output.txt), in which names and IDs are invented, and against the real rows of a handshake and a leave, `REAL_ROWS` in `test_online.py`.
 
 **Test data** ([connected_drivers.py](qa_fixtures/connected_drivers.py)): an entry list with a blank row and a reserved place (Live Driver), and a server log that is late: it has Late Larry and "1 client(s) online". None of them may appear in the panel, nor the 1 on the card.
 
@@ -403,7 +403,7 @@ Only what the command line cannot show. Run `python3 docs/qa_server.py reset con
 
 - **A real server** (§7, UX-18). The user does this last: one driver joins and leaves, a restart while the driver is on the server, a restart of ACC Manager while the driver is on it, and a refused connection. With two people also a reconnect and a driver swap.
 - **How soon** a real server reports somebody whose connection broke.
-- **The bytes of parts that were not in the sample:** a leave, a handshake, a refused connection, a carriage return or wide characters, such as Chinese ones, in a name. The fake prints them by the rules it does know.
+- **The bytes of parts that no real output has shown yet:** a chat line, a reconnect, a refused connection, a carriage return or wide characters, such as Chinese ones, in a name. The fake prints them by the rules it does know.
 - **Another image** of the game server, or a console that is not 80 wide.
 - **A computer that sleeps.** W6 comes close to it.
 - **Safari, Firefox, real phones and a screen reader.**

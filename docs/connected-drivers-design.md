@@ -25,7 +25,7 @@ All by design. The user's decisions are in the UX document.
 | First reading | Everything since the container started, once | Only the end: drivers who joined hours ago would be missing (UX-3) |
 | When nobody looks | Nothing is read | Reading all the time would keep names through a deleted log, at a cost for everybody |
 | Where a name ends | At the last fitting place among the lines that arrived within 1 second (4.3) | The first fitting place, or one line at a time: a name with a line break, or one that contains the ID, could then forge reports |
-| What counts as a report | A row that begins with the console's mark for a new line (4.3) | The text alone: a name with a line break, printed again in chat, looks the same as a report. Ignoring reports that equal a part of somebody's name also hides the real ones, so that people who left stay listed |
+| What counts as a report | Only a row that begins with the console's mark for a new line (4.3) | The text alone: a line break in a chat text, or in a name that is printed again, makes a row that looks the same as a report. Ignoring reports that equal a part of somebody's name also hides the real ones, so that people who left stay listed |
 | Rows that stay doubtful | A leave counts if the server's next number is lower than the known joins and leaves explain; a number counts if it is the one they lead to | Always believing them lets a name remove others; never believing them keeps people who left |
 | Route | A new one, `/api/live/drivers`, with the container's status in it | In `/api/live`: a slow Docker would hold up the whole Dashboard (R6) |
 | Steam IDs | Not sent to the page | They are not shown (Q3), so nothing needs them |
@@ -58,11 +58,11 @@ Read on 2026-12-25, in the source where the documentation is silent.
 | A name can contain a line break, and then the server prints one | [accweb#270](https://github.com/assetto-corsa-web/accweb/issues/270) |
 | Names are printed again in chat lines, `CHAT <name>: <text>` | [accweb's log parser](https://github.com/assetto-corsa-web/accweb/blob/master/internal/pkg/server_manager/events/logparser/logparser.go) |
 
-"Real output" is a part of the output of a real server (version 256), from the start to the middle of a join: [game_output.txt](qa_fixtures/game_output.txt), with invented names and IDs. The time stamps of the rows of one line are less than 1 ms apart in it.
+"Real output" is a part of the output of a real server (version 256), from the start to the middle of a join: [game_output.txt](qa_fixtures/game_output.txt), with invented names and IDs. Later the same server also showed the rows of "Sent handshake response", "Removing dead connection" and "client(s) online"; they are in `test_online.py` (`REAL_ROWS`). The time stamps of the rows of one line are less than 1 ms apart in it.
 
 **Where sources disagree:** the API reference says that reading the output works only with the `json-file` and `journald` drivers. [Docker's page on dual logging](https://docs.docker.com/engine/logging/dual-logging/) says that others work too, through a copy that Docker keeps. The design does not depend on it: it tries, and any refusal is state 7.
 
-**Not known:** which WINE version the container has. The raw rows of the last line of a join, of a leave and of chat; only their text has been seen. The lines of a refused connection, a reconnect and a driver swap (7).
+**Not known:** which WINE version the container has. The raw rows of chat, of "Recognized reconnect" and of "Tcp message count"; only their text has been seen. The lines of a refused connection, a reconnect and a driver swap (7).
 
 ## 4. Backend
 
@@ -109,19 +109,24 @@ A driver is listed at "Sent handshake response", with the name and model of "New
 
 | Row | Trusted |
 | --- | --- |
-| With the mark | Yes. Exceptions, which are doubtful: it follows a full row, or it equals a report in the name of somebody who is connected **and** that copy can have the mark too. That needs a carriage return or codes in the name, or a copy that follows a full row |
-| Without the mark | No, if it follows a full row or equals a report in such a name: it is the rest of a line, or a name printed again. Otherwise yes, in case the server prints a report as the second row of something |
-| In an output that has no marks at all | As with the mark, by the text alone |
+| With the mark | Yes. Exceptions, which are doubtful: it follows a full row, or it equals a report in the name of somebody who is connected **and** that copy can have the mark too. That needs a carriage return or codes in the name, or a copy that follows a full row. "Sent handshake response" and the line with the race number are never doubtful |
+| Without the mark | No. It is the rest of a line that was cut, or follows a line break in a name or in a chat text. All reports of the real server that have been seen have the mark (7) |
+| As long as no row had a mark | By the text alone: yes, unless it follows a full row or equals a report in such a name. Then it is doubtful |
 
 - **A full row** has room for nothing more: 80 characters, counting codes that can come from a name. A row with **more** text than 80 is one of WINE's own messages. It is complete, and the next row begins a new line.
 - **A doubtful leave** is remembered until the next number. It counts if more connections are missing than were reported for certain, so also while somebody without a name is online.
+- **A handshake and a race number** with the mark always count. A false one cannot remove or change anybody in the list: a handshake only lists somebody who is connected and has sent their name, and the real line with the number follows directly before it. Doubting them would let a driver hide the next one who joins, with that driver's exact line in their own name and no control characters.
 - **A doubtful number** counts if it is what the last number, the new connections and the certain leaves lead to. Any other doubtful report is ignored.
 
 **What remains possible:**
 
-- Somebody with a carriage return or codes in their name can keep one other driver, whose exact leave line is in that name, listed until the next number that is certain. The list then settles by itself. They cannot remove, rename or add anybody else.
+- Somebody with a carriage return or codes in their name can keep one other driver, whose exact leave line is in that name, listed until the next number that is certain. The list then settles by itself.
+- If the carriage return or the codes also damage the end of the line, so that the ID and the car are not found, the parts of that name count as reports. They can then remove others from the list.
+- A chat **text** with a carriage return or codes can put the mark before a false report, and nothing tells it from a real one. A line break alone cannot. Whether the game lets any of these into a chat text is not known.
+- Somebody whose name has at least 160 characters can hide the next driver who joins, if it holds the exact "Located entryListId" line of that driver, with their Steam ID, and the beginning of their "New connection request", both where the console cuts the row.
+- If Docker has deleted the beginning of the output, rows before the first mark are judged by their text alone.
 - With codes in the name they can hide their own row. They are then a connection without a name.
-- In an output without marks, which WINE's console does not make, a real leave **and** its number that both stand in a name are missed until the next certain number, and codes in a name can remove somebody else's row.
+- In an output without marks, which WINE's console does not make, a real leave **and** its number that both stand in a name are missed until the next certain number, and codes in a name can remove somebody else's row or keep the list from changing.
 
 ```python file=app/online.py
 """Who is on the game server now, read from the output of its container.
@@ -207,7 +212,7 @@ class _Driver:
     player: str
     model: int
     number: int | None = None
-    fakes: frozenset[tuple[str, bool]] = frozenset()  # what in the name reads as a report, and if marked
+    fakes: frozenset[str] = frozenset()  # what in the name could be taken for a report
 
 
 class DriverList:
@@ -303,8 +308,10 @@ class DriverList:
                 break
             m = _report(text[starts[i]:name_end].split("\n", 1)[0])
             if m and not (request and starts[i] <= request.start()):
-                # After a full row, the copy can stand on another row, so with or without the mark.
-                fakes |= {(m[0], mark) for mark in ((True, False) if rows[i - 1].full else (rows[i].marked,))}
+                # A copy without the mark is no report anyway. But after a full row, a carriage return in
+                # the name can move the copy to the beginning of a line, where it has the mark.
+                if rows[i].marked or rows[i - 1].full or not self._marks:
+                    fakes.add(m[0])
         self.drivers.pop(conn, None)  # the number is in use again, so whoever had it has left
         self._asking[conn] = _Driver(_clean(name), player, model, fakes=frozenset(fakes))
         before = [row for row, start in zip(rows[1:], starts[1:]) if request and start < request.start()]
@@ -315,13 +322,14 @@ class DriverList:
         after_full, self._after_full = self._after_full, row.full
         self._marks = self._marks or row.marked
         found = _report(row.text)
-        if not found:
-            return
-        fake = any((found[0], row.marked) in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
-        if (after_full or fake) and self._marks and not row.marked:
-            return  # the rest of a longer line, or a name that is printed again
-        sure = not (after_full or fake)
+        if not found or (self._marks and not row.marked):
+            return  # without the mark: the rest of a longer line, or a line break in a name or in chat
+        fake = any(found[0] in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
         report = found.re
+        # A false one of these two changes nothing for those in the list. Ignoring a real one would hide
+        # a driver or their number, only because somebody has that line in their name.
+        harmless = row.marked and report in (_CAR, _HANDSHAKE)
+        sure = harmless or not (after_full or fake)
         if report is _CLIENTS:
             self._count(int(found[1]), sure)
         elif report is _LEFT and not sure:
@@ -1238,7 +1246,7 @@ $("#log-auto").onchange = (ev) => {
 
 ### 6.1 Test tools
 
-[qa_container.py](qa_container.py) imitates the game container, its details and its output, for `test_online.py` and for the fake Docker in `docs/qa_server.py`. `console_rows()` there makes the rows of the real output from a line: cut after 80 characters; `ESC[?25l` only at the beginning of a line; `ESC[?25h` after it, in one of three places; `ESC[K` instead of 4 or more spaces at the end of a row; each row `<time with 9 digits>Z <text>\r\r\n`. The rows of one line are microseconds apart, separate joins seconds. WINE's own messages end in `\r\n`, are not cut and have no codes.
+[qa_container.py](qa_container.py) imitates the game container, its details and its output, for `test_online.py` and for the fake Docker in `docs/qa_server.py`. `console_rows()` there makes the rows of the real output from a line: cut after 80 characters; `ESC[?25l` only at the beginning of a line; `ESC[?25h` after it, in one of three places; `ESC[K` instead of 4 or more spaces at the end of a row; each row `<time with 9 digits>Z <text>\r\r\n`. A test compares it with the rows of the real join and leave. The rows of one line are microseconds apart, separate joins seconds. WINE's own messages end in `\r\n`, are not cut and have no codes.
 
 In `docs/qa_page.js`, `setInterval` only runs in `later(seconds)`, which stops the page's clock and moves it forward. `hide()` hides the page.
 
@@ -1284,7 +1292,7 @@ A start begins with "Server starting with version 256" and ends with "Listening 
 | B2 | Names of every length from 1 to 130 are complete, with the right number and car. So the cut falls on a space, in the ID, in "on car model" and in the model number | UX-10 |
 | B3 | Read after every single line of a join and a leave: no name before the handshake, and never more drivers than `clients` | UX-5, UX-12 |
 | B4 | A name with a line break; empty; only spaces; "?? ????"; with HTML; with a zero-width space; with an ID and "on car model 3" in it: one row, as in UX 5.2 | UX-10, R8 |
-| B5 | Another driver's name holds a complete leave, "0 client(s) online", a start line, or a false join of the first driver: before, between and after line breaks, after a carriage return, and moved so that it begins a row after 80 characters. The first driver stays as they are, and the second has one row. The same when the name is printed again in a chat line. Both then leave normally, in either order, although the real reports are the same as those in the name | UX-11 |
+| B5 | Another driver's name holds a complete leave, "0 client(s) online", a start line, or a false join of the first driver: before, between and after line breaks, after a carriage return, and moved so that it begins a row after 80 characters. The first driver stays as they are, and the second has one row. The same when the name is printed again in a chat line, and when the reports follow a line break in a chat text. A name whose second row begins with the handshake line of its own driver or of the next one, or with the next one's race number, hides nobody. Both then leave normally, in either order, although the real reports are the same as those in the name | UX-11 |
 | B6 | A line of exactly 80 characters directly before a leave without "Client … closed": the driver goes. Also while a connection without a name is online | UX-2 |
 | B7 | A connection that gets no handshake is only in the number, and goes with "Removing" and the count | UX-12 |
 | B8 | The same ID joins on a new connection while the old one is still counted: one row, and one connection without a name | UX-12 |
@@ -1323,13 +1331,15 @@ A start begins with "Server starting with version 256" and ends with "Listening 
 
 ## 7. For the final check on the real server (UX-18)
 
-Only the real server can show:
+**Confirmed on the real server**, with one driver who joined and left: "client(s) online", "Sent handshake response" and "Removing dead connection" begin with `^[[?25l` and end with `^[[?25h^M^M`, as in the fake. The number comes before the handshake at a join, and after "Removing" at a leave. In the sample, all other reports the app reads have the mark too, except the two that are not in it: "Recognized reconnect" and "Tcp message count".
 
-1. The raw rows of the end of a join, of a leave and of a chat line: `docker logs --timestamps --tail 200 <game container> | cat -v`. "Sent handshake response", "Removing dead connection" and "client(s) online" should each begin with `^[[?25l`, and a chat line should have it only at its beginning. Names and IDs must be masked before any of it is kept or posted.
-2. One driver joins and leaves; both within 10 seconds.
+**Still open.** Only the real server can show:
+
+1. The raw rows of a chat line: `docker logs --timestamps --tail 200 <game container> | cat -v`. It should have `^[[?25l` only at its beginning. Names and IDs must be masked before any of it is kept or posted.
+2. One driver joins and leaves; the panel shows both within 10 seconds.
 3. A restart from the app while the driver is on the server: not running, then nobody.
 4. That a leave after a broken connection ends in "Removing dead connection" and a new count.
-5. With two people: a reconnect and a driver swap. The panel must list each person once.
+5. With two people: a reconnect and a driver swap. The panel must list each person once. "Recognized reconnect" should begin with `^[[?25l`; without it, the driver is listed without a race number.
 6. What a refused connection prints, with a wrong password.
 7. That ACC Manager, restarted while a driver is online, lists that driver again.
 

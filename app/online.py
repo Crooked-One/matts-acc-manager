@@ -81,7 +81,7 @@ class _Driver:
     player: str
     model: int
     number: int | None = None
-    fakes: frozenset[tuple[str, bool]] = frozenset()  # what in the name reads as a report, and if marked
+    fakes: frozenset[str] = frozenset()  # what in the name could be taken for a report
 
 
 class DriverList:
@@ -177,8 +177,10 @@ class DriverList:
                 break
             m = _report(text[starts[i]:name_end].split("\n", 1)[0])
             if m and not (request and starts[i] <= request.start()):
-                # After a full row, the copy can stand on another row, so with or without the mark.
-                fakes |= {(m[0], mark) for mark in ((True, False) if rows[i - 1].full else (rows[i].marked,))}
+                # A copy without the mark is no report anyway. But after a full row, a carriage return in
+                # the name can move the copy to the beginning of a line, where it has the mark.
+                if rows[i].marked or rows[i - 1].full or not self._marks:
+                    fakes.add(m[0])
         self.drivers.pop(conn, None)  # the number is in use again, so whoever had it has left
         self._asking[conn] = _Driver(_clean(name), player, model, fakes=frozenset(fakes))
         before = [row for row, start in zip(rows[1:], starts[1:]) if request and start < request.start()]
@@ -189,13 +191,14 @@ class DriverList:
         after_full, self._after_full = self._after_full, row.full
         self._marks = self._marks or row.marked
         found = _report(row.text)
-        if not found:
-            return
-        fake = any((found[0], row.marked) in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
-        if (after_full or fake) and self._marks and not row.marked:
-            return  # the rest of a longer line, or a name that is printed again
-        sure = not (after_full or fake)
+        if not found or (self._marks and not row.marked):
+            return  # without the mark: the rest of a longer line, or a line break in a name or in chat
+        fake = any(found[0] in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
         report = found.re
+        # A false one of these two changes nothing for those in the list. Ignoring a real one would hide
+        # a driver or their number, only because somebody has that line in their name.
+        harmless = row.marked and report in (_CAR, _HANDSHAKE)
+        sure = harmless or not (after_full or fake)
         if report is _CLIENTS:
             self._count(int(found[1]), sure)
         elif report is _LEFT and not sure:
