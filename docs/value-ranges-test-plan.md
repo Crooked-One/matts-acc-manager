@@ -42,7 +42,7 @@ python3 docs/qa_run.py checks docs/value-ranges-test-plan.md
 
 Then run the tests of the other areas the change impacts, if any.
 
-Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list and on the dashboard is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
+Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 
 ### B. Refused on all five paths, nothing written
 
@@ -229,7 +229,7 @@ PY
 | W4 | In the first session type 10.5 as Hour, Save. Then 10, Save. | First refused with "Session 1 › hourOfDay: must be a whole number from 0 to 23", and 10.5 is still in the field. Then saved. |
 | W5 | Balance of Performance: type -40 as Ballast, Save. Then hold the down arrow in the field. | Saved. The arrow does not go below -40. Track and car show `some_new_track (Custom Value)` and `99 (Custom Value)`. In a narrow window the end of the track's label is cut off in the table, which is an existing flaw. |
 | W6 | Server: show the hint of Formation Lap Type (focus or hover its "i") | The whole hint is readable, not cut off by the edge of the window |
-| W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car |
+| W7 | Dashboard, after `python3 docs/qa_server.py game join "Driver1 Test" 1 99` | (changed by issue #51) Within 10 seconds Driver1 Test is listed with the chip "Car model 99", and nobody else: the entry list does not decide who is shown |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): Presets, Apply on Old Range, choose "No, Apply Only" | The mark "needs fixing (3 problems)" is readable. The dialog fits the screen, its three lines wrap, Close can be reached. |
 | W9 | Still 375 px: repeat the block above without its first line, open Race Weekend and Server, and show the hint of W6 | The warning wraps. `document.documentElement.scrollWidth` is not larger than `clientWidth`. The hint can be read. Reset the size afterwards. |
 | W10 | Read the console messages | No errors, apart from the 422 answers of the refused requests |
