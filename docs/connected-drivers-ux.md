@@ -1,10 +1,10 @@
 # Connected Drivers shows who is really online: user experience
 
-Status: **proposal**, not yet approved. Written against commit `5e69d7a`. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
+Status: **approved** by the user on 2026-12-25, with option a) for Q1 to Q4 and the addition to the README in 5.5. Written against commit `5e69d7a`. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
 
 **In short:** the panel lists the people who are on the server now, with name, race number and car, and keeps itself up to date. This needs one setting on the game container, `--tty`, added once. Until it is there, the panel says so and shows the steps. When the app cannot know who is online, it says that instead of showing something old.
 
-**Sections 1 to 4 are for the decision** and take about five minutes. The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written as if the recommended answers in section 4 were accepted.
+**Sections 1 to 4 are for the decision** and take about five minutes. The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
 
 ## 1. The problem
 
@@ -195,7 +195,9 @@ If the app knows more drivers than the server counts, for example between two re
 
 ### 5.5 README
 
-- "Live monitoring" says that names and the number come from the game container through Docker, and need `--tty`. The steps of 5.6 are there too.
+- "Live monitoring" says that names and the number come from the game container through Docker, and need `--tty`.
+- **The setup is part of installing, not only of troubleshooting** (asked for by the user). "First steps after installing" gets a step for it with all the steps of 5.6, for Unraid, Docker Compose, `docker run` and other tools, in the same words as the app, including the warning that it disconnects everyone. "Requirements" and the parts about installing on Unraid and on other Docker hosts point to it.
+- It says clearly that the setting belongs to the **game server's** container, not to the container of ACC Manager, and why it is needed.
 - The Docker socket is still optional. The README says what is missing without it: the buttons, and who is online.
 - "Troubleshooting" gets an entry for "The app cannot show who is online yet".
 
@@ -268,7 +270,8 @@ If the app knows more drivers than the server counts, for example between two re
 | Topic | Decision | Decided by |
 | --- | --- | --- |
 | Scope | Only #51. Not #30, not #68 | User |
-| Without `--tty`; category and admin; Steam IDs; rest of the Dashboard | Q1 to Q4: a) for each | **Open** |
+| Without `--tty`; category and admin; Steam IDs; rest of the Dashboard | Q1 to Q4: a) for each | User |
+| README | Has the same setup steps as the app, as part of installing (5.5) | User |
 | Updating by itself, without a tick box | Yes. A list of who is online that has to be reloaded is out of date at once | UX |
 | auto-refresh | Stays, for the rest of the page. Changing it belongs to #30 and #68 | UX |
 | Number beside the heading | Removed. The card has it | UX |
@@ -298,7 +301,7 @@ If the app knows more drivers than the server counts, for example between two re
 | UX-14 | An update that runs by itself never leaves the page or discards unsaved changes. After signing in in another browser tab, the page carries on |
 | UX-15 | The Game container line and the sidebar status never contradict the panel while the Dashboard is on screen |
 | UX-16 | Focus, keyboard, screen reader and phone as in 5.4 |
-| UX-17 | README as in 5.5. The wrong comment above `renderClients()` is corrected |
+| UX-17 | README as in 5.5, with the same setup steps as the app shows. The wrong comment above `renderClients()` is corrected |
 | UX-18 | Checked on a real server: one driver joins and leaves, and the server is restarted while the driver is on it. A driver swap and a reconnect too, if two people are available |
 
 ## 11. Out of scope
