@@ -21,7 +21,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 | `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |
 | `app/live_store.py` | Dashboard data from the server's log, results and `cfg/current/` |
 | `app/acc_api.py` | Client for the game server's own HTTP API: live monitoring and race control |
-| `app/docker_ctl.py` | Start, stop and restart the game container |
+| `app/docker_ctl.py` | Start, stop and restart the game container; its state and its output |
+| `app/online.py` | Who is online, read from the output of the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per other tab: `loadDashboard`, `loadResults`, … |
 | `app/static/presets.js` | The Presets tab; `diffRow`, `changesIn`, `guardDialog`, also used by app.js. Loads before app.js |

@@ -38,6 +38,7 @@ from .config_rules import ConfigProblems, check_all, problem, read_as_off
 from .config_store import CONFIG_FILES, NO_FILE, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
+from .online import WhoIsOnline
 from .preset_store import PresetStore, slugify
 from .preset_transfer import (
     FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN, PORTABLE_SETTINGS,
@@ -68,6 +69,7 @@ store = ConfigStore(CFG_DIR)
 live = LiveStore(DATA_DIR)
 presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
+online = WhoIsOnline(docker)
 api = AccApi()  # optional HTTP extension point
 auth = AuthManager(DATA_DIR)
 activity = ActivityLog(DATA_DIR)
@@ -427,6 +429,12 @@ def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any
 @app.get("/api/live")
 def live_state():
     return live.state()
+
+
+@app.get("/api/live/drivers")
+async def live_drivers():
+    """Who is online, from the output of the game container. See WhoIsOnline.look()."""
+    return await online.look()
 
 
 @app.get("/api/live/log")

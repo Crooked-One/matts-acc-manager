@@ -11,6 +11,7 @@ Env vars:
 from __future__ import annotations
 
 import os
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +21,14 @@ SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
 CONTAINER = os.environ.get("ACC_DOCKER_CONTAINER", "AssettoCorsaCompetizione")
 ACTIONS = ("start", "stop", "restart")
 STATUS_TIMEOUT_SECONDS = 15
+OUTPUT_TIMEOUT_SECONDS = 8  # without any new data
 # Docker answers a restart only after the container has stopped and started again.
 ACTION_TIMEOUT_SECONDS = 45
+
+
+class OutputUnreadable(Exception):
+    """Why the output of the game container says nothing. For the container log, so without names
+    of drivers."""
 
 
 class DockerCtl:
@@ -55,10 +62,15 @@ class DockerCtl:
                 "hint": "mount /var/run/docker.sock into the manager container to enable control"}
 
     async def status(self) -> dict[str, Any]:
+        return (await self.inspect())[0]
+
+    async def inspect(self, timeout: int = STATUS_TIMEOUT_SECONDS) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The status for the page, and all that Docker says about the container. The second one
+        holds the container's environment, so it must not leave the app."""
         if not Path(self.socket).exists():
-            return self._unavailable(f"docker socket not found at {self.socket}")
+            return self._unavailable(f"docker socket not found at {self.socket}"), {}
         try:
-            async with self._client(STATUS_TIMEOUT_SECONDS) as c:
+            async with self._client(timeout) as c:
                 r = await c.get(f"/containers/{self.container}/json")
                 r.raise_for_status()
                 d = r.json()
@@ -68,14 +80,33 @@ class DockerCtl:
                     "container": self.container,
                     "status": state.get("Status", "unknown"),
                     "running": state.get("Running", False),
-                }
+                }, d
         except httpx.HTTPError as e:
-            return {"ok": False, "error": self._explain(e, STATUS_TIMEOUT_SECONDS)}
+            return {"ok": False, "error": self._explain(e, timeout)}, {}
         except FileNotFoundError:
             return {"ok": False, "error": f"docker socket not found at {self.socket}",
-                    "hint": "mount /var/run/docker.sock into the manager container to enable control"}
+                    "hint": "mount /var/run/docker.sock into the manager container to enable control"}, {}
         except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": str(e)}, {}
+
+    async def output(self, *, since: int = 0, tail: int | None = None) -> AsyncIterator[list[bytes]]:
+        """What the container has printed, a batch of whole lines at a time. Each line begins with
+        Docker's time stamp. Only for a container with a TTY: without one, Docker mixes binary
+        headers into it."""
+        params = {"stdout": 1, "stderr": 1, "timestamps": 1, "since": since, "tail": tail or "all"}
+        try:
+            async with self._client(OUTPUT_TIMEOUT_SECONDS) as c:
+                async with c.stream("GET", f"/containers/{self.container}/logs", params=params) as r:
+                    if r.is_error:
+                        await r.aread()
+                        r.raise_for_status()
+                    rest = b""
+                    async for chunk in r.aiter_bytes():
+                        *lines, rest = (rest + chunk).split(b"\n")
+                        if lines:
+                            yield lines
+        except httpx.HTTPError as e:
+            raise OutputUnreadable(self._explain(e, OUTPUT_TIMEOUT_SECONDS)) from e
 
     async def action(self, action: str) -> dict[str, Any]:
         if action not in ACTIONS:
