@@ -25,10 +25,12 @@ All by design. The user's decisions are in the UX document.
 | First reading | Everything since the container started, once | Only the end: drivers who joined hours ago would be missing (UX-3) |
 | When nobody looks | Nothing is read | Reading all the time would keep names through a deleted log, at a cost for everybody |
 | Where a name ends | At the last fitting place among the lines that arrived within 1 second (4.3) | The first fitting place, or one line at a time: a name with a line break, or one that contains the ID, could then forge reports |
-| Text after a row of 80 characters | Not trusted. A leave that is found there counts only if the server's number confirms it | Always joining it hides real reports, never joining it lets text from a name pass as a report |
+| What counts as a report | A row that begins with the console's mark for a new line (4.3) | The text alone: a name with a line break, printed again in chat, looks the same as a report. Ignoring reports that equal a part of somebody's name also hides the real ones, so that people who left stay listed |
+| Rows that stay doubtful | A leave counts if the server's next number is lower than the known joins and leaves explain; a number counts if it is the one they lead to | Always believing them lets a name remove others; never believing them keeps people who left |
 | Route | A new one, `/api/live/drivers`, with the container's status in it | In `/api/live`: a slow Docker would hold up the whole Dashboard (R6) |
 | Steam IDs | Not sent to the page | They are not shown (Q3), so nothing needs them |
 | Time limits | Docker 8 s, the app's answer 9 s, the page 12 s | The 15 s of the status route: the page would say "ACC Manager does not answer" when it is Docker that does not |
+| Age of an answer | Counted from its arrival. One that comes more than 12 s after its request is dropped, and the page asks again | Counting from the request: an answer that takes 8 s would leave only 7 s for the next one, and a slow Docker would make the list flicker. Without the 12 s, an answer that waited while the computer slept would show an old list as new (UX-9) |
 | 401 in an update that no click asked for | `api(path, { stay: true })` only fails. Also for auto-refresh | Leaving `api()` as it is: with auto-refresh ticked, the page would still jump and lose unsaved changes (UX-14) |
 | `clients_online` in `/api/live` and `/api/live/log` | Stays, not used by the page any more | Removing it: could break scripts, gains nothing |
 | Unraid template | Three descriptions change (4.6). No version, no entry under Changes | Leaving it: it says the socket is for the buttons only, and somebody who leaves it out would not know what is missing |
@@ -46,15 +48,21 @@ Read on 2026-12-25, in the source where the documentation is silent.
 | After a restart the old output is still there, before the new one. A container that is created again has a new ID and no old output | `StartedAt` and `Id` above; the log belongs to the container |
 | Docker keeps all output by default. With `max-size`, `max-file` is 1 unless set, and then the only file is emptied when it is full | [json-file driver](https://docs.docker.com/engine/logging/drivers/json-file/), `rotate()` in `logfile.go` |
 | A log driver that cannot be read gives HTTP 501. An error after the answer has begun comes as a line "Error grabbing logs: …" | [`logger.go`](https://github.com/moby/moby/blob/v27.5.1/daemon/logger/logger.go), `write_log_stream.go` |
-| WINE's console is 80 wide if the TTY has no size. A line that is too long goes on in the next row after `\r\n`, so the break is a real one, also within a word | [WINE 9.0, `conhost.c`](https://github.com/wine-mirror/wine/blob/wine-9.0/programs/conhost/conhost.c): `wmain`, `write_char`, `set_tty_cursor`; the same in 10.0 |
-| It adds `ESC[?25l` and `ESC[?25h` (cursor) and, instead of 4 or more spaces at the end of a row, `ESC[K` | `update_output`, `tty_sync` |
-| A line of **exactly** 80 characters that is written together with its line feed is followed directly by the next line. Nothing tells it apart from a line that goes on | `write_console` |
+| WINE's console is 80 wide if the TTY has no size. A line that is too long goes on in the next row after a real line break, also within a word | [WINE 9.0, `conhost.c`](https://github.com/wine-mirror/wine/blob/wine-9.0/programs/conhost/conhost.c): `wmain`, `write_char`, `set_tty_cursor`; the same in 10.0. **Real output** |
+| Each time the game prints something, the console first hides the cursor (`ESC[?25l`) and afterwards shows it (`ESC[?25h`, at the end of the row, at the beginning of the next one or in a row of its own). So `ESC[?25l`, alone or after `ESC[?25h`, begins every line. **Rows in the middle of a line do not have it**, whether they come from the cut or from a line break in the text | `update_output`, `tty_sync`. **Real output:** each of the 31 lines in it that went through the console begins so, and none of the 3 rows that go on |
+| Instead of 4 or more spaces at the end of a row it sends `ESC[K` | `update_output`. **Real output** |
+| Rows end in `\r\r\n`, and in `\r\n` if they did not go through the console | **Real output** |
+| WINE's own messages do not go through the console. They have no codes, are not cut, can be longer than 80, and stand directly before "Server starting with version" | **Real output** |
+| Codes in a name (`ESC`) are passed on as they are. A carriage return writes over the beginning of the row | `update_output`, `write_console` |
+| A line of **exactly** 80 characters is followed directly by the next line, without an empty row | `write_console` |
 | A name can contain a line break, and then the server prints one | [accweb#270](https://github.com/assetto-corsa-web/accweb/issues/270) |
 | Names are printed again in chat lines, `CHAT <name>: <text>` | [accweb's log parser](https://github.com/assetto-corsa-web/accweb/blob/master/internal/pkg/server_manager/events/logparser/logparser.go) |
 
+"Real output" is a part of the output of a real server (version 256), from the start to the middle of a join: [game_output.txt](qa_fixtures/game_output.txt), with invented names and IDs. The time stamps of the rows of one line are less than 1 ms apart in it.
+
 **Where sources disagree:** the API reference says that reading the output works only with the `json-file` and `journald` drivers. [Docker's page on dual logging](https://docs.docker.com/engine/logging/dual-logging/) says that others work too, through a copy that Docker keeps. The design does not depend on it: it tries, and any refusal is state 7.
 
-**Not known:** which WINE version the container has, and the raw bytes of its output. The break after 80 characters, seen on the real server, fits the source above. Also not known: the lines of a refused connection, a reconnect and a driver swap (7).
+**Not known:** which WINE version the container has. The raw rows of the last line of a join, of a leave and of chat; only their text has been seen. The lines of a refused connection, a reconnect and a driver swap (7).
 
 ## 4. Backend
 
@@ -89,7 +97,7 @@ Apply with `python3 docs/qa_run.py apply docs/connected-drivers-design.md`. It c
 - **After that** it asks for the last 500 lines, finds the newest line it knows and goes on from there. If that line is not among them, it asks for 20,000, then for everything again.
 - **When Docker has deleted the old output,** the list survives if the last reading was at most 30 seconds ago. If the server then counts fewer clients than there are names, somebody left unnoticed: all names go, and the connections stay in the number. After a longer pause, or a restart of ACC Manager, only drivers who join later have names, as UX-3 allows. The number then comes from the next "client(s) online", or until then from the frequent "Tcp message count (n clients)".
 - **No start line yet:** if there is no output, or it begins within 2 minutes of the container's start, the server is starting and the number is 0.
-- **Work:** with invented output, a first reading of 100,000 lines took 0.3 s and of a million 3 s, without holding up other requests. It is processed as it arrives and not kept. An update after that moved about 45 KB from Docker and took about 10 ms. Browsers that ask at the same moment share one reading.
+- **Work:** with invented output, a first reading of 100,000 lines took 0.3 s and of a million 3 s, without holding up other requests. It is processed as it arrives and not kept. What has been read is noted line by line, so an error in the middle makes nothing count twice. An update after that moved about 45 KB from Docker and took about 10 ms. Browsers that ask at the same moment share one reading.
 
 ### 4.3 From lines to drivers
 
@@ -97,7 +105,23 @@ A driver is listed at "Sent handshake response", with the name and model of "New
 
 **The name.** Before the name, the server prints "Located entryListId … for connection 0 S…", which has the ID. From there on, the rows of one second are held back. The name ends at the last " S… on car model n" with that ID that ends a row. Everything before it belongs to the name, whatever it looks like. This also puts names and IDs back together that were cut. If the output ends within that second, the app reads once more after 0.3 s, so that half a line is never taken for a whole one.
 
-**Other lines.** All reports that count are shorter than 80 characters and stand at the beginning of a row. Two kinds of row are not trusted: one after a full row, and one that equals a report contained in the name of somebody who is connected. They are ignored, except that a leave is remembered: if the next count is lower than the number of names, it was real.
+**Other lines.** All reports that count are shorter than 80 characters and stand at the beginning of a row. How far a row is trusted depends on the mark of the console for a new line (3):
+
+| Row | Trusted |
+| --- | --- |
+| With the mark | Yes. Exceptions, which are doubtful: it follows a full row, or it equals a report in the name of somebody who is connected **and** that copy can have the mark too. That needs a carriage return or codes in the name, or a copy that follows a full row |
+| Without the mark | No, if it follows a full row or equals a report in such a name: it is the rest of a line, or a name printed again. Otherwise yes, in case the server prints a report as the second row of something |
+| In an output that has no marks at all | As with the mark, by the text alone |
+
+- **A full row** has room for nothing more: 80 characters, counting codes that can come from a name. A row with **more** text than 80 is one of WINE's own messages. It is complete, and the next row begins a new line.
+- **A doubtful leave** is remembered until the next number. It counts if more connections are missing than were reported for certain, so also while somebody without a name is online.
+- **A doubtful number** counts if it is what the last number, the new connections and the certain leaves lead to. Any other doubtful report is ignored.
+
+**What remains possible:**
+
+- Somebody with a carriage return or codes in their name can keep one other driver, whose exact leave line is in that name, listed until the next number that is certain. The list then settles by itself. They cannot remove, rename or add anybody else.
+- With codes in the name they can hide their own row. They are then a connection without a name.
+- In an output without marks, which WINE's console does not make, a real leave **and** its number that both stand in a name are missed until the next certain number, and codes in a name can remove somebody else's row.
 
 ```python file=app/online.py
 """Who is on the game server now, read from the output of its container.
@@ -135,21 +159,25 @@ FIRST_OUTPUT_SECONDS = 120  # output that begins later than this after the start
 DOCKER_SECONDS = 8          # for one answer of Docker
 ANSWER_SECONDS = 9          # then the page is told that the reading takes longer
 
-# What the console adds by itself. Colours and movements count as characters of the row: that can only
-# make a row look too long, and then the one after it is not trusted.
-_CONSOLE = re.compile(r"\x1b\[(?:K|\?25[hl])|\x1b\]0;[^\x07]*\x07|\r")
-_STYLE = re.compile(r"\x1b\[[\d;]*[A-Za-z]")
+# The console hides the cursor before each thing the game prints, and shows it again after it. So this
+# begins a new line of the server, and never a row in the middle of one, such as after a line break in
+# a name.
+_MARK = re.compile(r"(?:\x1b\[\?25h)?\x1b\[\?25l")
+# All that the console adds: that, clearing the rest of a row, colours, movements and its title
+_CODES = re.compile(r"\x1b\[\??[\d;]*[A-Za-z]|\x1b\]0;[^\x07]*\x07|\r")
 
-_LOCATED = re.compile(r"Located entryListId -?\d+ for connection (\d+) (\S+)$")
+_LOCATED = re.compile(r"Located entryListId -?\d+ for connection (\d+) ([A-Z]?\d+)")
 _REQUEST = re.compile(r"New connection request: id (\d+) ")
 _CAR = re.compile(r"(?:Creating new car connection|Recognized reconnect): "
-                  r"carId (\d+), carModel (-?\d+), raceNumber #(-?\d+)$")
+                  r"carId (\d+), carModel (-?\d+), raceNumber #(-?\d+)")
 _HANDSHAKE = re.compile(r"Sent handshake response for car (\d+) connection (\d+) with")
 _LEFT = re.compile(r"Removing dead connection (\d+)(?!\d)")
-_CLIENTS = re.compile(r"(\d+) client\(s\) online$")
+_CAME = re.compile(r"New connection received ")
+_CLIENTS = re.compile(r"(\d+) client\(s\) online")
 _TRAFFIC = re.compile(r"Tcp message count \((\d+) clients\)")
 _START = re.compile(r"Server starting with version ")
-_REPORTS = (_LOCATED, _REQUEST, _CAR, _HANDSHAKE, _LEFT, _CLIENTS, _TRAFFIC, _START)
+# None ends with "$": what matches must be the same when a name is followed by other text.
+_REPORTS = (_LOCATED, _REQUEST, _CAR, _HANDSHAKE, _CAME, _LEFT, _CLIENTS, _TRAFFIC, _START)
 
 # Letters by their category, but nothing is drawn for them
 _BLANK_LETTERS = "\u115f\u1160\u2800\u3164\uffa0"
@@ -168,7 +196,8 @@ def _report(text: str) -> re.Match | None:
 @dataclass
 class _Row:
     at: datetime
-    full: bool  # the line may go on in the next row
+    full: bool    # the line may go on in the next row
+    marked: bool  # begins a line
     text: str
 
 
@@ -178,7 +207,7 @@ class _Driver:
     player: str
     model: int
     number: int | None = None
-    fakes: tuple[str, ...] = ()  # what the name holds that would read as a report on a row of its own
+    fakes: frozenset[tuple[str, bool]] = frozenset()  # what in the name reads as a report, and if marked
 
 
 class DriverList:
@@ -188,6 +217,7 @@ class DriverList:
         self.gap = False      # rows may be missing
         self._block: list[_Row] = []
         self._after_full = False
+        self._marks = False   # whether this console marks lines at all
         self._clear()
 
     def _clear(self) -> None:
@@ -196,11 +226,18 @@ class DriverList:
         self.drivers: dict[int, _Driver] = {}  # by connection, in the order they joined
         self._asking: dict[int, _Driver] = {}  # sent a name, but not accepted yet
         self._cars: dict[int, tuple[int, int]] = {}  # carId -> model, race number
+        # Since the last count: connections that came and went, and those that may have gone
+        self._came = self._went = 0
         self._maybe_left: set[int] = set()
 
     def feed(self, at: datetime, raw: str) -> None:
-        text = _CONSOLE.sub("", raw)
-        row = _Row(at, len(text) >= WIDTH, _STYLE.sub("", text) if "\x1b" in text else text)
+        mark = _MARK.match(raw)
+        text = _CODES.sub("", raw)
+        # A name can hold codes too, and then they take up room in the row. So they count here: that can
+        # only make a row look full that is not. Rows with more text than fits do not come from the
+        # console. They are WINE's own messages, and nothing cuts them.
+        full = len(text) <= WIDTH <= len(raw[mark.end() if mark else 0:].rstrip("\r"))
+        row = _Row(at, full, mark is not None, text)
         while self._block and ((at - self._block[0].at).total_seconds() > ONE_WRITE
                                or len(self._block) >= MOST_ROWS):
             self._end_block()
@@ -257,40 +294,51 @@ class DriverList:
         conn = int((located or _REQUEST.match(rows[0].text))[1])
         request = re.search(rf"^New connection request: id {conn} ", text[:name_end], re.M)
         name = text[request.end():name_end] if request else ""
-        # A carriage return in the name lets it write over the beginning of the line. Then there is
-        # no telling what the name is, and all of the line can be part of it.
-        parts = name.split("\n")[1:] if request else text[(starts[1:] or [0])[0]:name_end].split("\n")
-        fakes = tuple(m[0] for part in parts for m in [_report(part)] if m)
+        # The name can be printed again, for example in chat, and there it can look like a report.
+        # A carriage return lets it write over the beginning of its row, even of the request itself. Then
+        # there is no telling what the name is, and all of the rows can be part of it.
+        fakes = set()
+        for i in range(1, len(rows)):
+            if starts[i] >= name_end:
+                break
+            m = _report(text[starts[i]:name_end].split("\n", 1)[0])
+            if m and not (request and starts[i] <= request.start()):
+                # After a full row, the copy can stand on another row, so with or without the mark.
+                fakes |= {(m[0], mark) for mark in ((True, False) if rows[i - 1].full else (rows[i].marked,))}
         self.drivers.pop(conn, None)  # the number is in use again, so whoever had it has left
-        self._asking[conn] = _Driver(_clean(name), player, model, fakes=fakes)
+        self._asking[conn] = _Driver(_clean(name), player, model, fakes=frozenset(fakes))
         before = [row for row, start in zip(rows[1:], starts[1:]) if request and start < request.start()]
         return before + rows[ends[end] + 1:]
 
     # ---------- every other line ----------
     def _read(self, row: _Row) -> None:
-        # After a full row nothing tells whether this is the rest of that line or a new one.
-        sure, self._after_full = not self._after_full, row.full
+        after_full, self._after_full = self._after_full, row.full
+        self._marks = self._marks or row.marked
         found = _report(row.text)
         if not found:
             return
+        fake = any((found[0], row.marked) in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
+        if (after_full or fake) and self._marks and not row.marked:
+            return  # the rest of a longer line, or a name that is printed again
+        sure = not (after_full or fake)
         report = found.re
-        # The name can be printed again in other lines, such as chat.
-        sure = sure and not any(found[0] in d.fakes for d in (*self.drivers.values(), *self._asking.values()))
-        if report is _LEFT:
-            if sure:
-                self._leave(int(found[1]))
-            else:
-                self._maybe_left.add(int(found[1]))
+        if report is _CLIENTS:
+            self._count(int(found[1]), sure)
+        elif report is _LEFT and not sure:
+            self._maybe_left.add(int(found[1]))
         elif not sure:
             return
+        elif report is _LEFT:
+            self._went += 1
+            self._leave(int(found[1]))
+        elif report is _CAME:
+            self._came += 1
         elif report in (_LOCATED, _REQUEST):
             self._block = [row]
         elif report is _CAR:
             self._cars[int(found[1])] = (int(found[2]), int(found[3]))
         elif report is _HANDSHAKE:
             self._join(int(found[2]), int(found[1]))
-        elif report is _CLIENTS:
-            self._count(int(found[1]))
         elif report is _TRAFFIC:
             self.traffic = int(found[1])
         elif report is _START:
@@ -310,15 +358,19 @@ class DriverList:
         self.drivers.pop(conn, None)
         self._asking.pop(conn, None)
 
-    def _count(self, clients: int) -> None:
+    def _count(self, clients: int, sure: bool) -> None:
+        expected = None if self.clients is None else self.clients + self._came - self._went
+        if not sure and clients != expected:
+            return
+        if expected is not None and len(self._maybe_left) <= expected - clients:
+            for conn in self._maybe_left:  # more have gone than were reported for sure
+                self._leave(conn)
         self.clients = clients
+        self._came = self._went = 0
+        self._maybe_left.clear()
         if clients == 0:
             self.drivers.clear()
             self._asking.clear()
-        if len(self.drivers) > clients:
-            for conn in self._maybe_left:
-                self._leave(conn)
-        self._maybe_left.clear()
         if self.gap and len(self.drivers) > clients:
             self.drivers.clear()  # somebody left unnoticed, and nothing says who
 
@@ -427,8 +479,7 @@ class WhoIsOnline:
             at, text = self._stamp(line)
             if at:
                 self._list.feed(at, text)
-        if lines:
-            self._last = lines[-1]
+                self._last = line  # at once: an error in the next line must not make it count twice
         self._read_at = time.monotonic()
 
     @staticmethod
@@ -445,6 +496,8 @@ class WhoIsOnline:
 
 **Traps:**
 
+- The mark is looked for in the row as it came, before the codes are taken out.
+- The patterns have no `$` at the end: a copy of a name in chat is followed by more text, and must still equal what was found in the name.
 - The Docker lines have no "1000: " in front, unlike `server.log`. A pattern for one does not fit the other.
 - `aiter_bytes()` can cut a line, or a character, anywhere. Lines are split as bytes and decoded afterwards.
 - A task belongs to the event loop it was made in. Test clients make a new loop for each request, hence the check in `look()`.
@@ -749,7 +802,7 @@ The template says what the socket is for, in the places where somebody decides w
 | 5 | On screen for less than 15 s | Checking |
 | 6 | Otherwise | No answer |
 
-- `whoTick()` runs every second. While the Dashboard is on screen it asks if the last request is 5 s old, and removes an answer that has become too old. A request without an answer is given up after 12 s.
+- `whoTick()` runs every second. While the Dashboard is on screen it asks if the last request is 5 s old, and removes an answer that has become too old. A request without an answer is given up after 12 s, and an answer that comes later than that is dropped, for example after the computer has slept.
 - `resumeWho()` runs when the Dashboard or the browser tab comes back. It drops what is older than 15 s, draws before the browser does, and asks at once.
 - **The setup text is the exception on return:** it stays until the first answer, also after more than 15 s. It holds no list and no number, and somebody who comes back from Unraid must find the steps open and where they were (UX 5.3). UX 5.1 would show "Checking" for a moment.
 - `loadDockerStatus()` keeps its name and its callers. On the Dashboard it only asks for a new common answer. On other tabs it works as today.
@@ -952,6 +1005,7 @@ async function askWho() {
   }
   if (who.waiting !== mine) return; // a newer request has taken over
   who.waiting = null;
+  if (!within(who.asked, WHO_GIVE_UP)) return askWho(); // the computer slept: the answer can be hours old
   who.signedOut = answer.state === "signed-out";
   if (["online", "stopped", "no-tty"].includes(answer.state)) {
     Object.assign(who, { good: answer, goodAt: Date.now(), bad: null });
@@ -1184,11 +1238,9 @@ $("#log-auto").onchange = (ev) => {
 
 ### 6.1 Test tools
 
-The fake Docker in `docs/qa_server.py` only knows the status. It needs `Id`, `Config.Tty`, `State.StartedAt`, any status word, and `/containers/<name>/logs` with `since`, `tail`, `timestamps`, HTTP 501, and an answer that stops for some seconds. As default: a TTY and output that begins with the start lines.
+[qa_container.py](qa_container.py) imitates the game container, its details and its output, for `test_online.py` and for the fake Docker in `docs/qa_server.py`. `console_rows()` there makes the rows of the real output from a line: cut after 80 characters; `ESC[?25l` only at the beginning of a line; `ESC[?25h` after it, in one of three places; `ESC[K` instead of 4 or more spaces at the end of a row; each row `<time with 9 digits>Z <text>\r\r\n`. The rows of one line are microseconds apart, separate joins seconds. WINE's own messages end in `\r\n`, are not cut and have no codes.
 
-One line as the server writes it becomes rows like this: cut after 80 characters; each row `<time with 9 digits>Z <text>\r\n`; `ESC[?25l` and `ESC[?25h` before some of them; `ESC[K` instead of 4 or more spaces at the end of a row. The rows of one line are microseconds apart, separate joins seconds.
-
-In `docs/qa_page.js`, `setInterval` does nothing and `Date.now` can be replaced, so call `whoTick()` with a clock of your own. `document.hidden` is not set there, and `window.open` does not exist: set both in the test.
+In `docs/qa_page.js`, `setInterval` only runs in `later(seconds)`, which stops the page's clock and moves it forward. `hide()` hides the page.
 
 The lines of a join, in this order; car number, model and numbers vary:
 
@@ -1232,19 +1284,19 @@ A start begins with "Server starting with version 256" and ends with "Listening 
 | B2 | Names of every length from 1 to 130 are complete, with the right number and car. So the cut falls on a space, in the ID, in "on car model" and in the model number | UX-10 |
 | B3 | Read after every single line of a join and a leave: no name before the handshake, and never more drivers than `clients` | UX-5, UX-12 |
 | B4 | A name with a line break; empty; only spaces; "?? ????"; with HTML; with a zero-width space; with an ID and "on car model 3" in it: one row, as in UX 5.2 | UX-10, R8 |
-| B5 | Another driver's name holds a complete leave, "0 client(s) online", a start line, or a false join of the first driver: before, between and after line breaks, after a carriage return, and moved so that it begins a row after 80 characters. The first driver stays as they are, and the second has one row. The same when the name is printed again in a chat line. Both then leave normally | UX-11 |
-| B6 | A line of exactly 80 characters directly before a leave without "Client … closed": the driver goes | UX-2 |
+| B5 | Another driver's name holds a complete leave, "0 client(s) online", a start line, or a false join of the first driver: before, between and after line breaks, after a carriage return, and moved so that it begins a row after 80 characters. The first driver stays as they are, and the second has one row. The same when the name is printed again in a chat line. Both then leave normally, in either order, although the real reports are the same as those in the name | UX-11 |
+| B6 | A line of exactly 80 characters directly before a leave without "Client … closed": the driver goes. Also while a connection without a name is online | UX-2 |
 | B7 | A connection that gets no handshake is only in the number, and goes with "Removing" and the count | UX-12 |
 | B8 | The same ID joins on a new connection while the old one is still counted: one row, and one connection without a name | UX-12 |
 | B9 | A driver joins, then 100,000 other lines: still listed, also by a new `WhoIsOnline`. The next update asks for 500 lines and not for everything. After 5,000 new lines nothing is missing | UX-3 |
-| B10 | Restart with the old output still there and no start line yet: nobody. Created again: nobody. A start line without a restart of the container: nobody | UX-4 |
+| B10 | Restart with the old output still there and no start line yet: nobody. Created again: nobody. A start line without a restart of the container: nobody, also directly after WINE's messages that are longer than 80 | UX-4 |
 | B11 | Old output deleted between two updates: the driver stays. With a new `WhoIsOnline`: a connection without a name | UX-3 |
 | B12 | Each `state` of 4.1, and that it changes by itself when the cause goes. `exited`, `created`, `paused`, `restarting` and `dead` are all `stopped` | UX-6, UX-7 |
 | B13 | An answer that ends within a name: after the second reading the name is complete | UX-10 |
 | B14 | Ten requests at once cause one request for the details and one for the output | 4.2 |
 | B15 | The page shows the exact texts of UX 5.1, 5.2 and 5.6 for every state, with the matching card and status lines, for `paused` too | UX-5, UX-7, UX-15 |
 | B16 | One and two answers missed: nothing changes. At 15 s: no list, no number. The next good answer brings the list back | UX-8 |
-| B17 | Away for 5 s: the list is there at once. Away for more than 15 s: Checking, before any answer. While away: no requests. For another tab of the app and for a hidden page | UX-9, UX-13 |
+| B17 | Away for 5 s: the list is there at once. Away for more than 15 s: Checking, before any answer. While away: no requests. For another tab of the app and for a hidden page. An answer that comes an hour after its request is not shown, and the page asks again | UX-9, UX-13 |
 | B18 | The same answer twice: the same elements are still there. Open steps stay open, with the focus on their button, also through auto-refresh and a return after a minute | UX-13 |
 | B19 | A 401 during an update or an auto-refresh: signed out in the panel, no other page, the other cards stay. The next good answer brings the list back. A click on Restart Server without a session still leads to `/login` | UX-14, R11 |
 | B20 | The button that has the focus goes: the heading has it. Sign In opens `/login` in a new browser tab | UX-16 |
@@ -1252,7 +1304,7 @@ A start begins with "Server starting with version 256" and ends with "Listening 
 
 **Limits:** 79, 80 and 81 characters in a row; 14.9 and 15 s for the list; 500 and 501 new lines; a race number of 0 and 1; car model -1, 0 and one that is not in the list.
 
-**Failure cases:** no socket; Docker answers 404, 500, 501, or not at all (an answer within 9 s, and the rest of the Dashboard is not held up, R6); "Error grabbing logs" in the middle; details that are not as expected. After each: `/api/live`, `/api/docker/status` and the buttons still work, the log has the reason once and no name or ID, and the list returns when the cause is gone.
+**Failure cases:** no socket; Docker answers 404, 500, 501, or not at all (an answer within 9 s, and the rest of the Dashboard is not held up, R6); "Error grabbing logs" in the middle, also after a join, which then is listed once and without the ID in the name; details that are not as expected. After each: `/api/live`, `/api/docker/status` and the buttons still work, the log has the reason once and no name or ID, and the list returns when the cause is gone.
 
 **Private data:** the answer has no Steam ID and nothing of the container's environment. No file in the data folder and no line in the app's log has a name or an ID (R13). Without a session: 401 (R10).
 
@@ -1260,19 +1312,20 @@ A start begins with "Server starting with version 256" and ends with "Listening 
 
 **Impacted areas:** `test_live.py`; `test_preset_transfer.py` (a test of `docker_ctl.py`); `test_auth.py` and `test_config_rules.py` (they request `/api/live`); a new file for this feature, named in `.github/workflows/docker.yml`. Plans: `track-car-lists` G, `apply-dialog` B to D, `first-sign-in` A, F, G and H, `preset-import-export` D, `stale-save` A.
 
-**Older checks this contradicts:** `track-car-lists-test-plan.md`, group G. They read the panel's rows from the entry list.
+**Older checks this contradicts:** `track-car-lists-test-plan.md`, group G and step W7. They read the panel's rows from the entry list.
 
 | Check | Correction |
 | --- | --- |
 | G1, both | With the same entry list and nobody online there are no rows. The names of cars are checked with drivers who are online: an unlisted car is "Car model 99", car 36 is "Ford Mustang GT3", car 0 is "Porsche 991 GT3 R", none and -1 have no car |
 | G3 "numbers as text, null and HTML as the car" | Falls away: the server's reports have only numbers. That HTML in a **name** is only text takes its place |
+| W7, in the browser | It read a car from the entry list. With Driver1 Test online in car 99: "Car model 99", and nobody else listed |
 | G2, and G3 "HTML is only text" | Unchanged |
 
 ## 7. For the final check on the real server (UX-18)
 
 Only the real server can show:
 
-1. The raw bytes, once: `docker logs --timestamps <game container> | head -c 3000 | od -c`. They should be as in 6.1. Names and IDs must be masked before any of it is kept or posted.
+1. The raw rows of the end of a join, of a leave and of a chat line: `docker logs --timestamps --tail 200 <game container> | cat -v`. "Sent handshake response", "Removing dead connection" and "client(s) online" should each begin with `^[[?25l`, and a chat line should have it only at its beginning. Names and IDs must be masked before any of it is kept or posted.
 2. One driver joins and leaves; both within 10 seconds.
 3. A restart from the app while the driver is on the server: not running, then nobody.
 4. That a leave after a broken connection ends in "Removing dead connection" and a new count.
@@ -1294,7 +1347,7 @@ If the console has another width than 80, for example because somebody attached 
 | UX-6 | `Config.Tty`, 3 and 4.1 | B12 |
 | UX-7 | 4.1, 5.1 | B12, B15 |
 | UX-8 | 5.1 | B16 |
-| UX-9 | 5.1, `resumeWho()` and rule 1 | B17 |
+| UX-9 | 5.1, `resumeWho()`, rule 1 and the 12 s | B17 |
 | UX-10 | 4.3, the name | B2, B4, B13 |
 | UX-11 | 4.3 | B5 |
 | UX-12 | 4.3, only after the handshake | B3, B7, B8 |
