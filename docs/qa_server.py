@@ -7,6 +7,7 @@
     python3 docs/qa_server.py reset [FEATURE]  back to freshly seeded data
     python3 docs/qa_server.py status         what is running, and where
     python3 docs/qa_server.py docker MODE    choose how the fake Docker behaves
+    python3 docs/qa_server.py game WHAT ...  let something happen on the game server
     python3 docs/qa_server.py clean          stop it and delete .qa/
 
 FEATURE names a file in docs/qa_fixtures/ that adds test data for one feature.
@@ -22,6 +23,20 @@ is a small fake that records restart requests in .qa/docker.log. MODE is one of
            restart after 45 seconds)
   slow-ok  a start, stop or restart takes 20 seconds and succeeds
   none     there is no Docker socket
+  hang     Docker takes requests and never answers
+  no-output  the output of the game container cannot be read (HTTP 501)
+  stall    the output stops halfway for 5 seconds
+
+The fake game container prints what a real one prints (docs/qa_container.py). WHAT is one of
+  join NAME [NUMBER [MODEL]]  a driver joins; prints the number of the connection
+  connect             somebody connects and has not given a name; prints the same
+  leave CONNECTION    that one leaves
+  say LINE            the server prints this line
+  begin               the game starts again inside its container
+  status WORD         what Docker says about the container: running, exited, paused, ...
+  create on|off       the container is created again, with or without a TTY
+  forget              Docker deletes the output so far
+A new one, with a TTY and nobody on the server, is made by reset, and by start if it was stopped.
 
 Whichever python3 starts it, this script and the app both run on the repo's
 .venv. Set QA_PYTHON to use another interpreter, and QA_PORT to use another port
@@ -48,6 +63,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
+from qa_container import UTC, Container
+
 sys.dont_write_bytecode = True  # no __pycache__ next to the fixtures
 ROOT = Path(__file__).resolve().parent.parent
 QA = ROOT / ".qa"
@@ -59,7 +76,8 @@ PORT = int(os.environ.get("QA_PORT", "8390"))
 URL = f"http://127.0.0.1:{PORT}"
 USER = PASSWORD = "admin"  # stored by seed(). Without auth.json the app asks for a new password first
 CONTAINER = "qa-fake-acc-server"
-MODES = ("ok", "fail", "missing", "slow", "slow-ok", "none")
+MODES = ("ok", "fail", "missing", "slow", "slow-ok", "none", "hang", "no-output", "stall")
+GAME = QA / "container.json"  # the fake game container
 SOCK = QA / "docker.sock"
 if len(str(SOCK)) > 100:  # macOS limits socket paths to 104 bytes
     SOCK = Path(tempfile.gettempdir()) / f"accqa-{hashlib.sha1(str(QA).encode()).hexdigest()[:10]}.sock"
@@ -148,9 +166,36 @@ def seed(feature: str) -> None:
 
 
 # ---------- fake Docker (runs in its own process) ----------
-def fake_docker() -> None:
-    state = {"running": True}
+def new_container() -> None:
+    Container(dt.datetime.now(UTC), name=CONTAINER).save(GAME)
 
+
+def game(what: str, *args: str) -> None:
+    if not GAME.is_file():
+        sys.exit("Not running. Run start first.")
+    box = Container.load(GAME)
+    if what == "join" and 1 <= len(args) <= 3:
+        print(box.join(args[0], *map(int, args[1:])))
+    elif what == "connect" and not args:
+        print(box.connect())
+    elif what == "leave" and len(args) == 1:
+        box.leave(int(args[0]))
+    elif what == "say" and len(args) == 1:
+        box.say(args[0])
+    elif what == "begin" and not args:
+        box.begin()
+    elif what == "status" and len(args) == 1:
+        box.status = args[0]
+    elif what == "create" and args in (("on",), ("off",)):
+        box.create(tty=args[0] == "on")
+    elif what == "forget" and not args:
+        box.forget()
+    else:
+        sys.exit(__doc__)
+    box.save(GAME)
+
+
+def fake_docker() -> None:
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code: int, body: dict | None = None) -> None:
             payload = b"" if body is None else json.dumps(body).encode()
@@ -163,13 +208,26 @@ def fake_docker() -> None:
             except OSError:
                 pass  # the app stopped waiting
 
+        def output(self, raw: bytes, stop: float) -> None:
+            """The end of the connection is the end of the output."""
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.docker.raw-stream")
+                self.end_headers()
+                self.wfile.write(raw[:len(raw) // 2])
+                time.sleep(stop)
+                self.wfile.write(raw[len(raw) // 2:])
+            except OSError:
+                pass
+
         def handle_any(self) -> None:
             mode = (QA / "docker-mode").read_text().strip()
-            action = self.path.rsplit("/", 1)[-1]
+            address = urllib.parse.urlsplit(self.path)
+            action = address.path.rsplit("/", 1)[-1]
             if self.command == "POST":
                 with open(QA / "docker.log", "a") as f:
                     f.write(f"{dt.datetime.now().isoformat(timespec='seconds')} mode={mode} {self.command} {self.path}\n")
-            if mode == "slow" and self.command == "POST":
+            if mode == "hang" or mode == "slow" and self.command == "POST":
                 time.sleep(60)  # longer than the app waits
                 return self.reply(204)
             if mode == "slow-ok" and self.command == "POST":
@@ -178,10 +236,19 @@ def fake_docker() -> None:
                 return self.reply(404, {"message": f"No such container: {CONTAINER}"})
             if mode == "fail" and self.command == "POST":
                 return self.reply(500, {"message": "QA: simulated Docker failure"})
+            box = Container.load(GAME)
+            if self.command == "GET" and action == "logs":
+                if mode == "no-output":
+                    return self.reply(501, {"message": "configured logging driver does not support reading"})
+                asked = dict(urllib.parse.parse_qsl(address.query))
+                return self.output(box.output(float(asked.get("since", 0)), asked.get("tail", "all")),
+                                   5 if mode == "stall" else 0)
             if self.command == "GET":
-                return self.reply(200, {"State": {"Status": "running" if state["running"] else "exited",
-                                                  "Running": state["running"]}})
-            state["running"] = action != "stop"
+                return self.reply(200, box.details())
+            box.stop()
+            if action != "stop":
+                box.start()
+            box.save(GAME)
             return self.reply(204)
 
         do_GET = do_POST = handle_any
@@ -298,6 +365,8 @@ def start(feature: str | None = None) -> None:
     if not DATA.is_dir():
         seed(current_feature())
     (QA / "docker-mode").write_text("ok")
+    if not GAME.is_file() or Container.load(GAME).status != "running":
+        new_container()
     spawn("docker", [sys.executable, str(Path(__file__).resolve()), "_fake_docker"])
     env = {**os.environ, "ACC_DATA_DIR": str(DATA), "ACC_CONFIG_DIR": str(DATA / "cfg"),
            "DOCKER_SOCKET": str(SOCK), "ACC_DOCKER_CONTAINER": CONTAINER,
@@ -348,7 +417,7 @@ def reset(feature: str | None = None) -> None:
     stop(quiet=True)
     for path in (DATA, FIXTURES):
         shutil.rmtree(path, ignore_errors=True)
-    for name in ("docker.log", "app-output.log", "docker-output.log"):
+    for name in ("docker.log", "app-output.log", "docker-output.log", GAME.name):
         (QA / name).unlink(missing_ok=True)
     QA.mkdir(exist_ok=True)
     (QA / "feature").write_text(feature)
@@ -401,6 +470,8 @@ def main() -> None:
         simple[args[0]](args[1])
     elif len(args) == 2 and args[0] == "docker":
         docker(args[1])
+    elif len(args) >= 2 and args[0] == "game":
+        game(*args[1:])
     else:
         sys.exit(__doc__)
 

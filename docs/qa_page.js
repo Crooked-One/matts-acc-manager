@@ -23,6 +23,7 @@
    app uses something it does not know, so that a gap is never taken for a result. */
 "use strict";
 const fs = require("node:fs");
+const { execFileSync } = require("node:child_process");
 const path = require("node:path");
 const vm = require("node:vm");
 
@@ -199,15 +200,21 @@ let pending = 0;
 let held = null; // while set, answers to requests that change something wait for it
 const requests = []; // "PUT /api/config/bop", …
 const confirms = []; // questions asked with confirm()
+const opened = []; // [address, target] of each window.open()
+const timers = []; // of setInterval(). They run only in later()
+const clock = { now: null }; // null: the real time, until later() stops the clock
 let hash = "";
 const store = new Map();
 const page = vm.createContext({
-  document, console, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, URL, URLSearchParams, Blob, FormData,
+  document, console, setTimeout, clearTimeout, URL, URLSearchParams, Blob, FormData,
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
   location: { get hash() { return hash; }, set hash(v) { hash = v ? "#" + String(v).replace(/^#/, "") : ""; }, href: url + "/",
     search: QUERY && "?" + QUERY, replace(to) { this.href = to; } },
   getComputedStyle: () => ({ lineHeight: "18px" }),
   addEventListener() {}, removeEventListener() {},
+  setInterval(fn, ms) { timers.push({ id: timers.length + 1, fn, ms, next: page.qa_now() + ms }); return timers.length; },
+  clearInterval(id) { const timer = timers.find((x) => x.id === id); if (timer) timer.fn = null; },
+  open(to, target) { opened.push([to, target]); return null; },
   confirm: (question) => { confirms.push(question); return page.confirmAnswer; },
   confirmAnswer: true,
   offline: false, // true: requests fail as without a network
@@ -228,6 +235,9 @@ const page = vm.createContext({
   requests, confirms,
 });
 page.window = page;
+page.qa_clock = clock;
+vm.runInContext("{ const real = Date.now; globalThis.qa_now = Date.now = () => qa_clock.now ?? real(); }", page);
+document.hidden = false;
 
 /* ---------- helpers for tests ---------- */
 const file = (name) => path.join(QA, "data/cfg", name + ".json");
@@ -254,6 +264,26 @@ const helpers = {
     held = new Promise((r) => { release = r; });
     return () => { held = null; release(); };
   },
+  /* Let this many seconds pass on the page's clock: what setInterval() asked for runs at its time,
+     and everything that follows is done before the next. Between calls the clock stands still. */
+  async later(seconds) {
+    const end = (clock.now ??= page.qa_now()) + Math.round(seconds * 1000);
+    for (;;) {
+      const due = timers.filter((x) => x.fn && x.next <= end).sort((a, b) => a.next - b.next)[0];
+      if (!due) break;
+      clock.now = Math.max(clock.now, due.next);
+      due.next += due.ms;
+      due.fn();
+      await helpers.settle();
+    }
+    clock.now = end;
+    await helpers.settle();
+  },
+  /* Put the browser tab in the background, or bring it back. */
+  hide(hidden) { document.hidden = hidden; document.dispatchEvent({ type: "visibilitychange" }); },
+  opened,
+  /* game("join", "Jane Doe", 64, 36): see "game" in qa_server.py. Returns what it prints. */
+  game: (...args) => execFileSync("python3", ["docs/qa_server.py", "game", ...args.map(String)], { cwd: ROOT, encoding: "utf8" }).trim(),
   /* Change a field as a user would. Returns false when the page does not let them. */
   edit(field, value) {
     for (let e = field; e; e = e.parentNode) if (e.inert || e.disabled || e._classes?.().includes("hidden")) return false;

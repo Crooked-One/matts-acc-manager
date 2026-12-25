@@ -1,0 +1,43 @@
+2026-12-25T17:58:58.155263737Z ---Checking if UID: 99 matches user---^M
+2026-12-25T17:58:58.793699404Z ---Starting...---^M
+2026-12-25T17:58:58.985646296Z ---Checking if 'accServer.exe' is present---^M
+2026-12-25T17:58:59.002852469Z ---Start Server---^M
+2026-12-25T17:59:00.790896820Z error: XDG_RUNTIME_DIR is invalid or not set in the environment.^M
+2026-12-25T17:59:00.845628963Z 0078:err:winediag:nodrv_CreateWindow Application tried to create a window, but no driver could be loaded.^M
+2026-12-25T17:59:00.906915028Z 00ac:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c00000e5^M
+2026-12-25T17:59:00.907523581Z 003c:fixme:service:scmdatabase_autostart_services Auto-start service L"winebth" failed to start: 1359^M
+2026-12-25T17:59:02.001870009Z ^[[?25lServer starting with version 256^[[?25h^M^M
+2026-12-25T17:59:02.002311261Z ^[[?25lStarting server Example Racing Server^[[?25h^M^M
+2026-12-25T17:59:02.002671803Z ^[[?25l        EntryList entry: id 0, isAdmin 0, overrideDI 0^[[?25h^M^M
+2026-12-25T17:59:02.003456327Z ^[[?25lUsing entry list with 1 drivers^[[?25h^M^M
+2026-12-25T17:59:02.003754498Z ^[[?25lFileToStruct cfg/eventRules.json^[[?25h^M^M
+2026-12-25T17:59:02.003909059Z ^[[?25lTranslated realtime interval hzToMiliseconds(18)=54^M^M
+2026-12-25T17:59:02.004076060Z ^[[?25h^M^M
+2026-12-25T17:59:02.004427881Z ^[[?25lSessionManager::randomizeGreenFlagTriggers: s:0.890000 e:0.950000 r:0.896405^[[?25h^M^M
+2026-12-25T17:59:02.004760583Z ^[[?25lTrack brands_hatch was set and updated^[[?25h^M^M
+2026-12-25T17:59:02.158730323Z ^[[?25lListening to TCP 9201 | UDP 9201^[[?25h^M^M
+2026-12-25T17:59:02.159021964Z ^[[?25lTrying to connect to lobby (0 times, interval 10000 s)^[[?25h^M^M
+2026-12-25T17:59:02.159623147Z ^[[?25lDetected sessionPhase <waiting for drivers> -> <waiting for drivers> (Practice)^[[?25h^M^M
+2026-12-25T17:59:02.317291005Z ^[[?25lTCP connect returns: 0^M^M
+2026-12-25T17:59:03.361575742Z ^[[?25h^[[?25lRegisterToLobby succeeded^[[?25h^M^M
+2026-12-25T17:59:03.361825174Z ^[[?25l==ERR: This server is only supported on Windows operating systems. Running WINE ^M^M
+2026-12-25T17:59:03.361858994Z may work dependent on your settings, but there are differences that affect the u^M^M
+2026-12-25T17:59:03.362022114Z ser's experience negatively.^[[K^[[?25h^M^M
+2026-12-25T17:59:03.362357426Z ^[[?25lSent lobby registration request for brands_hatch^[[?25h^M^M
+2026-12-25T17:59:03.474445185Z ^[[?25lLobby accepted connection^M^M
+2026-12-25T17:59:03.474575095Z ^[[?25h^[[?25lLobby accepted connection^M^M
+2026-12-25T17:59:03.512964040Z ^[[?25h^[[?25lTCPQueue now: 4^[[?25h^M^M
+2026-12-25T17:59:03.513603073Z ^[[?25lUpdated lobby with 0 drivers^[[?25h^M^M
+2026-12-25T17:59:28.195429446Z ^[[?25lNew connection received 184^[[?25h^M^M
+2026-12-25T17:59:28.195734088Z ^[[?25l1 client(s) online^[[?25h^M^M
+2026-12-25T17:59:28.196014989Z ^[[?25lTCPQueue now: 434^[[?25h^M^M
+2026-12-25T17:59:28.196325041Z ^[[?25lNew TCP incoming pakSizeMax, 0 => 432^[[?25h^M^M
+2026-12-25T17:59:28.196679422Z ^[[?25lLocated entryListId -1 for connection 0 S76561190000000001^[[?25h^M^M
+2026-12-25T17:59:28.196986934Z ^[[?25lNew connection request: id 0 Jane Sample S76561190000000001 on car model 36^[[?25h^M^M
+2026-12-25T17:59:28.197319756Z ^[[?25lCreating new car connection: carId 1001, carModel 36, raceNumber #64^[[?25h^M^M
+2026-12-25T17:59:28.197490656Z ^[[?25lSpecial Rules for carid 1001:^[[K^M^M
+2026-12-25T17:59:28.197648207Z         max_total_driving_time is -1 (from -1), pitCount 0^[[?25h^M^M
+2026-12-25T17:59:28.197994999Z ^[[?25lstartingTime is not set?^[[?25h^M^M
+2026-12-25T17:59:28.198355250Z ^[[?25lStarting stint for car 1001 driver 0 at 26205.472400^[[?25h^M^M
+2026-12-25T17:59:28.198659472Z ^[[?25lUpdated lobby with 1 drivers^[[?25h^M^M
+2026-12-25T17:59:28.198985673Z ^[[?25lAssigning gridNumber 1 to new carId 1001^[[?25h^M^M
