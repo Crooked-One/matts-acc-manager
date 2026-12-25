@@ -32,8 +32,14 @@ hand-editing JSON config files.
     script that uses `PUT /api/config/<name>`, still replaces the whole file.
 - **Live monitoring** — ACC has no HTTP API, so the dashboard reads the
   server's own files: `cfg/current/*.txt` snapshots, `log/server.log` and
-  `results/*.json`. Shows track, sessions, clients online, a parsed activity
-  feed, health chips and recent results — with optional auto-refresh.
+  `results/*.json`. Shows track, sessions, a parsed activity feed, health chips
+  and recent results — with optional auto-refresh. The server writes its log in
+  blocks, so the activity feed can be minutes behind.
+- **Connected drivers** — who is on the server now, with race number and car, and
+  how many clients are online. It keeps itself up to date. This comes from the
+  output of the game container, through the Docker socket, and needs `--tty` on
+  the **game server's** container, set once: see
+  [Show who is online](#show-who-is-online).
 - **Presets** — save the current race settings and re-apply them later (with a
   preview/diff of what will change). The server name, passwords, car slots and
   network settings belong to the server and are never part of a preset. Presets
@@ -51,8 +57,11 @@ hand-editing JSON config files.
 - A running **ACC dedicated server container** (e.g. the popular `ich777`
   ACC server image) whose files live in a folder containing `cfg/`, `log/`
   and `results/` subfolders.
-- (Optional) the Docker socket mounted, so the dashboard can start/stop/
-  restart the game container for you.
+- (Optional) the Docker socket mounted. Without it the app cannot start, stop or
+  restart the game container, and cannot show who is online. Everything else
+  works.
+- (Optional) a TTY for the game server's container, to show who is online: see
+  [Show who is online](#show-who-is-online).
 
 ## Deploy on Unraid
 
@@ -83,11 +92,14 @@ hand-editing JSON config files.
    | --- | --- |
    | Web UI Port | `8383` (change if something else already uses it) |
    | ACC appdata folder | Your ACC server's appdata folder, e.g. `/mnt/cache/appdata/assettocorsacompetizione`. For the ich777 container this is its **ServerFiles** path — it must contain `cfg/`, `log/` and `results/`. |
-   | Docker socket | `/var/run/docker.sock` — keep the default to enable the start/stop/restart buttons |
+   | Docker socket | `/var/run/docker.sock` — keep the default to enable the start/stop/restart buttons and to show who is online |
    | Game container name | The exact name of your ACC game container as shown in the Docker tab (default `AssettoCorsaCompetizione`) |
 
 5. Click **Apply**. Unraid pulls `ghcr.io/matthewaasi/acc-manager:latest` and
    starts the container.
+
+6. **Set up the game server's container** once, so that the app can
+   [show who is online](#show-who-is-online).
 
 ### Option 2 — add the container manually
 
@@ -102,6 +114,9 @@ Container → Add Container** and configure:
 - **Environment variables:**
   - `ACC_DATA_DIR` = `/data`
   - `ACC_DOCKER_CONTAINER` = `AssettoCorsaCompetizione` (your game container's name)
+
+Then set up the game server's container once, so that the app can
+[show who is online](#show-who-is-online).
 
 ### Other Docker hosts
 
@@ -119,6 +134,9 @@ docker run -d \
   ghcr.io/matthewaasi/acc-manager:latest
 ```
 
+This is the container of ACC Manager. The container of the game server needs a
+setting too, so that the app can [show who is online](#show-who-is-online).
+
 ## First steps after installing
 
 1. Open `http://<unraid-ip>:8383` and sign in with `admin` / `admin`.
@@ -129,8 +147,43 @@ docker run -d \
    folder isn't the one containing `cfg/`.
 4. Try the **Restart** button on the dashboard to confirm the Docker socket
    control works.
-5. Once things are configured the way you like, save a **Preset** so you can
+5. Set up the **game server's** container so that the dashboard can show who is
+   online. The steps are in the next section.
+6. Once things are configured the way you like, save a **Preset** so you can
    roll back later.
+
+### Show who is online
+
+The game server reports joins and leaves minutes late until its container gets
+one extra setting, a TTY. Add it once, to the container of the **game server**,
+not to the container of ACC Manager. ACC Manager also needs the Docker socket.
+
+⚠ Do this while nobody is racing. It disconnects everyone who is on the server.
+
+**Unraid**
+
+1. On the Docker tab, click the icon of the game container and choose Edit.
+2. Switch on Advanced View at the top right.
+3. In Extra Parameters, add `--tty`. Keep what is already there, with a space in between.
+4. Click Apply.
+
+**Docker Compose**
+
+1. Add `tty: true` to the service of the game server.
+2. Run `docker compose up -d`.
+
+**docker run**
+
+1. Remove the game container. The folder it shares with this app stays.
+2. Create it again with the same command plus `--tty`.
+
+**Another tool**
+
+Switch on the container option called TTY, then let the tool create the container again.
+
+Restart Server in this app is not enough, because a restart keeps the old
+container settings. Once the game server runs with the new setting, the
+**Connected drivers** panel shows the drivers by itself.
 
 ## Optional: HTTPS via a SWAG reverse proxy
 
@@ -189,7 +242,7 @@ password.
 | --- | --- | --- |
 | `ACC_DATA_DIR` | `./data` | Appdata root of the game server (expects `cfg/`, `log/`, `results/`). |
 | `ACC_CONFIG_DIR` | `<ACC_DATA_DIR>/cfg` | Override for the cfg folder path. |
-| `ACC_DOCKER_CONTAINER` | `AssettoCorsaCompetizione` | Game container name to control. |
+| `ACC_DOCKER_CONTAINER` | `AssettoCorsaCompetizione` | Game container name, to control it and to read who is online. |
 | `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket path. |
 
 ## Troubleshooting
@@ -203,6 +256,10 @@ password.
 - **Start/stop/restart buttons fail** — the Docker socket must be mounted, and
   *Game container name* must match your game container's name exactly (as
   shown in the Docker tab, not its image name).
+- **"The app cannot show who is online yet"** — the game server's container runs
+  without a TTY. Add `--tty` to it as in [Show who is online](#show-who-is-online).
+  Adding it to the container of ACC Manager, or only restarting the game server,
+  does not help.
 - **"The app could not tell that this request came from its own page"** — reload the
   page. Requests that change presets are refused when they come from another website.
   Behind some reverse proxies, a page that was open during an update looks like one.
@@ -218,5 +275,7 @@ password.
 - ACC config layout follows the current Kunos scheme: JSON files in `cfg/`. If
   your server is older and uses `server_cfg` (INI), an INI parser can be added.
 - Live monitoring is file-based because ACC dedicated servers don't expose an
-  HTTP API; the dashboard reads the snapshots, log and results the server
+  HTTP API. Who is online comes from the output of the game container, because
+  the log is minutes late. For everything else the dashboard reads the snapshots,
+  log and results the server
   writes.
