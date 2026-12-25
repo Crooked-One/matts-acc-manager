@@ -1,6 +1,6 @@
 # Connected Drivers shows who is really online: technical design
 
-Status: draft, for the user's review. Written against commit `5e69d7a` on 2026-12-25. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
+Status: **approved** by the user on 2026-12-25. Written against commit `5e69d7a` on 2026-12-25. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
 
 Specification: [connected-drivers-ux.md](connected-drivers-ux.md) at commit `9250384`, approved. "UX 5.1" means its section 5.1; UX-1 to UX-18 and R1 to R13 are its requirements and its list of what must not change. Test plan: `connected-drivers-test-plan.md`, written after approval.
 
