@@ -147,6 +147,8 @@ Requests, answers and status codes are those of #3 (422 with `message`, `problem
 
 All others already agree. Race number and grid position keep `min: 1`: an empty field means "auto" there, and the form shows -1 as empty.
 
+`min` cannot express that Max Drivers per Car takes -1 but not 0, so the form says at the field that 0 is not accepted.
+
 ### 5.2 The label
 
 `notInList()` makes every "(not in list)" text, so one string changes all of them: the lists in the forms (`99 (Custom Value)`). An unknown car on the dashboard shows as `Car model 99` since #51. "(not set)" is unchanged.
