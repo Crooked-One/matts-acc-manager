@@ -1,10 +1,10 @@
 # When the app does not know: user experience
 
-Status: proposal, not yet approved. Written against commit `7d54d59` on 2026-12-26. Covers [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41).
+Status: approved by the user on 2026-12-26, with the recommended answer to all four questions. Written against commit `7d54d59` on 2026-12-26. Covers [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41).
 
 **In short:** if the preset list cannot be loaded, the Presets tab says so and offers Try Again, instead of "No presets yet". If the reply to a change cannot be read, the app says that the result is not known and how to find out, instead of "Saved ✓". What the user typed stays.
 
-**Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written as if the recommended answers in section 4 were accepted.
+**Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
 
 ## 1. The problem
 
@@ -95,6 +95,8 @@ The second line is the reason, such as "Failed to fetch" or "HTTP 502".
 "⚠ Save Not Confirmed" stays beside Save. The other changes get the same dialog with their own words (5.2).
 
 ## 4. Questions
+
+All four were answered with a) by the user on 2026-12-26.
 
 **Q1. Which changes follow the new rule?**
 
@@ -244,10 +246,10 @@ Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Con
 | --- | --- | --- |
 | Both issues in one run, nothing else | Yes | User |
 | Neither "saved" nor "failed", and what to do next | Yes | #41 |
-| All changes follow the rule | Q1 a) | **Open** |
-| Save again as the check for a config tab | Q2 a) | **Open** |
-| A dialog | Q3 a) | **Open** |
-| Saving and importing without the list | Q4 a) | **Open** |
+| All changes follow the rule | Q1 a) | User |
+| Save again as the check for a config tab | Q2 a) | User |
+| A dialog | Q3 a) | User |
+| Saving and importing without the list | Q4 a) | User |
 | "Not confirmed" as the wording | The app says "Restart not confirmed" already | UX |
 | Preview as the check after an apply | It compares with the live settings at that moment. Looking through the tabs would take much longer | UX |
 | The Manager log is not named as a place to check | It would be the best proof, but it is not loaded again when the Dashboard is opened, so it could mislead | UX |
