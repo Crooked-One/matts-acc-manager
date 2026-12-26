@@ -4,7 +4,7 @@ Status: approved by the user on 2026-12-24. Written against commit `a5087db` on 
 
 Specification: [safe-config-writes-ux.md](safe-config-writes-ux.md), approved. "UX 5.2" means its section 5.2; UX-1 to UX-15 and R1 to R18 are its requirements and its list of what must not change. Test plan: `safe-config-writes-test-plan.md`, written after approval.
 
-Built, and shortened afterwards to what the code does not say. The sections keep their numbers. The rest, with the code and the behaviours B1 to B17 (7.2) that the tests name, is in git: `git show 0b83eee:docs/safe-config-writes-design.md`.
+Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The code, the behaviours B1 to B17 (7.2) that the tests name and the other sections are in git: `git show 0b83eee:docs/safe-config-writes-design.md`.
 
 ## 1. Summary
 

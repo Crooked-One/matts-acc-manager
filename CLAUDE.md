@@ -72,4 +72,4 @@ So never open a parent PR from `main` or `development`. Branch from `upstream/ma
 
 ## Larger changes
 
-For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`.
+For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`. A `Reviewed:` line near the top says when one was last checked against the code. To list those without it: `grep -L '^Reviewed:' docs/*.md`
