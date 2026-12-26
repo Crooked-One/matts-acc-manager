@@ -144,12 +144,18 @@ textarea.editor {
   overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 /* ---------- presets ---------- */
-/* Save row: both fields keep room for hints underneath (absolutely positioned),
-   so the inputs and the save button all sit on one line. */
-.preset-save-row { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; }
-.preset-save-row .field { flex: 1 1 220px; position: relative; padding-bottom: 40px; }
-.preset-save-row > .primary { margin-bottom: 40px; }
-.preset-hints { position: absolute; left: 0; right: 0; bottom: 0; }
+/* Save row: both fields keep 40px for hints underneath, so the inputs and the save button all sit on
+   one line. The hints lie in that room: up to 40px high they change nothing, higher ones make the
+   row grow downwards instead of covering a field. */
+.preset-save-row { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.preset-save-row .field { flex: 1 1 220px; min-width: 0; padding-bottom: 40px; }
+.preset-save-row > .primary { align-self: flex-end; margin-bottom: 40px; }
+.preset-hints {
+  margin: -5px 0 -40px; min-height: 40px; /* -5px: the gap of .field */
+  display: flex; flex-direction: column; justify-content: flex-end; overflow-wrap: anywhere;
+}
+/* The two fields are side by side and equally wide: the hints may use the room under both. */
+@media (min-width: 800px) { .preset-hints { width: calc(200% + 14px); } }
 .preset-hint { margin: 3px 0 0; font-size: .75rem; color: var(--muted); }
 .preset-hint.warn { color: #d9a441; }
 .preset-card {

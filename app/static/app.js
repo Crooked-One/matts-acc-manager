@@ -229,7 +229,14 @@ function buttonNote(note, text) {
   }, 3500);
 }
 
+/* What the app says about an answer that is not its own. */
+const UNREADABLE = "The server's reply could not be read";
+const notKnown = (what) => `${UNREADABLE}, so it is not known whether ${what}.`;
+
 /* `withVersion`: answer { body, version }, for a config file.
+   `opts.confirmed`: needed for every request that changes something. Given the answer, it returns
+   true if that is the app's own. With a good status and any other answer, such as the page of a proxy,
+   the change may have been made or not: api() then throws an error with `unconfirmed` and no status.
    `opts.stay`: for a request that no click asked for. Without a session it only fails: leaving the
    page by itself would discard unsaved changes in the other tabs.
    X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
@@ -240,13 +247,13 @@ async function api(path, opts = {}, withVersion = false) {
     if (!opts.stay) window.location.href = "/login";
     throw Object.assign(new Error("Not authenticated"), { status: 401 });
   }
-  const body = await r.json().catch(() => {
-    // Data that was asked for must not be taken as empty: a form would show it as empty settings.
-    // After a write there is nothing to show, and a good status is taken as done.
-    if (r.ok && (opts.method || "GET") === "GET") throw new Error("The server's reply could not be read");
-    return {};
-  });
+  let readable = true;
+  const body = await r.json().catch(() => { readable = false; return {}; });
   if (!r.ok) throw apiError(r.status, body);
+  // Data that was asked for must not be taken as empty: a form would show it as empty settings.
+  const reads = (opts.method || "GET") === "GET";
+  if (reads && !readable) throw new Error(UNREADABLE);
+  if (!reads && !(isRow(body) && opts.confirmed?.(body))) throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
   return withVersion ? { body, version: r.headers?.get("X-Config-Version") } : body;
 }
 
@@ -266,6 +273,10 @@ function apiError(status, body) {
   err.disk = obj?.disk || null;
   return err;
 }
+
+/* Start, stop or restart the game server. A refusal by Docker is an answer too: { ok: false, error }. */
+const dockerAction = (action) => api("/api/docker", { method: "POST", body: JSON.stringify({ action }),
+  confirmed: (r) => (r.ok === true ? r.action === action : r.ok === false && typeof r.error === "string") });
 
 /* Label of a config file's tab, e.g. "configuration" -> "Network". */
 function configLabel(file) {
@@ -299,16 +310,18 @@ function showProblems(title, err, footer = "", label = sectionLabel) {
   closeBtn.focus();
 }
 
-/* Modal dialog after a save that the disk refused, one paragraph per text. `back` is the button that
-   started it: it was disabled or locked meanwhile, so the browser cannot return the focus by itself. */
-function showDiskError(title, texts, back) {
+/* Modal dialog after a change that the disk refused or that was not confirmed, one paragraph per text.
+   `back` gets the focus afterwards. It is mostly the button that started the change: that was disabled,
+   locked or removed meanwhile, so the browser cannot return the focus by itself. */
+function showMessage(title, texts, back) {
+  if ($("#message-text")?.textContent === texts[0]) return; // a button pressed twice, with the same result
   // detail > 1: the second click of a double click on that button.
   const closeBtn = el("button", { type: "button", class: "primary", onclick: (ev) => { if (!(ev.detail > 1)) dialog.close(); } }, "Close");
-  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "disk-error-title", "aria-describedby": "disk-error-text" },
-    el("h2", { id: "disk-error-title" }, title),
-    ...texts.map((text, i) => el("p", i ? {} : { id: "disk-error-text" }, text)),
+  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "message-title", "aria-describedby": "message-text" },
+    el("h2", { id: "message-title" }, title),
+    ...texts.map((text, i) => el("p", i ? {} : { id: "message-text" }, text)),
     el("div", { class: "dialog-actions" }, closeBtn));
-  dialog.addEventListener("close", () => { dialog.remove(); back.focus({ preventScroll: true }); });
+  dialog.addEventListener("close", () => { dialog.remove(); back?.focus({ preventScroll: true }); });
   document.body.appendChild(dialog);
   dialog.showModal();
   closeBtn.focus();
@@ -616,6 +629,9 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "Save");
   const state = el("span", { class: "muted" });
+  // The question about removed settings, with what was to be saved, that the user said yes to: `asked`
+  // for the save under way, `agreed` after one that was not confirmed. The same save asks it only once.
+  let asked = null, agreed = null;
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
     if (!inJson && !numbersReadable("Not saved")) { buttonNote(state, "⚠ Not Saved"); return; }
@@ -630,14 +646,18 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     const plain = (v) => JSON.stringify(typeof v === "boolean" ? Number(v) : v);
     const reset = !isRow(out) ? [] : [...deleted.keys()].filter((k) =>
       k in before && k in out && !setAgain(k, out) && plain(out[k]) !== plain(before[k]));
+    asked = null;
     if (gone.length || reset.length) {
       const count = (keys) => `${keys.length} setting${keys.length === 1 ? "" : "s"}`;
       const names = (keys) => keys.slice(0, 10).join(", ") + (keys.length > 10 ? ` and ${keys.length - 10} more` : "");
       const parts = [];
       if (gone.length) parts.push(`Saving removes ${count(gone)} from this file: ${names(gone)}.`);
       if (reset.length) parts.push(`Saving resets ${count(reset)} that you deleted in Advanced JSON: ${names(reset)}.`);
-      if (!confirm(`${parts.join(" ")} Save anyway?`)) return;
+      const question = `${parts.join(" ")} Save anyway?`;
+      asked = JSON.stringify([question, out]);
+      if (asked !== agreed && !confirm(question)) return;
     }
+    agreed = null;
     // The user's changes. Without a file to compare with, in repair mode, there are none to name.
     const changed = base && isRow(out) ? [...editsIn(out, inJson)].filter((k) => !sameSetting(out[k], base[k])) : [];
     await send(out, inJson, changed);
@@ -653,7 +673,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     };
   };
   const put = (out, changed, answer) => api(`/api/config/${name}/save`, { method: "PUT",
-    body: JSON.stringify({ data: out, version, base, changed, ...answer }) });
+    body: JSON.stringify({ data: out, version, base, changed, ...answer }), confirmed: (r) => typeof r.version === "string" });
 
   /* Send a save. If it would undo a newer change, nothing is written and the user is asked. */
   const send = async (out, inJson, changed) => {
@@ -681,7 +701,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     if (outdated || problems || reply.corrected) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
     // Bring the other view up to date, so that saving it does not undo this save.
     data = saved = base = out;
-    version = reply.version || "unknown"; // the reply to a save that worked can be unreadable
+    version = reply.version;
     carried = false;
     deleted.clear();
     if (inJson) buildForm();
@@ -692,10 +712,19 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   const saveFailed = (e, inJson) => {
     const kept = inJson ? "Your text is still in the editor." : "Your changes are still in the form.";
-    if (e.disk) {
+    if (e.unconfirmed) {
+      // Saved or not. Nothing here changes, so the next save sends the same `version`, `base` and
+      // changes again. The server compares them with the file and asks only about changes of others.
+      if (!unreadable) loadedData[name] ??= saved; // a preset applied meanwhile took it out: keep the edits
+      agreed = asked;
+      buttonNote(state, "⚠ Save Not Confirmed");
+      showMessage("Save not confirmed", [notKnown(`${name}.json was saved`),
+        `${kept} Select Save again to be sure. If ${inJson ? "it was" : "they were"} already saved, this does no harm.`,
+        "If this message comes back, check the connection to the server, for example a proxy."], saveBtn);
+    } else if (e.disk) {
       buttonNote(state, "⚠ Not Saved");
       if (e.disk.version) version = e.disk.version; // the file as this save left it: nobody else changed it
-      showDiskError(...(e.disk.unchanged
+      showMessage(...(e.disk.unchanged
         ? ["Not saved", [`${e.message} Nothing was saved${e.disk.existed ? ", and the old file is unchanged" : ""}.`,
           `${kept} ${e.disk.advice}, then save again.`]]
         : ["Save failed", [`${e.message} The old file could not be put back and may be damaged.`,
@@ -1818,11 +1847,19 @@ async function loadAccount() {
       await api("/api/auth/password", {
         method: "POST",
         body: JSON.stringify({ current_password: cur.value, new_password: np.value, confirm_password: cp.value }),
+        confirmed: (r) => r.ok === true && typeof r.user === "string",
       });
       buttonNote(state, "Password Updated ✓");
       toast("Password changed", "ok");
       cur.value = np.value = cp.value = "";
     } catch (e) {
+      if (e.unconfirmed) {
+        buttonNote(state, "⚠ Change Not Confirmed");
+        showMessage("Password change not confirmed", [notKnown("your password was changed"),
+          "Select Change Password again. If it then says “Current password is incorrect”, the new password is probably already in place.",
+          "Do not sign out before you know which password works. You can test it by signing in in a private window."], saveBtn);
+        return;
+      }
       // Without an answer, or with one that a proxy made up, there is no message for the user.
       const known = e.status < 500 && e.message !== `HTTP ${e.status}`;
       const msg = known ? e.message : "Something went wrong. Please try again, or check the container log.";
@@ -1877,14 +1914,23 @@ window.addEventListener("hashchange", () => {
   if (TAB_IDS.includes(h)) showTab(h);
 });
 
+const DOCKER_DONE = { start: ["Start", "started"], stop: ["Stop", "stopped"], restart: ["Restart", "restarted"] };
 document.addEventListener("click", async (ev) => {
-  const t = ev.target;
-  if (t.dataset.docker) {
+  const t = ev.target, action = t.dataset.docker;
+  if (action) {
     try {
-      const res = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: t.dataset.docker }) });
-      toast(res.ok ? `${t.dataset.docker} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
+      const res = await dockerAction(action);
+      toast(res.ok ? `${action} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
       setTimeout(loadDockerStatus, 1500);
-    } catch (e) { toast("Docker action failed: " + e.message, "err"); }
+    } catch (e) {
+      if (e.unconfirmed) {
+        const [label, done] = DOCKER_DONE[action];
+        showMessage(`${label} not confirmed`, [notKnown(`the game server was ${done}`),
+          "Check the server status on the Dashboard before you try again."
+          + (action === "restart" ? " Another restart disconnects anyone connected." : "")], t);
+        setTimeout(loadDockerStatus, 1500);
+      } else toast("Docker action failed: " + e.message, "err");
+    }
   }
   if (t.id === "btn-results-go") showTab("results");
 });
