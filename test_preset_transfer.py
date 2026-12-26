@@ -614,6 +614,14 @@ class PresetTransferTest(AppTest):
         self.assertEqual(self.apply("source").status_code, 404)
         self.assertEqual(self.log_lines(), lines)
 
+    def test_the_log_names_the_deleted_file_and_not_the_address(self):
+        self.assertEqual(self.save_as("a b").status_code, 200)  # takes a-b.json
+        lines = self.log_lines()
+        self.assertEqual(self.client.delete("/api/presets/a%0Ab").status_code, 200)
+        new = self.log_lines()[len(lines):]
+        self.assertEqual(len(new), 1, new)
+        self.assertTrue(new[0].endswith("tester | deleted preset — a-b"), new)
+
     def test_new_name_saves_and_empty_name_is_still_refused(self):
         self.assertEqual(self.save_as("日本").status_code, 200)  # takes preset.json
         self.assertEqual(self.save_as("another").status_code, 200)
