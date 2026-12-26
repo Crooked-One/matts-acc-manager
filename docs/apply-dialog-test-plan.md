@@ -21,7 +21,7 @@ python3 docs/qa_server.py stop
 **To stop the fake game server**, run this in the page. `action: "start"` or a `reset` brings it back:
 
 ```js
-await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "stop" }) })
+await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "stop" }), confirmed: (r) => r.ok })
 ```
 
 ## 2. Check first
@@ -413,15 +413,15 @@ for (const answer of [ONLY, NO, YES]) {
 // An answer that cannot be read stops the import. An older preset with this name is not applied.
 let n = 0;
 for (const [id, path, how, want, end] of [
-  ["check, unreadable", CHECK, unreadable, [], "The server's reply could not be read"],
-  ["check, lost", CHECK, lost, [], "Failed to fetch"],
-  ["save, unreadable", IMPORT, unreadable, ["presets", "log"], "The server's reply could not be read. The preset may have been saved. Nothing was applied and the server was not restarted."],
-  ["save, lost", IMPORT, lost, ["presets", "log"], "Failed to fetch. The preset may have been saved. Nothing was applied and the server was not restarted."],
+  ["check, unreadable", CHECK, unreadable, [], "Import failed: The server's reply could not be read"],
+  ["check, lost", CHECK, lost, [], "Import failed: Failed to fetch"],
+  ["save, unreadable", IMPORT, unreadable, ["presets", "log"], "Import not confirmed: The server's reply could not be read. The preset may have been saved. Nothing was applied and the server was not restarted. Select Cancel and look for it in the list before you import again."],
+  ["save, lost", IMPORT, lost, ["presets", "log"], "Import failed: Failed to fetch. The preset may have been saved. Nothing was applied and the server was not restarted."],
 ]) {
   await tidy(); await open("presets"); was = await state();
   await fillImport("u" + ++n); answerLost(path, how); await choose("Import");
   if (path === IMPORT) await choose(YES);
-  t(`F3 ${id}: back in the form`, ["Import preset", "Import failed: " + end], [title(), error()]);
+  t(`F3 ${id}: back in the form`, ["Import preset", end], [title(), error()]);
   t(`F3 ${id}: not applied, no restart`, want, await changed(was));
 }
 

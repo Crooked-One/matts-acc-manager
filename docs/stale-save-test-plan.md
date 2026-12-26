@@ -643,13 +643,18 @@ loseAnswer("PUT", SAVE, dropped); await pressSave("event"); fetch = realFetch;
 t("F2 the answer is lost: reported as failed, and written", ["⚠ Connection lost", 30], [beside("event"), cfg("event").ambientTemp]);
 type("event", "rain", "0.5"); await pressSave("event");
 t("F2 saving again, with another edit: no question", ["Saved ✓", "no dialog", 0.5], [beside("event"), title(), cfg("event").rain]);
-type("event", "ambientTemp", "31"); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
-t("F3 an unreadable good answer counts as saved", ["Saved ✓", 31], [beside("event"), cfg("event").ambientTemp]);
+type("event", "ambientTemp", "31"); toast(""); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
+t("F3 an unreadable good answer: not known, although it was written", ["⚠ Save Not Confirmed", "Save not confirmed", "", 31], [beside("event"), title(), toastText(), cfg("event").ambientTemp]);
+if (asked()) dialog();
+await pressSave("event");
+t("F3 saving again, without an edit, asks nothing", ["Saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "32"); await pressSave("event");
-t("F3 the next save asks nothing", ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
+t("F3 nor does the next save, with an edit", ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "33"); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
+if (asked()) dialog();
 elsewhere("event", (v) => { v.track = "spa"; }); type("event", "ambientTemp", "34"); await pressSave("event");
-t("F3 unless something newer would be undone", [THEIRS, "Track: Monza → Spa", YOURS, "Ambient Temperature (°C): 33 → 34"], compared());
+t("F3 unless something newer would be undone. The own value counts as newer too, once it is typed over (the known cost)",
+  [CONFLICTS, "Ambient Temperature (°C): 32 → 33 elsewhere / 32 → 34 yours", THEIRS, "Track: Monza → Spa"], compared());
 await fresh("event", EVENT); type("event", "ambientTemp", "30");
 answerWith("PUT", SAVE, reply(404, { detail: "Not Found" })); await pressSave("event"); fetch = realFetch;
 t("F4 a server without the check: not saved", ["⚠ Not Found", 24, "30"], [beside("event"), cfg("event").ambientTemp, field("event", "ambientTemp").value]);
@@ -678,7 +683,8 @@ t("F7 saving again can ask again, and your saved change is no longer listed", [C
 await choose(LOAD);
 t("F7 choosing again does no harm", [[], ["18", ""]], [diff({ ...NEWER, metaData: "" }, cfg("event")), edits()]);
 await example(); loseAnswer("PUT", SAVE, garbled); await choose(UNCONFLICTED); fetch = realFetch;
-t("F7 an unreadable good answer counts as carried out", ["⚠ Partly Saved", ["18", ""]], [beside("event"), edits()]);
+t("F7 an unreadable good answer: not known, although it was written, and the edits are kept", ["⚠ Save Not Confirmed", "Save not confirmed", ["30", ""], []], [beside("event"), title(), edits(), diff({ ...NEWER, metaData: "" }, cfg("event"))]);
+if (asked()) dialog();
 
 // Saved, but the tab cannot be read afterwards.
 for (const [what, act, said] of [["with a conflict", example, "Some of your changes were not saved"],

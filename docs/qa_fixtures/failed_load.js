@@ -133,16 +133,17 @@ for (const tab of TABS) {
   setCfg(tab, was);
 }
 
-// A11: api() itself. Only a request that reads data needs a readable reply; after a write there
-// is nothing to read, and the write was carried out.
+// A11: api() itself. A good status with a reply that is not JSON is an error for every request. After
+// a write it is marked `unconfirmed`, and has no status: the write was carried out or not.
 const said = (path, opts) => api(path, opts).then((v) => `returned ${JSON.stringify(v)}`, (e) => e.message);
+const marks = (path, opts) => api(path, opts).then(() => "no error", (e) => [e.message, e.unconfirmed === true, "status" in e]);
 for (const opts of [undefined, { method: "GET" }]) {
   answer("/api/x", 200, "<html></html>");
   t(`A11 OK reply that is not JSON, ${opts ? "GET" : "no method"}`, "The server's reply could not be read", await said("/api/x", opts));
 }
 for (const method of ["POST", "PUT", "DELETE"]) {
   answer("/api/x", 200, "<html></html>", method);
-  t(`A11 OK reply that is not JSON, ${method}`, "returned {}", await said("/api/x", { method }));
+  t(`A11 OK reply that is not JSON, ${method}`, ["The server's reply could not be read", true, false], await marks("/api/x", { method }));
   answer("/api/x", 500, "Internal Server Error", method);
   t(`A11 error reply that is not JSON, ${method}`, "HTTP 500", await said("/api/x", { method }));
 }
@@ -167,16 +168,18 @@ const EVENT = { track: "monza", ambientTemp: 24, cloudLevel: 0.3, rain: 0.1, wea
   sessions: [{ sessionType: "Q", dayOfWeekend: 2, hourOfDay: 10, sessionDurationMinutes: 15, timeMultiplier: 1 }] };
 const temp = () => body("event").querySelectorAll("input").find((i) => i.dataset.key === "ambientTemp");
 
-// A12: a save that worked, with a reply that cannot be read, is not reported as failed.
+// A12: a save that worked, with a reply that cannot be read, is reported neither as saved nor as failed.
 setCfg("event", EVENT);
 await open("event");
 t("A12 typed", true, edit(temp(), "31"));
 loseReply(get("event") + "/save", "PUT");
-t("A12 unreadable reply to a save", ["Saved ✓", "event saved"], [await save("event"), toastText()]);
+toast("");
+t("A12 unreadable reply to a save", ["⚠ Save Not Confirmed", "", "Save not confirmed"], [await save("event"), toastText(), document.querySelector("dialog h2")?.textContent]);
 recover();
+dialog(); // or A13 finds its buttons in this one
 t("A12 it was the reply to the save that was lost", 1, repliesLost);
 t("A12 the save was written", 31, cfg("event").ambientTemp);
-t("A12 the form keeps the saved value", "31", String(temp().value));
+t("A12 the form keeps the value", "31", String(temp().value));
 
 /* Apply a preset without a restart: answer the question with "No, Apply Only". */
 async function applyOnly(p) {
@@ -194,9 +197,11 @@ await open("event");
 showTab("presets"); // where Apply is pressed
 await settle();
 loseReply("/api/presets/source/apply", "POST");
+toast("");
 await applyOnly({ file: "source", name: "source" });
 recover();
-t("A13 not reported as failed", true, toastText().startsWith("Applied "));
+t("A13 reported neither as applied nor as failed", ["Apply not confirmed", ""], [document.querySelector("dialog h2")?.textContent, toastText()]);
+dialog();
 t("A13 the server wrote the files", "spa", cfg("event").track);
 showTab("event");
 await settle();
