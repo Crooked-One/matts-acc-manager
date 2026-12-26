@@ -29,7 +29,7 @@ Changes no tracked file, runs no test suite and makes no commit. The plan goes i
   2. **every file that may change**, with the reason
   3. what stays where it is, and tempting changes that are left out
   4. the behaviours at risk, each with the test that covers it (Python file, or plan and group), or "missing". These tests are the impacted areas that later steps run
-  5. the browser steps for QA: at most eight
+  5. what QA must check by hand in the browser, because no script can: at most three
   6. lines in `CLAUDE.md`, skills and documents that will no longer be true
   7. whether it can go to the parent project as it is
 - If the target needs more than one change, plan the one with the best ratio of benefit to risk and list the others as possible later runs.
@@ -81,7 +81,7 @@ A new worker, which has done no other step. Say so: "You did not make this chang
 - Give it the base commit, the commit to test and the plan.
 - Run the tests of the impacted areas. For a split, run the move check from "Change" again; copy it into the brief.
 - Read `git diff <base>` for the tests, plans and `docs/qa_*`: no check may expect something else, or have been removed or loosened.
-- In a real browser, on the test copy: the tabs that use the changed code open without a console error (for a split of a script, every tab, because load order affects them all), then the plan's browser steps, with the changed part at desktop width and at 375 px. The command-line checks have no layout or keyboard, so only this shows them.
+- In a real browser, on the test copy: the tabs that use the changed code open without a console error (for a split of a script, every tab, because load order affects them all), then the plan's steps by hand. Do not repeat scripted steps.
 - Try up to three cases that the plan does not name.
 - For anything wrong, check whether the base commit does the same.
 - No fixes and no commits. Details go in `.claude/run/qa.md`.

@@ -468,17 +468,17 @@ PY
 | W10 | Presets: Apply on Source Preset with Race Rules opened and unchanged. Then with On chosen and not saved | The question names no tab the first time, and Race Rules the second time |
 | W11 | Read the console messages | No errors |
 
-Then the browser steps of the older plans that this change touches, most relevant first:
+Then the browser steps of the older plans that this change touches, most relevant first. Group M of each plan runs them: `python3 docs/qa_run.py checks docs/<name>-test-plan.md M`.
 
-| Plan | IDs | Why |
-| --- | --- | --- |
-| `track-car-lists-test-plan.md` | W1, W5, W6, W8, W10 | Save unchanged in the browser, a form built from the text, widths |
-| `config-validation-test-plan.md` | F11, F12, F4, F13 | Save each form unchanged, "Save anyway?", the form after a repair |
-| `stale-save-test-plan.md` | W1, W2, W10, W11, W18 | What counts as the user's change, the tab after the dialog, labels of the Entry List |
-| `entry-list-settings-test-plan.md` | W6, W8, W9 | The Entry List form is collected in the changed function |
-| `value-ranges-test-plan.md` | W3, W6, W9 | Saving a form, hints on the Server tab, the warning on a phone |
-| `apply-dialog-test-plan.md` | W9 | Unsaved changes in a tab |
-| `failed-load-test-plan.md` | W2 | The form after Try Again |
+| Plan | Why |
+| --- | --- |
+| `track-car-lists` | Save unchanged in the browser, a form built from the text, widths |
+| `config-validation` | Save each form unchanged, "Save anyway?", the form after a repair |
+| `stale-save` | What counts as the user's change, the tab after the dialog, labels of the Entry List |
+| `entry-list-settings` | The Entry List form is collected in the changed function |
+| `value-ranges` | Saving a form, the warning on a phone. **By hand:** W6, a hint on the Server tab |
+| `apply-dialog` | Unsaved changes in a tab |
+| `failed-load` | The form after Try Again |
 
 ## 5. What this plan cannot cover
 

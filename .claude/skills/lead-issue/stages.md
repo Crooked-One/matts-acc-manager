@@ -64,8 +64,8 @@ Send the user's changes to the same worker. When the user approves, record it yo
 Always a new worker, never the one that wrote the design: whoever designs a feature tests what they had in mind. It comes before Build because a check written after the code tends to repeat what the code does.
 
 - Use `plan-feature`, job "Write the tests". Name the design and its commit, and quote the words with which the user approved it. Without them, do not start this stage.
-- List what the tests must cover, starting with the central check, and any test problems the design stage reported. With a user experience document, that includes its exact texts and its regression list.
-- The worker checks only its own work: its new and corrected checks, once, on the unchanged app. No other tests, no browser and no QA pass; Build and QA do those. It writes the browser steps for QA.
+- List what the tests must cover, starting with the central check, the steps by hand in older plans that the change touches, and any test problems the design stage reported. With a user experience document, that includes its exact texts and its regression list.
+- The worker checks only its own work: its new and corrected checks, once, on the unchanged app. No other tests and no QA pass; Build and QA do those.
 - It reports problems in the design and does not redesign.
 - No code in `app/`.
 - **Done:** the Python tests, test plan, test data and corrected older checks are committed, and the report says which checks fail on the unchanged app and why, which pass and what they guard, and any design problems.
@@ -80,8 +80,8 @@ Always a new worker, never the one that wrote the design or the tests.
 - Say which files in `app/` are expected to change.
 - The worker writes the code only and makes the failing checks pass without changing what a check expects. If a check looks wrong, it leaves it failing, finishes the rest and reports it with evidence.
 - Read the diff afterwards as a reviewer would, including how it meets the code around it.
-- No browser. Report which browser checks of older plans touch the changed code, by plan and ID.
-- **Done:** the code is committed, the Python tests and command-line checks of the impacted areas are at 0 failed, apart from checks reported as wrong, and the report has any difference from the design.
+- No browser by hand. Report which steps by hand in older plans touch the changed code, by plan and ID.
+- **Done:** the code is committed, the Python tests and check groups of the impacted areas are at 0 failed, apart from checks reported as wrong, and the report has any difference from the design.
 
 If the design turns out to be wrong or incomplete, the worker corrects small things that follow from what the user approved, in the design too, and lists them. If a correction would change what the user approved, it stops and reports, and you tell the user.
 
@@ -95,9 +95,9 @@ Always a new worker, never one that wrote the design, the tests or the code.
 
 - Say so: "You did not write this code. Do not treat earlier passing results as evidence."
 - Give the commit to test, the commit before the change, and the test plan. It stands alone. Give the user experience document too, if there is one: QA compares the app with it, because a test plan can repeat a mistake of the design.
-- Run the Python tests and command-line checks of the impacted areas, then every browser check of this feature's plan.
-- Then the browser checks of older plans that you name, by plan and ID: at most ten, chosen from the build report for touching the changed code. If one fails, the worker may run others near it. The rest are reported in one line as not run.
-- Try up to ten cases in the impacted areas that the plan does not cover. Suggest some that suit the change: saving twice quickly, switching tabs or views during a save, a refused save followed by a corrected one, an expired login, damaged files, phone width.
+- Run the Python tests and check groups of the impacted areas, then do what this feature's plan leaves to eyes and hands. Do not repeat scripted steps by hand.
+- Then the steps by hand in older plans that you name, by plan and ID: at most ten, chosen from the build report. The rest are reported in one line as not run.
+- Try up to ten cases in the impacted areas that the plan does not cover, in the browser where they show there. Suggest some that suit the change: saving twice quickly, switching tabs or views during a save, a refused save followed by a corrected one, an expired login, damaged files, phone width.
 - For anything wrong, check whether the earlier commit does the same, so new problems are kept apart from old ones.
 - List issues already filed, so they are not reported again.
 - Report, do not fix. No commits. Details go in `.claude/run/qa.md`. Older plans ask for `.qa/report.md`, but cleaning up deletes that folder.
@@ -105,7 +105,7 @@ Always a new worker, never one that wrote the design, the tests or the code.
 
 **On the small route:** the tests of the impacted areas, a look in the browser at each thing that changed, and two or three extra cases. A label change does not need a full QA run.
 
-**Recheck after a fix:** a new worker with a narrow brief: the problems, the fix commits, the code they touch, and the tests of the areas the fix impacts. Try to break the fix, in the browser where it shows there, and do not repeat the full browser run.
+**Recheck after a fix:** a new worker with a narrow brief: the problems, the fix commits, the code they touch, and the tests of the areas the fix impacts. Try to break the fix, in the browser where it shows there, and do not repeat QA's exploration.
 
 ## Fix
 

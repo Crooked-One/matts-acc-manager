@@ -815,64 +815,25 @@ JS
 
 ## 4. Browser tests
 
-The command line already covers what the forms read and write. This section confirms the central check in a real browser and covers what only a browser shows. Run `python3 docs/qa_server.py reset track_car_lists` first, open `http://127.0.0.1:8390/`, sign in, and keep the Browser pane visible.
+The command line already covers what the forms read and write. This section confirms the central check in a real browser and covers what only a browser shows. A script does W1 to W3, W5, W6, W8, W10 and W11. They are in [track_car_lists.py](qa_steps/track_car_lists.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py track_car_lists W3`) and look at `.qa/shots/FAIL-W3.png`.
+
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset track_car_lists && python3 docs/qa_browser.py track_car_lists
+```
+
+After each step the script also checks that the console has no errors, apart from the 422 of the refused saves in W6 and W11. There are no pictures to look at.
+
+W8 expects tables 520 wide, and the driver tables of the Entry List wider than 900 in a box of their own (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, and long names must not make it wider. In table cells the end of a long name is cut off (§6).
+
+Then, by hand: run `python3 docs/qa_server.py reset track_car_lists`, open `http://127.0.0.1:8390/`, sign in, and keep the Browser pane visible. W9 is about these rows only.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | Run `rm -rf .qa/before && cp -R .qa/data/cfg .qa/before`, reload the page, run snippet 1 in it, then the comparison below | The snippet returns `Saved ✓` five times and `PWN: "undefined"`. Five PASS lines. |
-| W2 | Balance of Performance: set the car list of the first row to Ford Mustang GT3 with `form_input`, click Save | `GET /api/config/bop` has `carModel` 36 in the first entry, as a number |
-| W3 | Set the same list to `99 (Custom Value)`, which is its last option, and click Save | 99 is back in the first entry, as a number |
 | W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (Custom Value)` is last and selected on the first card, and on no other card. |
-| W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (Custom Value)`. Its options no longer include the HTML text. |
-| W6 | Race Weekend, Advanced JSON: delete the `track` line and Save. Accept the question. | Dialog "Not saved" with "Race Weekend — track: is missing…". The text stays in the editor. The file still has a track. |
 | W7 | Dashboard, after `python3 docs/qa_server.py game join "Driver1 Test" 1 99` | (changed by issue #51) Within 10 seconds Driver1 Test is listed with the chip "Car model 99", and nobody else. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
-| W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide, except the driver tables of the Entry List, which are wider than 900 and scroll in their own box (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
-| W9 | Read the console messages | No errors, apart from the 422 of W6 |
-| W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "Saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
-| W11 | Race Weekend, Advanced JSON: set `"track": 7`, move to Save with Tab, press Enter. In the dialog press Escape. Set a valid track and save again. | Dialog "Not saved". After Escape the text is still there and the focus is on Save. The second save works. Reload the page afterwards. |
-
-Snippet 1:
-
-```js
-window.qaWait = (ms) => new Promise((r) => setTimeout(r, ms));
-const said = {};
-for (const id of ["settings", "event", "eventRules", "entrylist", "bop"]) {
-  showTab(id);
-  while (!document.querySelector(`#body-${id} .save-bar`)) await qaWait(50);
-  document.querySelector(`#body-${id} .save-bar button`).click();
-  const state = document.querySelector(`#body-${id} .save-bar .muted`);
-  for (let i = 0; i < 100 && /^(Saving…)?$/.test(state.textContent); i++) await qaWait(50);
-  said[id] = state.textContent;
-}
-({ said, PWN: typeof window.PWN, images: document.querySelectorAll("#main img").length })
-```
-
-Comparison for W1 (for the prototype, run it in `.qa/proto`):
-
-```bash
-. .qa/env.sh; for n in settings event eventRules entrylist bop; do t "W1 $n" "$(python3 -c 'import json,sys; print(json.dumps(json.loads(open(sys.argv[1],"rb").read().decode("utf-16")),sort_keys=True))' .qa/before/$n.json)" "$(python3 -c 'import json,sys; print(json.dumps(json.loads(open(sys.argv[1],"rb").read().decode("utf-16")),sort_keys=True))' .qa/data/cfg/$n.json)"; done
-```
-
-Snippet 2:
-
-```js
-const seen = [];
-for (const id of ["dashboard", "settings", "event", "eventRules", "entrylist", "bop"]) {
-  showTab(id);
-  await new Promise((r) => setTimeout(r, 700));
-  const page = document.documentElement;
-  seen.push({ id, sideways: page.scrollWidth > page.clientWidth, tables: [...document.querySelectorAll(`#tab-${id} table`)].map((t) => t.offsetWidth) });
-}
-seen
-```
-
-Snippet 3:
-
-```js
-const f = window.fetch;
-window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === "PUT") await new Promise((d) => setTimeout(d, 6000)); return r; };
-"slow"
-```
+| W9 | Read the console messages | No errors |
 
 ## 5. What this plan cannot cover
 

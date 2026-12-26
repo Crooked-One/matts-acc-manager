@@ -511,47 +511,30 @@ JS
 
 ## 4. Browser tests
 
-Only what the command line cannot show. Run `reset entry_list_settings` first and open Entry List. For 375 px use `resize_window` with the preset mobile, then reload.
+Only what the command line cannot show.
+
+### M. In a real browser
+
+A script does W4 and W6 to W10 in a real browser. They are in [entry_list_settings.py](qa_steps/entry_list_settings.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. The script also checks the console after every step. After a failure, run that step alone (`python3 docs/qa_browser.py entry_list_settings W8`) and look at `.qa/shots/FAIL-W8.png`.
+
+```sh
+python3 docs/qa_server.py reset entry_list_settings && python3 docs/qa_browser.py entry_list_settings
+```
+
+The script chooses Off in W6 by typing "of", not with the arrow keys: on a Mac they open a menu that a hidden Chrome cannot show. It does not look at the tips on a phone, where they may be cut off (#29).
+
+### By hand
+
+Run `reset entry_list_settings` first and open Entry List.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
 | W1 | Look at cars 1 and 2, and hover the triangle of car 1, driver 2 | A yellow triangle with a dark exclamation point at the left of each driver without a Steam ID: driver 2 of car 1, both drivers of car 2. The tooltip says "No Steam ID: the server cannot recognize this driver." and opens to the right |
 | W2 | Car 3: look left of the Steam ID. Run `getComputedStyle(document.querySelectorAll("#entrylist-entries > *")[2].querySelector('[data-role="noId"]')).display`. Then put the focus in Server Admin of that car and press Tab until the focus is in Steam64 ID | No triangle. The result is `none`. The focus passes the header hints and never stops on something invisible before the Steam ID |
 | W3 | Car 3: note `getBoundingClientRect().left` of the Steam ID field. Clear the field, look, read the position again, type `S3` again | The triangle appears as soon as the field is empty and goes with the first character. The position never changes |
-| W4 | Car 2, driver 1 (the first row): show the tooltip by hover, then by focus with Tab, then after a click elsewhere by clicking the icon | The whole text can be read each time. It may cover the table header (§5.4). It closes when the pointer or the focus leaves |
 | W5 | Add a driver to car 3. Type a first name, clear it again | No triangle on the empty row, a triangle with the name, none after clearing |
-| W6 | Car 3, keyboard only: Tab to Override Custom Car Model, choose Off with the arrow keys; Tab to Override Driver Info, press Space; Tab to Nationality, type "ger". Save and reload | The line about unused names goes when the box is ticked. After the reload: Off, ticked, Germany, and no field of the other cars has changed |
-| W7 | Show the tips of Override Custom Car Model, Override Driver Info and the Nationality header | Each can be read at full width. On a phone, or at the edge of a driver table that scrolls, they may be cut off at the side, which is #29 |
-| W8 | Run snippet 1 at 375, 768, 800, 1024, 1280 and 1440 px wide. At 375 and 768 px also scroll the table of car 1 sideways, and show the tooltip of car 2, driver 1 as in W4 | `cut` is empty, `outOfCard` and `sideways` are 0 at every width. The table scrolls inside its card up to 1024 px and fits from 1280 px. At 375 px it is wider than 900. The tooltip is complete at both widths, and the fields do not move when it opens |
-| W9 | Race Weekend: look at session 1. Type 12 as its hour, Save, reload | Hour, duration and multiplier were empty and said "not set". Now the hour is 12 and the other two still say "not set" |
-| W10 | Presets, Preview on One Change and on Many Changes, at normal width and at 375 px | One line `Entry 1 › Driver 1 › Nationality`, Argentina → Germany. Many Changes ends with "…and N more" and the number of changes. `<b>` is shown as text. Long lines, old values included, wrap inside the box: snippet 2 gives 0 for Many Changes at 375 px |
 | W11 | Export One Change, import the file as `copy`, choose Yes, Apply and Restart. Open Entry List | The download holds `"nationality": 2`. Car 1, driver 1 shows Germany; car 2 still shows `-1 (Custom Value)`; the ticks of Server Admin are off |
-| W12 | Read the console messages | No errors |
-
-Snippet 1. It puts a full Steam ID and ordinary names in the first row, without saving; reload afterwards:
-
-```js
-(() => {
-  const row = document.querySelector("#entrylist-entries tbody tr"), table = row.closest("table");
-  const card = document.querySelector("#entrylist-entries > *"), main = document.querySelector("main"), page = document.documentElement;
-  const cut = Object.entries({ playerID: "S76561198888888888", firstName: "Christopher", lastName: "Fittipaldi", shortName: "FIT" }).filter(([role, value]) => {
-    const input = row.querySelector(`[data-role="${role}"]`);
-    input.value = value;
-    return input.scrollWidth > input.clientWidth;
-  }).map(([role]) => role);
-  let box = table; // the part that can be seen: the table, or the box it scrolls in
-  if (getComputedStyle(table.parentElement).overflowX === "auto") box = table.parentElement;
-  return { cut, table: table.offsetWidth, box: box.clientWidth,
-    outOfCard: Math.max(0, Math.round(box.getBoundingClientRect().right - card.getBoundingClientRect().right)),
-    sideways: Math.max(page.scrollWidth - page.clientWidth, main.scrollWidth - main.clientWidth) };
-})()
-```
-
-Snippet 2, with the preview of Many Changes open. How many pixels its text sticks out of the box:
-
-```js
-(() => { const box = document.querySelector(".preset-diff"); return box.scrollWidth - box.clientWidth; })()
-```
+| W12 | Read the console messages after these steps | No errors |
 
 ## 5. What this plan cannot cover
 

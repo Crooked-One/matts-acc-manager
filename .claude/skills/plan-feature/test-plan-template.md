@@ -52,13 +52,23 @@ t "A1 live config untouched" "$before" "$(live)"
 
 ## 4. Browser tests
 
-Only what the command line cannot show: layout, focus, messages, keyboard, 375px width.
+Only what the command line cannot show. A script does the steps, in [<name>.py](qa_steps/<name>.py); do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py <name> W3`) and look at `.qa/shots/FAIL-W3.png`.
 
-<!-- To simulate choosing or dropping files, delay a request or capture a download,
-     copy the js blocks from section 4 of docs/preset-import-export-test-plan.md. -->
+<!-- <name> with underscores. For choosing files see docs/qa_steps/preset_import_export.py,
+     for delayed answers W10 in docs/qa_steps/track_car_lists.py. -->
 
-| ID | Do this | Expected |
-| --- | --- | --- |
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset <test_data> && python3 docs/qa_browser.py <name>
+```
+
+Look at these pictures in `.qa/shots/`, and at no others unless a check failed:
+
+| Picture | Expected |
+| --- | --- |
+
+By hand, because a hidden Chrome cannot do it: <steps with IDs, or nothing>. Then explore freely: that finds what no script looks for.
 
 ## 5. What this plan cannot cover
 
