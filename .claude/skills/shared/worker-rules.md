@@ -37,9 +37,11 @@ For everything else, choose a sensible default and list it in your report.
 
 Run the tests of what the change touches, and no others. Your brief names them. If the change reaches further than the brief says, add those tests and say so in your report.
 
-- **To find them,** list what changed with `git diff <base>`, then search `test_*.py`, `docs/*-test-plan.md` and `docs/qa_fixtures/` for the changed functions, routes, settings and texts, and for the tabs and modules that use them.
+- **To find them,** list what changed with `git diff <base>`, then search `test_*.py`, `docs/*-test-plan.md`, `docs/qa_steps/` and `docs/qa_fixtures/` for the changed functions, routes, settings and texts, and for the tabs and modules that use them.
 - **Python tests:** each file that tests a changed module or route, run by itself: `<python> test_config_rules.py`.
 - **Test plans:** the feature's own plan, and from other plans only the groups that exercise the changed code: `python3 docs/qa_run.py checks docs/<name>-test-plan.md [A B ...]`. Run one command at a time in a checkout, because they share `.qa/`.
+- **Browser steps:** a group "In a real browser" is a script. Run it like any other group, even if your brief says "no browser", which is about working by hand.
+- **Steps by hand in an older plan** that the change touches: the worker who writes the tests scripts them (Build, if there is no Tests stage), as step 4 of `plan-feature` says.
 - **Shared code,** such as `api()`, `el()` or `ConfigStore`: the areas that rely on the behaviour that changed.
 - **A new Python file, or a change to the map in `CLAUDE.md`:** also group A of `docs/stale-save-test-plan.md`.
 - If no test covers a changed part, say so under NOT TESTED.
@@ -72,4 +74,4 @@ UNEXPLAINED: anything odd you saw and could not account for
 PROBLEMS FOUND: ID, severity, new or existing, steps, expected and actual result, file and function
 ```
 
-Report failures and gaps as plainly as successes. If you did not have a browser, say which browser checks were not run.
+Report failures and gaps as plainly as successes. If Playwright or a browser is missing, do not install it: report those checks as NOT RUN.

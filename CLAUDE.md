@@ -33,6 +33,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 
 - For a change, run only the tests of the impacted areas: the Python test files of the changed modules, and the test plan groups that exercise the changed code.
 - Groups of a test plan: `python3 docs/qa_run.py checks docs/<name>-test-plan.md [A B ...]`. It prints only problems.
+- Browser steps are scripts too, in `docs/qa_steps/`, run by the plan's group M. One step alone: `python3 docs/qa_browser.py <name> W3`. Do not click through them.
 - Everything, only when the user asks for it: `python3 docs/qa_run.py all`.
 - One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin, which its `auth.json` holds. Use this for testing. Delete `.qa/data/auth.json` to see the first sign-in.

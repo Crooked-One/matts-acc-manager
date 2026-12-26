@@ -42,8 +42,8 @@ Approving the design covers Tests, Build and QA, up to the QA result, so do not 
 | How the app looks and behaves today, and the mock-up | User experience, in the browser |
 | The risky parts of the design, and what it breaks in older plans | Design, on the prototype |
 | The new and corrected checks on the unchanged app, where those of new behaviour must fail | Tests. Nothing else is run there |
-| The Python tests and command-line checks of the impacted areas, as `worker-rules.md` defines them | Build, and again in QA, because QA must not rest on the builder's word |
-| The finished change in the browser | QA |
+| The Python tests and check groups of the impacted areas, scripted browser steps included, as `worker-rules.md` defines them | Build, and again in QA, because QA must not rest on the builder's word |
+| The finished change by eye: the plan's pictures and steps by hand | QA |
 | Cases in the impacted areas that no plan covers | QA. This is where most real bugs were found, so do not trim it to save time |
 
 **Small route:** for a few lines with one obvious approach, skip the User experience, Design and Tests stages. There are no documents, so explain the change in the conversation: first what the user will see, then the cause, what changes in which functions, and what you decided against. Then ask for approval and end your turn. Do this even if the user has just told you to lead the issue. If you are unsure which route fits, take the full one.
@@ -67,7 +67,7 @@ Give every worker both a `model` and an `effort` when you start it. Without them
 | Build and QA on the small route | sonnet | medium | never: if it needs more, it is not a small route |
 | Parent PR | sonnet | medium | never |
 
-If only one stage gets more, make it QA: it is the only independent check of the finished change and the only one in a browser. Do not go above high or use another model unless the user asks. What the user says about levels goes before this table, for this issue only.
+If only one stage gets more, make it QA: it is the only independent check of the finished change. Do not go above high or use another model unless the user asks. What the user says about levels goes before this table, for this issue only.
 
 You run at the level the user started you with; opus at medium is enough. Do not change your own level unless the user asks.
 

@@ -68,13 +68,16 @@ Write the Python tests in `test_*.py`, and name a new file in `.github/workflows
 
 - **Take expected results from the approved user experience and the behaviour the design states**, not from its code blocks: a check copied from the code repeats its mistakes. Use the blocks only for names, such as functions and routes.
 - **Test each rule in one place.** Tables of values and what the API accepts, refuses or writes belong in the Python tests. The plan adds what those cannot show: forms, the running server, files damaged on disk, and one check per path that the rule is connected. Do not repeat a table from the Python tests.
-- Prefer command-line checks. One browser step can cost as much as dozens of them, so keep the browser for what only it can show.
+- Prefer command-line checks (`docs/qa_page.js` for forms and lists). What only a real browser shows, such as layout, focus, keyboard, widths and timing, is a step in `docs/qa_steps/<name>.py`, which `docs/qa_browser.py` runs; its docstring says how. Nobody clicks through such steps.
+  - Each step sets up its own data and runs alone and in any order. Measure instead of looking, and wait for conditions, not times. Run the file once with `--slow` to find reads that come too early.
+  - A failure says what was expected and what was found, so that nobody has to open a browser to understand it.
+  - By hand remain only what a hidden Chrome cannot do, such as native menus, and judging looks, from a few pictures the script takes. The plan names each picture and what to look for.
 - Put test data for the feature in `docs/qa_fixtures/<name>.py`, using underscores in the name. `preset_transfer.py` is an example. Start private values with `SECRET-` or `LIVE-`, so one search finds a leak.
 - Correct the older checks that the design contradicts, in plans and Python tests. Never loosen one so that it always passes.
 - Run your new and corrected checks once on the unchanged app: `python3 docs/qa_run.py checks <plan> [groups]`, and each Python test file you touched. Checks of new behaviour must fail for the expected reason, not because of a mistake in the check; a failed import counts only if the design adds that module. A check that already passes there proves nothing about the feature unless it guards existing behaviour or is paired with one that fails. That is enough proof of the checks: do not plant bugs to test them.
 - Leave out checks that fit only this change, such as "no other files changed" or "the test was added". They fail or prove nothing after the next one. Read the diff instead.
 - Say what the plan cannot cover, such as real hardware or other browsers.
-- Commit the tests, the plan, its test data and the corrected older checks. Do not run other tests or open a browser: Build and QA do that.
+- Commit the tests, the plan, its test data and the corrected older checks. Do not run other tests or try the app by hand: Build and QA do that.
 
 ## 5. Put the code in
 
@@ -85,8 +88,8 @@ python3 docs/qa_server.py restart
 
 1. Apply the design rather than retyping its code, and write the parts it only describes. The restart matters: a test copy that is still running keeps the old backend.
 2. Read the diff as a reviewer would.
-3. Run the Python tests and command-line checks of the impacted areas. Fix the cause of a failure, and correct the design where it was wrong. Do not change what a check expects: if one looks wrong, leave it failing and report it with evidence.
-4. Leave the browser steps to QA, and say that they were not run.
+3. Run the Python tests and check groups of the impacted areas, scripted browser steps included. Fix the cause of a failure, and correct the design where it was wrong. Do not change what a check expects: if one looks wrong, leave it failing and report it with evidence.
+4. Leave the pictures and the steps by hand to QA, and say that they were not done.
 
 ## 6. Finish
 
