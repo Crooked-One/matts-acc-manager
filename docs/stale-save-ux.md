@@ -4,13 +4,11 @@ Status: approved by the user on 2026-12-22. Written against commit `f6f814a` on 
 
 **In short:** if a save would undo a newer change, nothing is saved. A dialog shows what changed elsewhere, what you changed, and where the two conflict. One button saves everything that does not conflict. All other saves work as today.
 
-**The core is sections 1, 2, 3.1, 3.2 and 8.** The rest is reference for the technical design and the test plan. This document does not choose how it is built.
+Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The mock-up of the dialog, the comparisons with the app before this change, section 3.6 and the other removed text are in git: `git show b04414c:docs/stale-save-ux.md`.
 
 ## 1. The problem
 
-A config tab shows the settings as they were when it was loaded. Save writes the whole file, not only what the user changed. If the file changed in between, Save puts all the old values back. It says "saved ✓", and nobody is told.
-
-**Seen in two browser windows on the test copy.** Both show Race Weekend with Monza and 24 °C. Window A saves Spa. Window B changes only the temperature to 30 and saves. The server now has Monza and 30 °C. The race runs on the wrong track.
+A config tab shows the settings as they were when it was loaded. Before this feature, Save wrote the whole file, not only what the user changed. If the file changed in between, Save put all the old values back. It said "saved ✓", and nobody was told.
 
 When it happens, most important first:
 
@@ -23,12 +21,12 @@ When it happens, most important first:
 
 ## 2. Today and in future
 
-| Situation | Today | In future |
-| --- | --- | --- |
-| Someone changed the track. You change the temperature and save | The track goes back. "saved ✓" | The dialog opens. **Save Unconflicted Changes** gives Spa and 30 in one click |
-| Someone set the temperature to 18. You set it to 30 and save | 30. Nobody learns about the 18 | The dialog shows a conflict, and you choose |
-| A preset was applied elsewhere. You select Save without having changed anything | The preset's values are undone | The dialog opens and says that you have no unsaved changes |
-| Nobody else changed anything, or someone made the same change as you | Saved | Saved, no question |
+| Situation | What happens |
+| --- | --- |
+| Someone changed the track. You change the temperature and save | The dialog opens. **Save Unconflicted Changes** gives Spa and 30 in one click |
+| Someone set the temperature to 18. You set it to 30 and save | The dialog shows a conflict, and you choose |
+| A preset was applied elsewhere. You select Save without having changed anything | The dialog opens and says that you have no unsaved changes |
+| Nobody else changed anything, or someone made the same change as you | Saved, no question |
 
 ## 3. What changes on screen
 
@@ -38,41 +36,14 @@ A new dialog, and friendly names in a preset's Preview.
 
 It opens after Save, instead of saving. It looks like the Apply dialog.
 
-```
-+----------------------------------------------------------------+
-| NOT SAVED: RACE WEEKEND HAS CHANGED                            |
-|                                                                |
-| These settings were changed somewhere else after this tab      |
-| loaded them. Nothing has been saved yet.                       |
-|                                                                |
-| +------------------------------------------------------------+ |
-| | CONFLICTS: CHANGED IN BOTH PLACES                          | |
-| | Ambient Temperature (°C)    24 → 18  [elsewhere]           | |
-| |                             24 → 30  [yours]               | |
-| | CHANGED ELSEWHERE                                          | |
-| | Track                       Monza → Spa                    | |
-| | Post-Race (s)               60  [new]                      | |
-| | YOUR CHANGES                                               | |
-| | Meta Data                   League → —  [removed]          | |
-| +------------------------------------------------------------+ |
-|                                                                |
-| Save Unconflicted Changes adds your changes to the newer       |
-| settings. Check that they fit together. Conflicts keep the     |
-| newer value, and yours is discarded.                           |
-|                                                                |
-| ⚠ Load Newer Settings discards your changes and shows the      |
-| newer settings.                                                |
-|                                                                |
-| ⚠ Save Anyway saves this tab as it is and undoes the newer     |
-| changes shown here. A copy of the replaced file is kept in     |
-| cfg-backups.                                                   |
-|                                                                |
-| [Save Unconflicted Changes] [Load Newer Settings]              |
-| [Save Anyway] [Cancel]                                         |
-+----------------------------------------------------------------+
-```
+On a desktop screen the four buttons fit in one row. What each button gives in this example, Race Weekend:
 
-On a desktop screen the four buttons fit in one row. What each button gives in this example:
+| Setting | This tab loaded | Changed elsewhere | Yours |
+| --- | --- | --- | --- |
+| Track | Monza | Spa | Unchanged |
+| Ambient Temperature (°C) | 24 | 18 | 30 |
+| Post-Race (s) | Not set | 60 | Unchanged |
+| Meta Data | League | Unchanged | Removed |
 
 | Button | Track | Post-Race | Meta Data | Temperature | Your edits |
 | --- | --- | --- | --- | --- | --- |
@@ -89,36 +60,45 @@ On a desktop screen the four buttons fit in one row. What each button gives in t
 - **A list counts as one setting**: the sessions, the cars of the entry list, or the rows of Balance of Performance. If both sides changed it, the whole list is a conflict. An edit can then never land on the wrong car.
 - **Names and values are those of the form**: "Ambient Temperature (°C)", "Entry 2 › Driver 1 › Nationality". Section 3.3 has the details.
 
+The texts of the dialog in this example:
+
+- Title: "Not saved: Race Weekend has changed"
+- First text: "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet."
+- Groups: "Conflicts: Changed in Both Places", "Changed Elsewhere", "Your Changes". Tags: "elsewhere", "yours", "new", "removed"
+- "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together. Conflicts keep the newer value, and yours is discarded."
+- "⚠ Load Newer Settings discards your changes and shows the newer settings."
+- "⚠ Save Anyway saves this tab as it is and undoes the newer changes shown here. A copy of the replaced file is kept in cfg-backups."
+
 ### 3.2 Afterwards
 
 The tab always shows what is now in the file, except after Cancel.
 
 | After | Next to Save | Toast |
 | --- | --- | --- |
-| Save Unconflicted Changes, no conflicts | saved ✓ | "Your changes were added to the newer settings" |
-| Save Unconflicted Changes, with conflicts | ⚠ partly saved | "Some of your changes were not saved" (red) |
+| Save Unconflicted Changes, no conflicts | Saved ✓ | "Your changes were added to the newer settings" |
+| Save Unconflicted Changes, with conflicts | ⚠ Partly Saved | "Some of your changes were not saved" (red) |
 | Load Newer Settings, with or without edits | Empty | "Newer settings loaded" |
-| Save Anyway | saved ✓ | As today |
-| Cancel | ⚠ not saved | None |
+| Save Anyway | Saved ✓ | As today |
+| Cancel | ⚠ Not Saved | None |
 
-Edits that were not saved are gone, except after Cancel. The dialog has shown them and said so before. To finish the example after Save Unconflicted Changes, enter 30 and select Save. There is no question.
+Edits that were not saved are gone, except after Cancel. The dialog has shown them and said so before. To finish the example after Save Unconflicted Changes, enter 30 and select Save. There is no question. A save that also repairs a file loses the text beside Save and the focus on it (#59).
 
 ### 3.3 Names and values
 
 The dialog and Preview use the same names and values.
 
-| In the file | Preview today | In future |
-| --- | --- | --- |
-| `ambientTemp` | ambientTemp: 24 → 18 | Ambient Temperature (°C): 24 → 18 |
-| `sessionDurationMinutes` | Session 2 › sessionDurationMinutes: 60 → 45 | Session 2 › Duration (min): 60 → 45 |
-| `nationality` | Entry 2 › Driver 1 › nationality: 2 → 14 | Entry 2 › Driver 1 › Nationality: Germany → Argentina |
-| `forcedCarModel` | Entry 2 › forcedCarModel: 32 → 30 | Entry 2 › Car: Ferrari 296 GT3 → BMW M4 GT3 |
-| `allowAutoDQ` | allowAutoDQ: 1 → 0 | Auto Disqualify: On → Off |
-| `cloudLevel` | cloudLevel: 0.3 → 1 | Cloud Level: Light Clouds → Overcast |
-| `configVersion` | configVersion: 1 → 2 | The same. The form has no label for it |
+| In the file | In the dialog and Preview |
+| --- | --- |
+| ambientTemp: 24 → 18 | Ambient Temperature (°C): 24 → 18 |
+| Session 2 › sessionDurationMinutes: 60 → 45 | Session 2 › Duration (min): 60 → 45 |
+| Entry 2 › Driver 1 › nationality: 2 → 14 | Entry 2 › Driver 1 › Nationality: Germany → Argentina |
+| Entry 2 › forcedCarModel: 32 → 30 | Entry 2 › Car: Ferrari 296 GT3 → BMW M4 GT3 |
+| allowAutoDQ: 1 → 0 | Auto Disqualify: On → Off |
+| cloudLevel: 0.3 → 1 | Cloud Level: Light Clouds → Overcast |
+| configVersion: 1 → 2 | The same. The form has no label for it |
 
 - Names are the exact labels of the form, also in lists. A setting without one keeps its file name.
-- Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as in Preview today.
+- Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as Preview showed them before.
 - The names are the same when the user is in Advanced JSON, where the text has the file names. Switching to Form shows the labels.
 - The problem list ("Not saved"), the yellow warning in a tab and the question "Save anyway?" still use file names, such as `ambientTemp`. A user can therefore see both. Changing them is a separate matter.
 
@@ -130,7 +110,7 @@ The dialog and Preview use the same names and values.
 | --- | --- |
 | The settings changed again while the dialog was open | Save Unconflicted Changes and Save Anyway save nothing. The dialog comes back with a new comparison and an extra line at the top: "⚠ The settings changed again while this question was open. Nothing was saved." |
 | The combined values are refused by the server | Nothing is saved. The usual "Not saved" problem list opens, and the edits stay in the tab. The next Save asks again. The problem can be in a newer setting that the tab does not show yet, and Load Newer Settings shows it |
-| Any other failed save | As today: "⚠ *reason*" next to Save and a red toast. The edits stay in the tab |
+| Any other failed save | As for any save: "⚠ *reason*" next to Save and a red toast. If the disk refuses it: "⚠ Not Saved" and the dialog of #23. The edits stay in the tab |
 | Loading the newer settings fails | The dialog stays: "Could not load the newer settings: *reason*. Your changes are still in the tab." |
 | A password conflicts | Both lines say "changed (not shown)", with the tags "elsewhere" and "yours" |
 | A list changed on both sides | All its changed rows are under Conflicts, yours first, because the other side can have many |
@@ -148,10 +128,6 @@ The dialog and Preview use the same names and values.
 - Afterwards the focus is on Save, or after Load Newer Settings on the selected view button. The user stays in the view they were in, Form or Advanced JSON.
 - A screen reader hears the title and the first text when the dialog opens. Tags are text, not only colour. The arrow and the crossed-out value also need words, such as "from Monza to Spa".
 - At 760px and below the buttons are stacked, full width and at least 44px high, in the same order. Names stand above their values, closer to their own value than to the next name. Nothing scrolls sideways at 320px. The dialog itself may scroll.
-
-### 3.6 What stays the same
-
-Save itself, its place, "saving…", "saved ✓" and the toasts of a normal save, the "Not saved" problem list, the "Save anyway?" question about removed settings, repair mode, the Apply and Import dialogs, and everything in Preview but its names and values.
 
 ## 4. Every place where it can come up
 
@@ -180,7 +156,7 @@ Save itself, its place, "saving…", "saved ✓" and the toasts of a normal save
 
 | # | Behaviour | Source |
 | --- | --- | --- |
-| R1 | A normal save asks nothing new and shows "saving…", "saved ✓" and the toast | `saveBtn.onclick` in `renderEditor()`, `app.js` |
+| R1 | A normal save asks nothing new and shows "Saving…", "Saved ✓" and the toast | `send()` and `savedAs()` in `renderEditor()`, `app.js` |
 | R2 | Several saves in a row from one tab work, in both views, also with new rows | `entry-list-settings-design.md`, "Second save" |
 | R3 | After a save in one view, the other view shows the same settings | `track-car-lists-design.md` 5.3 |
 | R4 | Switching views carries edits over and is not a save | `jsonBtn` and `formBtn` in `renderEditor()` (#43) |
@@ -190,25 +166,23 @@ Save itself, its place, "saving…", "saved ✓" and the toasts of a normal save
 | R8 | Settings the form does not know are kept. An untouched row is written back as it was | `entry-list-settings-design.md` 3.3 |
 | R9 | Repair mode shows the text and the bad line. A good save there opens the normal form | `config-validation-design.md` 5.3 |
 | R10 | A tab that could not be loaded has Try Again and no Save | `loadConfig()`, `failed-load-test-plan.md` |
-| R11 | A backup is made before every write, and none when nothing is written | `ConfigStore.write()`, `config-validation-design.md` 3 |
+| R11 | A backup is made before every write, and none when nothing is written | `write_files()` in `safe_files.py`, `config-validation-design.md` 3 |
 | R12 | After an apply that may have written something, open tabs reload. After a refused one they keep their edits | `apply-dialog-design.md` 5.5 |
 | R13 | The apply question names the tabs with unsaved edits: also after Cancel here, and not for edits that were discarded | `apply-dialog-design.md` 5.1 |
 | R14 | An apply checks everything before its first write, and keeps settings the preset does not hold | `presets_apply()` in `main.py` |
 | R15 | In dialogs, Cancel is last and has the focus, and a double click presses nothing | `apply-dialog-design.md` 2 and 5.6 |
-| R16 | An expired login goes to the login page | `api()` in `app.js` |
+| R16 | An expired login goes to the login page. Except for the Dashboard's own refreshes (#51): the page stays and says that you are signed out | `api()` in `app.js` |
 | R17 | Files stay UTF-16LE with a BOM. Files in UTF-8 are still read | `ConfigStore` |
-| R18 | The activity log gets one "saved config" line for each real save, and none for a refused one | `put_config()` in `main.py` |
+| R18 | The activity log gets one "saved config" line for each real save, and none for a refused one | `_write_config()` in `main.py` |
 | R19 | Preview compares the preset with the live settings, section by section and row by row, by position. The order of the rows, "new", "N changes", "No changes" and at most 50 rows per section stay | `togglePreview()` and `changesIn()`, `entry-list-settings-design.md` 5.5 |
 | R20 | Preview says that a live file cannot be read instead of comparing it, and shows text from files as text, never as HTML | `config-validation-design.md` 5.4, `entry-list-settings-test-plan.md` I5 |
 | R21 | In Preview, driver names and other typed text in lists stay in quotes, as they are stored | `fmtVal()` in `presets.js` |
-
-Checks I2, I5 and W10 in `entry-list-settings-test-plan.md` expect file names in Preview, such as `nationality`, and numbers as values. They have to be updated with this change.
 
 ## 6. Passwords
 
 The Server tab holds the join, admin and spectator passwords. The dialog never shows an old or new password, its length, or whether it is empty. The line says "Admin Password: changed (not shown)". The rule covers every setting with "password" in its file name, at any depth and in any case.
 
-The cost: if a password was not saved, the user must remember what they typed. Error messages and the log must not contain these values either. Presets never hold passwords, so Preview has none. Steam IDs and driver names are shown, as today.
+The cost: if a password was not saved, the user must remember what they typed. Error messages and the log must not contain these values either. The message for invalid JSON in Advanced JSON still can ([#53](https://github.com/Crooked-One/matts-acc-manager/issues/53)). Presets never hold passwords, so Preview has none. Steam IDs and driver names are shown, as today.
 
 ## 7. Options considered
 
@@ -237,7 +211,7 @@ The first version of this document rejected B because it makes combinations that
 | Save Anyway | Yes | User |
 | A restart question after a save | Not here. It is [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52) | User |
 | Conflicts are a group of their own, with the tags "elsewhere" and "yours" | Replaces the tag "you changed this too", which did not say what would happen | UX |
-| "⚠ partly saved" when something was not saved | "saved ✓" would mislead | UX |
+| "⚠ Partly Saved" when something was not saved | "Saved ✓" would mislead | UX |
 | Not offered for a deleted or unreadable file and in repair mode | There are no newer settings to add to | UX |
 
 ## 9. Requirements for the technical design
@@ -254,18 +228,18 @@ The first version of this document rejected B because it makes combinations that
 | UX-8 | Load Newer Settings and Save Unconflicted Changes take nothing out of the tab before they have succeeded. If they fail, the edits stay |
 | UX-9 | Dropped. It asked for a list of the edits that were not saved. The user decided that they are discarded, because the dialog has already shown both sides (section 8) |
 | UX-10 | No password value reaches the dialog, an error message or the log (section 6) |
-| UX-11 | The file that a save from the dialog replaces is in `cfg-backups` afterwards. Backup names are precise to one second today, so two saves within one second can leave only one backup. The design must make sure this promise holds |
+| UX-11 | The file that a save from the dialog replaces is in `cfg-backups` afterwards. Also after two saves within one second: the second backup name gets a number |
 | UX-12 | Texts, order, focus, keyboard, screen reader and phone behaviour are as in section 3. File and user text is shown as text, never as HTML |
 | UX-13 | The dialog also covers a missing file, an unreadable file and repair mode, as in 3.4 |
 | UX-14 | If the app cannot tell whether the file changed, the save fails with a message and the edits stay. It is never treated as saved |
 | UX-15 | After Save Unconflicted Changes, the file holds the newest settings plus the user's changes that do not conflict, and nothing else. A list is taken whole from one side. The combination passes the same checks as any save. It makes one backup and one log line |
 | UX-16 | After Save Unconflicted Changes, the tab shows what the file holds, in both views, and the next save counts from there |
-| UX-17 | If a change was not saved, the app never says "saved ✓" for that save |
+| UX-17 | If a change was not saved, the app never says "Saved ✓" for that save |
 | UX-18 | Save Unconflicted Changes is offered only if it would save something, and never in the cases marked "Not offered" in 3.4 |
 | UX-19 | The dialog and Preview show the same name and value for the same change, taken from the form's own labels and lists, so that they cannot drift apart |
 | UX-20 | Everything in section 5 still holds |
 
-**For the design to cover as well:** the README describes what a save does and needs a line about this. A page that was open before the app was updated, or a script, does not know about this check. This proposal accepts that its save works as it does today, until the page is reloaded.
+A page that was open before the app was updated, or a script, does not know about this check. This proposal accepts that its save works as before, until the page is reloaded.
 
 **Out of scope**, with the places where the experience touches them:
 

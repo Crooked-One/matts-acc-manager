@@ -1,25 +1,16 @@
 # Connected Drivers shows who is really online: user experience
 
-Status: **approved** by the user on 2026-12-25, with option a) for Q1 to Q4 and the addition to the README in 5.5. Written against commit `5e69d7a`. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
+Status: **approved** by the user on 2026-12-25, with option a) for Q1 to Q4 and the addition to the README (section 9). Written against commit `5e69d7a`. Covers [#51](https://github.com/Crooked-One/matts-acc-manager/issues/51) only.
 
 **In short:** the panel lists the people who are on the server now, with name, race number and car, and keeps itself up to date. This needs one setting on the game container, `--tty`, added once. Until it is there, the panel says so and shows the steps. When the app cannot know who is online, it says that instead of showing something old.
 
-**Sections 1 to 4 are for the decision** and take about five minutes. The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
+Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The mock-ups of section 3 are still here. The other sections and the other UX and R numbers are in git: `git show 9250384:docs/connected-drivers-ux.md`.
 
 ## 1. The problem
 
-The panel is called Connected drivers, but it lists the rows of the entry list, which says who has a reserved place. It never looks at who is there.
+The panel is called Connected drivers, but before #51 it listed the rows of the entry list, which says who has a reserved place. It never looked at who was there.
 
-**Seen on the test copy:**
-
-| What was true | What the Dashboard showed |
-| --- | --- |
-| Nobody online, one blank row in the entry list | "Unnamed driver, Bronze", next to "0 client(s) online per server log" |
-| Jane Doe online, the same entry list | Still "Unnamed driver, Bronze". Jane Doe only appeared in the raw server log |
-
-**When it happens.** Always. With an empty entry list the panel names nobody, whoever is online.
-
-**The number is wrong too.** On a real server the log file came minutes late. A driver who joined was missing for about a minute and a half. After that driver had left, Clients Online still said 1 for as long as we watched, about two minutes. An admin who checks whether the server is empty before a restart gets the wrong answer.
+**The number was wrong too.** On a real server the log file came minutes late. A driver who joined was missing for about a minute and a half. After that driver had left, Clients Online still said 1 for as long as we watched, about two minutes. An admin who checks whether the server is empty before a restart got the wrong answer.
 
 **What the test showed.** With `--tty` on the game container, a join appeared in the container's output during the visit, and a leave immediately. Without it, the output seemed to be held back as well. The setting has to be added to the game container once, by the user.
 
@@ -33,25 +24,10 @@ The panel is called Connected drivers, but it lists the rows of the entry list, 
 
 - Someone whose connection breaks stays listed until the server notices.
 - If the game crashes but its container keeps running, the app cannot see that. The old list stays until the game starts again.
+- In five rare cases, mostly with names made to imitate the server's messages, the panel can still be wrong ([#120](https://github.com/Crooked-One/matts-acc-manager/issues/120)).
 - `--tty` was tested with one game container image. Another image could still hold its output back, and the app could not tell.
 
-## 2. Today and in future
-
-| Situation | Today | In future |
-| --- | --- | --- |
-| **Nobody online** | The entry list, as if connected | "Nobody is on the server." |
-| **A driver joins, page open** | Nothing changes until a reload | The driver appears by name |
-| **The driver leaves** | Nothing changes | The row goes |
-| **You come back to the Dashboard**, from another tab of the app or of the browser | What was there before | "Checking who is online…" for a moment, then the current list |
-| **You stop the server** | The entry list stays | "The server is not running." |
-| **You restart it** | The entry list stays | Not running, then nobody. No one from before the restart |
-| **ACC Manager restarts during a race** | The entry list | Everyone who is online is listed again, also those who joined before |
-| **`--tty` is missing** | The entry list and a late number | No names and no number, but why, and a button with the steps |
-| **Docker is not connected** | The entry list and a late number | "The app cannot tell who is online", with the reason |
-
 ## 3. What the user sees
-
-All states are in the mock-up, at desktop and phone width.
 
 ### 3.1 Drivers online
 
@@ -71,8 +47,6 @@ live
 
 - One row for each driver, in the order they joined, so rows do not jump about.
 - The last line explains a difference from Clients Online. While somebody joins, the server counts the connection before it gives a name. Usually the line is gone at the next update.
-- "0 client(s) online per server log" beside the heading goes. The number is in one place, on the card.
-- The category (Bronze to Platinum) and "admin" go (question 2).
 
 ### 3.2 The setting is missing
 
@@ -102,30 +76,8 @@ The button opens the steps below it, in the panel, for Unraid, Docker Compose, `
 ### 3.4 The rest of the Dashboard
 
 - The status line under Game container and the one in the sidebar update together with the panel, so that one does not say "running" while the other says "not running".
-- Recent activity and Server log still come from the late file. Beside each heading stands "can be minutes behind", because they can now visibly disagree with the panel.
+- Recent activity and Server log still come from the late file. Beside each heading stands "can be minutes behind", because they can now visibly disagree with the panel. The times in Recent activity ("12s ago") count from the last line in the file.
 - The auto-refresh tick box stays as it is, for the rest of the Dashboard. The panel does not need it.
-
-## 4. Questions
-
-**Q1. What does the panel show while `--tty` is missing?**
-
-- **a) No names and no number, but the reason and the steps (recommended).** Everything shown is true. Until the setting is added, those users lose the number, which could be minutes or, on a quiet server, much longer out of date.
-- b) What the late file has, marked "can be minutes behind", with the steps below. It gives some idea without setup. But a driver who left can stay listed until the next one joins, and many will never read the note.
-
-**Q2. Do category and admin stay in the panel?** The server's reports have neither. They could only come from the entry list, for drivers whose Steam ID is in it.
-
-- **a) No (recommended).** The panel says who is online, the Entry List tab says who is what. On a server without an entry list nothing is lost.
-- b) Yes, for drivers in the entry list. Useful for leagues. But it can show the wrong thing after the entry list was edited and the server not yet restarted, and most drivers on an open server have none.
-
-**Q3. Are Steam IDs shown?**
-
-- **a) No (recommended).** Today they show only for an entry without a name. They would make every row longer, and end up in screenshots.
-- b) A small Copy Steam ID button on each row. Handy for adding someone to the entry list. It can be added later without changing anything else.
-
-**Q4. How far does this change go on the rest of the Dashboard?**
-
-- **a) As in 3.4 (recommended).** The two status lines follow the panel, and two short notes explain the difference. A small part of [#48](https://github.com/Crooked-One/matts-acc-manager/issues/48) (sidebar status) is solved on the way, only while the Dashboard is open.
-- b) Only the panel and Clients Online. The change is smaller, but "running" can stand above "The server is not running", and the log can show a driver leaving minutes after the panel did.
 
 ---
 
@@ -150,10 +102,12 @@ The first state in this order that applies is shown.
 | 9 | Drivers online | One row each, then the line about connections, if any | number · live |
 
 - A server that is starting is in state 8. Nobody can be on it yet, so that is true.
+- The setup text is the exception when you come back: it stays until the first answer, also after more than 15 seconds. It holds no list and no number, and somebody who comes back from Unraid must find the steps open (5.3).
+- State 1 is also shown when the app's first reading of the output takes longer than 9 seconds.
 - State 5 covers every status of the container except running, also when Docker counts a paused or restarting container as running. The exact word is under Game container, as today.
 - **One missed update changes nothing.** Only when there was no good answer for 15 seconds does the list give way to state 3, 4 or 7. When answers come again, the list returns by itself.
 - While signed out, the Game container line says "status unknown", as the sidebar does today when Docker cannot be reached. It is the one new text there.
-- Sign In opens the sign-in page in a new browser tab. Today a request without a valid session sends the whole page to the sign-in. If that happened by itself while the Dashboard is open, unsaved changes in other tabs would be lost without a click.
+- Sign In opens the sign-in page in a new browser tab. Before #51, any request without a valid session sent the whole page to the sign-in. If that happened by itself while the Dashboard is open, unsaved changes in other tabs would be lost without a click.
 
 ### 5.2 One row
 
@@ -172,7 +126,7 @@ The first state in this order that applies is shown.
 
 The line about connections, exactly: "1 more connection without a driver name", "2 more connections without a driver name". If no driver is listed: "1 connection without a driver name", "2 connections without a driver name". A refused connection shows here for a moment and never as a driver.
 
-If the app knows more drivers than the server counts, for example between two reports, the next update must settle it. At a count of 0 nobody is listed.
+If the app knows more drivers than the server counts, for example between two reports, Clients Online shows the number of drivers listed. At a count of 0 nobody is listed.
 
 **Reconnect.** The same person is never listed twice. If the server still counts the old connection, it is in the line about connections.
 
@@ -193,64 +147,16 @@ If the app knows more drivers than the server counts, for example between two re
 - No state is told by colour alone.
 - At 760px and below the two buttons are at least 44px high. At 320px nothing scrolls sideways, also with a long name without spaces.
 
-### 5.5 README
-
-- "Live monitoring" says that names and the number come from the game container through Docker, and need `--tty`.
-- **The setup is part of installing, not only of troubleshooting** (asked for by the user). "First steps after installing" gets a step for it with all the steps of 5.6, for Unraid, Docker Compose, `docker run` and other tools, in the same words as the app, including the warning that it disconnects everyone. "Requirements" and the parts about installing on Unraid and on other Docker hosts point to it.
-- It says clearly that the setting belongs to the **game server's** container, not to the container of ACC Manager, and why it is needed.
-- The Docker socket is still optional. The README says what is missing without it: the buttons, and who is online.
-- "Troubleshooting" gets an entry for "The app cannot show who is online yet".
-
 ### 5.6 The setup steps
 
-> ⚠ Do this while nobody is racing. It disconnects everyone who is on the server.
->
-> **Unraid**
-> 1. On the Docker tab, click the icon of the game container and choose Edit.
-> 2. Switch on Advanced View at the top right.
-> 3. In Extra Parameters, add `--tty`. Keep what is already there, with a space in between.
-> 4. Click Apply.
->
-> **Docker Compose**
-> 1. Add `tty: true` to the service of the game server.
-> 2. Run `docker compose up -d`.
->
-> **docker run**
-> 1. Remove the game container. The folder it shares with this app stays.
-> 2. Create it again with the same command plus `--tty`.
->
-> **Another tool**
-> Switch on the container option called TTY, then let the tool create the container again.
->
-> Restart Server in this app is not enough, because a restart keeps the old container settings. Once the game server runs with the new setting, this panel shows the drivers by itself.
-
-## 6. Every place that shows drivers, the number or the server's state
-
-| Place | Behaviour |
-| --- | --- |
-| Connected drivers, Clients Online | Section 5 |
-| Game container line, sidebar status (phone: at the top) | Same texts as today, and "status unknown" while signed out. Updated with the panel while the Dashboard is open. On other tabs as today, which is #48 |
-| Track, Server, Results Collected | Left alone. That they show the old run after a restart is [#68](https://github.com/Crooked-One/matts-acc-manager/issues/68) |
-| Recent activity, with its join and leave entries, and Server log | Same content, still late. Only the note "can be minutes behind" is new. Its times ("12s ago") count from the last line in the file, as today |
-| Manager log | Left alone. It does not record drivers. That it is not updated is [#30](https://github.com/Crooked-One/matts-acc-manager/issues/30) |
-| auto-refresh | Same label, place, 5 seconds, off by default |
-| Entry List tab | Left alone. It stays the place for reserved places, category and admin |
-| Results | Left alone |
-| The question before a restart when applying a preset | Left alone. Saying how many are online there would be a feature of its own |
+The steps and the warning are in `README.md`, under "Show who is online", and the panel shows the same words (`SETUP_STEPS` and `setupSteps()` in `app.js`). Change both together.
 
 ## 7. What must not change
 
 | # | What | Source |
 | --- | --- | --- |
-| R1 | Track, Server and Results Collected show the same values as today | `loadDashboard()` in `app.js` |
-| R2 | Recent activity, health chips, Server log and Recent results show the same content. Only the notes are new | `renderActivity()`, `loadDashboard()`; `test_live.py` |
-| R3 | Start, Stop, Restart and Restart Server do and say the same | Click handler in `app.js`; `docker_ctl.py` |
 | R4 | The texts for each Docker problem under Game container and in the sidebar stay. Only "status unknown" while signed out is new (5.1) | `loadDockerStatus()`; `docker_ctl.py` |
-| R5 | The app works without the Docker socket. Everything except who is online is there | `README.md`; `docker_ctl.py` |
 | R6 | A slow or dead Docker does not hold up the rest of the Dashboard | `loadDashboard()` does not wait for the Docker status |
-| R7 | auto-refresh works as today when ticked | `#log-auto` in `app.js` |
-| R8 | Text from the server is never treated as part of the page | `el()`; `CLAUDE.md` |
-| R9 | A car that is not in the list is shown, not left out. Its text changes to "Car model 99" here, and stays in the forms | `track-car-lists-design.md`; its test plan has checks of this panel that need correcting |
 | R10 | Everything about drivers needs a sign-in | Login middleware in `main.py`; `test_live.py` |
 | R11 | A click that needs a sign-in still leads to the sign-in page | `api()` in `app.js` |
 | R12 | The app never changes the game container's settings and never restarts it by itself | Today it only starts, stops and restarts, on a click |
@@ -270,8 +176,11 @@ If the app knows more drivers than the server counts, for example between two re
 | Topic | Decision | Decided by |
 | --- | --- | --- |
 | Scope | Only #51. Not #30, not #68 | User |
-| Without `--tty`; category and admin; Steam IDs; rest of the Dashboard | Q1 to Q4: a) for each | User |
-| README | Has the same setup steps as the app, as part of installing (5.5) | User |
+| Q1: without `--tty` | No names and no number, but the reason and the steps. Everything shown is true. Until the setting is added, those users lose the number, which could be minutes or, on a quiet server, much longer out of date. Rejected, b): what the late file has, marked "can be minutes behind", with the steps below. It gives some idea without setup, but a driver who left can stay listed until the next one joins, and many will never read the note | User |
+| Q2: category and admin | Not in the panel. The server's reports have neither. The panel says who is online, the Entry List tab says who is what, and on a server without an entry list nothing is lost. Rejected: from the entry list, by Steam ID. Useful for leagues, but it can show the wrong thing after the entry list was edited and the server not yet restarted, and most drivers on an open server have none | User |
+| Q3: Steam IDs | Not shown. They would make every row longer, and end up in screenshots. Not taken: a Copy Steam ID button on each row, handy for adding someone to the entry list. It can be added later without changing anything else | User |
+| Q4: rest of the Dashboard | As in 3.4. A small part of [#48](https://github.com/Crooked-One/matts-acc-manager/issues/48) (sidebar status) is solved on the way, only while the Dashboard is open. Rejected: only the panel and Clients Online. Smaller, but "running" can stand above "The server is not running", and the log can show a driver leaving minutes after the panel did | User |
+| README | Has the same setup steps as the app, as part of installing, not only of troubleshooting | User |
 | Updating by itself, without a tick box | Yes. A list of who is online that has to be reloaded is out of date at once | UX |
 | auto-refresh | Stays, for the rest of the page. Changing it belongs to #30 and #68 | UX |
 | Number beside the heading | Removed. The card has it | UX |
@@ -286,22 +195,14 @@ If the app knows more drivers than the server counts, for example between two re
 | # | Requirement |
 | --- | --- |
 | UX-1 | The entry list never decides who is listed. With nobody online nobody is listed, whatever it holds |
-| UX-2 | A driver who joins is listed with name, race number and car, with or without an entry list, and goes after leaving. Both within 10 seconds after the server reports it, without a reload |
 | UX-3 | Everyone online is listed, however long ago they joined and however much was reported since, also after ACC Manager restarts. If the app can no longer find a name, the connection is in the line about connections |
 | UX-4 | Nobody from before the last start of the server is listed, whether it was restarted from the app, in Docker or after a crash, also if the container was created again |
-| UX-5 | Clients Online = rows + connections without a name, at every moment on screen, also with auto-refresh ticked |
 | UX-6 | The app must be able to tell that the game container runs without `--tty`, and notice by itself when that changes. If it cannot be told, the design says so before anything is built |
 | UX-7 | The app must be able to tell apart states 1 to 9 in 5.1, with those exact texts |
-| UX-8 | After 15 seconds without a good answer no list and no number is shown. One missed update changes nothing |
 | UX-9 | A list older than 15 seconds is never seen on return to the Dashboard or the browser tab, not even for a moment |
-| UX-10 | Names are complete and correct although the output is cut at 80 characters, also if the cut falls on a space or inside the Steam ID. Rows as in 5.2 |
-| UX-11 | A driver cannot add, rename or remove rows through their name |
-| UX-12 | A refused connection is never listed as a driver. A person is never listed twice |
-| UX-13 | Updates pause while the Dashboard is not on screen. They cause no flicker, scrolling, loss of focus or closing of the setup steps |
+| UX-11 | A driver cannot add, rename or remove rows through their name (not fully met, see #120) |
 | UX-14 | An update that runs by itself never leaves the page or discards unsaved changes. After signing in in another browser tab, the page carries on |
 | UX-15 | The Game container line and the sidebar status never contradict the panel while the Dashboard is on screen |
-| UX-16 | Focus, keyboard, screen reader and phone as in 5.4 |
-| UX-17 | README as in 5.5, with the same setup steps as the app shows. The wrong comment above `renderClients()` is corrected |
 | UX-18 | Checked on a real server: one driver joins and leaves, and the server is restarted while the driver is on it. A driver swap and a reconnect too, if two people are available |
 
 ## 11. Out of scope
@@ -309,5 +210,6 @@ If the app knows more drivers than the server counts, for example between two re
 - **#30, #48 and #68**, except for what 3.4 says about the two status lines.
 - **Making Recent activity and Server log live.** The same source could do it, as a change of its own.
 - **Kicking or banning** from the panel, and a history of who was online.
+- **Saying how many are online** in the question before a restart when applying a preset. That would be a feature of its own.
 - **An entry with nothing filled in** in the Entry List form. The panel is right either way.
 - **Noticing that the game crashed inside a running container.**
