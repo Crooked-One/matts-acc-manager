@@ -3,7 +3,8 @@
 Run:  .venv/bin/python test_config_rules.py
 
 Uses a temporary data folder and no Docker socket, so it never touches ./data
-or a running server. Cases follow section 6 of docs/config-validation-design.md.
+or a running server. Cases follow section 6 of docs/config-validation-design.md
+(in git, see the top of that document).
 """
 from __future__ import annotations
 

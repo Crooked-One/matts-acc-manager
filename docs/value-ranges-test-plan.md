@@ -137,6 +137,16 @@ t("G6 negative ballast", -40, cfg("bop").entries[0].ballastKg);
 await refuse("G7 Network", NETWORK, "configuration", { maxConnections: "0" }, { maxConnections: "5000" }, ["maxConnections: must be a number of 1 or more"]);
 await refuse("G8 Race Rules", "eventRules", "eventRules", { maxDriversCount: "0" }, { maxDriversCount: "-1" }, ["maxDriversCount: must be -1 or a number of 1 or more"]);
 
+// The form says at the field that 0 is not accepted (§5.1).
+const ZERO = "0 is not accepted. Use -1, or 1 or more.";
+const note = (body) => body.querySelector('[data-key="maxDriversCount"]').parentNode.querySelector('[role="status"]')?.textContent || "";
+const rules = await open("eventRules"), drivers = rules.querySelector('[data-key="maxDriversCount"]');
+t("G18 0 shows the note; -1, 1 and an empty field do not", [ZERO, "", "", ""], ["0", "-1", "1", ""].map((v) => { edit(drivers, v); return note(rules); }));
+const rulesWere = cfg("eventRules");
+setCfg("eventRules", { ...rulesWere, maxDriversCount: 0 });
+t("G19 0 already in the file shows the note on opening", ZERO, note(await open("eventRules")));
+setCfg("eventRules", rulesWere);
+
 // Empty fields (§5.3).
 let body = await open("event");
 edit(body.querySelector('[data-role="dur"]'), "");

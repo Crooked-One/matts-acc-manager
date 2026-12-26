@@ -39,12 +39,9 @@ python3 docs/qa_server.py stop
 - **Slow saves (I).** Nothing typed while a save is running may be accepted and then replaced.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
 
-Known and not part of this feature (§6 and §7). Do not report them as failures:
+Known and not part of this feature (§6). Do not report it as a failure:
 
-- The driver category numbers are wrong ([issue #7](https://github.com/Crooked-One/matts-acc-manager/issues/7)). The checks here pass whether or not that is fixed.
-- The Entry List form removes settings it does not show, and drops the category of a driver without a first name.
-- A top-level setting that is `null` is left out when a form is saved, also one the app does not know.
-- In a session or a Balance of Performance row, an absent number that is not a list is filled in: hour 17, 20 minutes, multiplier 1, ballast and restrictor 0.
+- A top-level setting that is `null` is left out when a form is saved, also one the app does not know (the Entry List and Balance of Performance forms keep the unknown ones).
 
 ## 3. Command-line tests
 

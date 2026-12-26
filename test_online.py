@@ -4,8 +4,8 @@ Run:  .venv/bin/python test_online.py
 
 They ask the app's own route. Docker is replaced by an imitation of the game container that prints
 what a real server prints (docs/qa_container.py), so no Docker and no ./data is touched. Expected
-results come from docs/connected-drivers-ux.md and section 6 of docs/connected-drivers-design.md,
-whose numbers (B1, UX-3) are in the comments.
+results come from docs/connected-drivers-ux.md and section 6 of docs/connected-drivers-design.md
+(in git, see the top of that document), whose numbers (B1, UX-3) are in the comments.
 """
 from __future__ import annotations
 

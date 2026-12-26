@@ -121,7 +121,8 @@ const FIELDS = {
     { key: "driverStintTimeSec", label: "Driver Stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
     { key: "mandatoryPitstopCount", label: "Mandatory Pit Stops", type: "number", min: 0, hint: "Pit stops required during the race" },
     { key: "maxTotalDrivingTime", label: "Max Total Driving Time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
-    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: -1, hint: "Drivers sharing one car (endurance)" },
+    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: -1, hint: "Drivers sharing one car (endurance); -1, or 1 or more",
+      zeroNote: "0 is not accepted. Use -1, or 1 or more." },
     { key: "isRefuellingAllowedInRace", label: "Refuelling Allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
     { key: "isRefuellingTimeFixed", label: "Refuelling Time Fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
     { key: "isMandatoryPitstopRefuellingRequired", label: "Pit Stop Must Refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
@@ -1012,6 +1013,18 @@ function renderFormEditor(wrap, name, data) {
     }
     rememberStored(input, data[f.key]);
     field.appendChild(input);
+    if (f.zeroNote) { // min cannot say "not 0"
+      const note = el("span", { class: "preset-hint warn", id: "zero-" + f.key, role: "status" });
+      const check = () => {
+        const zero = input.value !== "" && Number(input.value) === 0;
+        note.textContent = zero ? f.zeroNote : "";
+        // Only while there is text: the field is otherwise not described by anything.
+        if (zero) input.setAttribute("aria-describedby", note.id); else input.removeAttribute("aria-describedby");
+      };
+      input.addEventListener("input", check);
+      check();
+      field.appendChild(note);
+    }
     grid.appendChild(field);
   }
   wrap.appendChild(grid);

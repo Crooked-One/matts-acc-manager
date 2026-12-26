@@ -4,54 +4,23 @@ Status: approved by the user on 2026-12-23, with the changes listed in section 4
 
 **In short:** as long as the login is admin / admin, signing in opens a page that looks like the sign-in page and asks for a new password. Nothing else can be opened until it is changed. Then the app opens and never asks again. The login can no longer be set in the container settings.
 
-Sections 1 to 4 are the summary. The rest is reference for the technical design and the test plan. This document does not choose how it is built.
+Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The drawing in section 3, the other sections and the other UX numbers are in git: `git show c95ec6a:docs/first-sign-in-ux.md`.
 
 ## 1. The problem
 
-Someone installs the container, signs in with admin / admin and gets the whole app. Nothing mentions the password, so it often stays. Anyone who can reach the page can then change the settings and stop the game server. The other way to set a password, in the container settings, leaves it there as readable text.
+Before #75, someone who installed the container signed in with admin / admin and got the whole app. Nothing mentioned the password, so it often stayed. Anyone who could reach the page could then change the settings and stop the game server. The other way to set a password, in the container settings, left it there as readable text.
 
 It happens when there is no password file: on a new installation, after an update of an installation that only used the container settings, and after a password reset.
 
 **The promise:** nobody uses the app while the login is admin / admin, and a password is only ever set in the app.
 
-## 2. Today and in future
-
-| Situation | Today | In future |
-| --- | --- | --- |
-| **New installation** | Sign in with admin / admin. The Dashboard opens | Sign in with admin / admin. The new page opens. Enter a password twice. The Dashboard opens |
-| **Update, login was set in the container settings** | The name and password from the settings work | They are refused. Sign in with admin / admin, then as above. A browser that is still signed in goes straight to the new page. The username becomes admin |
-| **Update, password was changed in the app before** | That name and password work | No change, and no question. Browsers stay signed in |
-| **Forgotten password** | Delete `auth.json`, sign in with admin / admin or the container settings | Delete `auth.json`, sign in with admin / admin, choose a new password. No restart is needed |
-
 ## 3. The new page
 
-```
-+--------------------------------------------+
-| [ACC]  Matt's ACC Manager                  |
-|        Assetto Corsa Competizione          |
-|                                            |
-| Choose a new password                      |
-| The default password must be changed       |
-| before you can continue.                   |
-|                                            |
-| New Password                               |
-| [________________________________________] |
-| At least 4 characters                      |
-| Confirm New Password                       |
-| [________________________________________] |
-|                                            |
-| ( an error appears here, in a red box )    |
-|                                            |
-| [            Change Password             ] |
-| [                Sign Out                ] |
-+--------------------------------------------+
-```
+Like the sign-in page: the brand (Matt's ACC Manager, Assetto Corsa Competizione), the heading "Choose a new password", the text "The default password must be changed before you can continue.", the fields New Password, with "At least 4 characters" under it, and Confirm New Password, a red box for an error, Change Password in red and Sign Out below it.
 
 - **It does not ask for the current password.** The user typed it a moment ago, and everyone knows it, so asking would protect nothing.
 - **Change Password** opens the app as after a normal sign-in. This browser stays signed in. All others are signed out.
 - **Sign Out** goes to the sign-in page and changes nothing. The next sign-in asks again.
-
-The mock-up, `.claude/run/ux-mockup.html` (local, not in git), shows the layout of every state. Its texts are older than this document: where they differ, this document counts.
 
 ## 4. What the user decided
 
@@ -59,7 +28,7 @@ The mock-up, `.claude/run/ux-mockup.html` (local, not in git), shows the layout 
 - **Errors about the password itself are specific:** the two differ, too short, same as the current one. **Every other failure gets one generic message**, and the reason goes to the container log.
 - **Only "admin" is blocked** as a new password, on the new page and in the Account tab. There is no other comparison: entering the current password again in the Account tab is accepted, as today. Installations that already stored "admin" are left alone.
 - **The minimum length stays 4 characters.** This is a hobby app, and a weak password is the user's own choice.
-- **The fault in the Account tab is fixed here:** a wrong Current Password leads to the sign-in page without a word, although the user is still signed in. In future the user stays in the tab and sees "Current password is incorrect".
+- **The fault in the Account tab is fixed here:** a wrong Current Password led to the sign-in page without a word, although the user was still signed in. Now the user stays in the tab and sees "Current password is incorrect".
 
 ---
 
@@ -93,12 +62,6 @@ Layout and labels stay. A wrong Current Password is reported first, as "Current 
 - "admin" gets the text "The default password cannot be used", because it need not be the current one.
 - There is no check that the new password differs from the current one.
 
-The generic message replaces today's "HTTP 500" and today's longer text about a damaged `auth.json`.
-
-### 5.4 Password fields
-
-Password fields are white in the otherwise dark app, on the sign-in page and in the Account tab, because their style was never set. The new page would show two of them. All get the look of the other fields.
-
 ### 5.5 Focus, keyboard, password managers, screen reader, phone
 
 - The page opens with the focus in New Password. Tab order: New Password, Confirm New Password, Change Password, Sign Out. Enter in a field is Change Password.
@@ -112,27 +75,10 @@ The message for a damaged file becomes: "The password file *path* cannot be read
 
 Every failure that shows the generic message puts its reason in the log, for example "No space left on device" or the message above. The exception is a server that cannot be reached: it may have nothing to log. The manager log keeps its line "changed account password".
 
-### 5.7 README
-
-| Place | New text |
-| --- | --- |
-| Container settings for a manual install | The line with the two variables goes |
-| First steps, 1 and 2 | "1. Open `http://<unraid-ip>:8383` and sign in with `admin` / `admin`. 2. Choose a new password when asked. Do this straight after installing: until then, anyone who can reach the page can do it instead of you." |
-| Authentication, list | "**First sign-in:** `admin` / `admin`. The app then asks for a new password and opens only after that." "**Change the password later** in the **Account** tab. It is stored hashed (PBKDF2-SHA256) in `<data>/auth.json`, so it survives container updates." "Sessions live in an HttpOnly cookie and last 30 days. They survive a restart or an update of the container." |
-| Authentication, reset | "To reset a forgotten password, delete `<data>/auth.json`. Then sign in with `admin` / `admin` and choose a new password straight away: until you do, anyone who can reach the page can do it instead of you." |
-| Authentication, new paragraph | "**Updating from a version with `ACC_AUTH_USER` and `ACC_AUTH_PASS`:** they no longer have any effect, so remove them from the container settings. If you never changed the password in the app, the login is `admin` / `admin` after the update. To keep your login instead, change the password in the **Account** tab before you update." |
-| Run locally | After "sign in with `admin` / `admin`" add "and choose a new password" |
-| Table of variables | Both rows go |
-| Troubleshooting, forgotten password | "delete `<appdata>/auth.json`, sign in with `admin` / `admin` and choose a new password straight away." |
-| Troubleshooting, right password refused | Add: "If the password was set with `ACC_AUTH_PASS`, see **Authentication**: that variable is no longer used." |
-
-**Correction:** the README says that restarting the container means signing in again. That is wrong. Sessions survive a restart, as the Account tab says. Confirmed on the test copy.
-
 ### 5.8 Unraid template
 
-- The fields "Login username" and "Login password" go. A container that is already installed may keep them in its own settings, where they do nothing.
-- In the description, "built-in sign-in (default admin/admin, changeable in the Account tab)" becomes "built-in sign-in (first sign-in with admin/admin, then you choose your own password)".
-- Older entries in the list of changes stay. A new entry belongs to the next release.
+- The template has no fields for the login. A container that is already installed may keep them in its own settings, where they do nothing.
+- Older entries in the list of changes stay, also the one that names the two variables. A new entry belongs to the next release.
 
 ## 6. Every place where it can come up
 
@@ -140,11 +86,14 @@ Every failure that shows the generic message puts its reason in the log, for exa
 
 | Place | Behaviour |
 | --- | --- |
+| Update of an installation whose password was changed in the app | No change, and no question. That name and password work. Browsers stay signed in |
+| Update of an installation whose login was only set in the container settings | The name and password from the settings are refused. Sign in with admin / admin and choose a new password. The username becomes admin. To keep the old login, change the password in the Account tab before updating |
+| Required, on a page that others can reach | Until the password is changed, anyone who can reach the page can change it instead of the owner. The README says to do it straight after installing or a reset |
 | Any address of the app while required, also `/#account` or an unknown one | The new page. After the change the app opens on its usual tab, not on that address |
 | API requests while required | Refused, and nothing is read, changed or restarted. Only changing the password and signing out work |
 | Sign-in page while signed in and required | The new page |
 | Address of the new page when not required | Signed in: the app. Signed out: the sign-in page |
-| A tab that was open when it became required, for example after an update | The next request leads to the new page. On the Dashboard with automatic refresh that is within seconds, elsewhere at the next save or button. This includes a tab that still runs the app from before the update. It may ask to sign in again first |
+| A tab that was open when it became required, for example after an update | The next save or button leads to the new page. Since #51, what the Dashboard asks for by itself does not leave the page: it says that you are signed out and offers Sign In. This includes a tab that still runs the app from before the update. It may ask to sign in again first |
 | A browser signed in under a name from the container settings | The same. The login becomes admin with the new password, not the old name |
 | Unsaved edits in such a tab | Lost, as with an expired login today. That is [#9](https://github.com/Crooked-One/matts-acc-manager/issues/9), and it can only happen once per reset |
 | A second browser, after the change in the first | Signed out: its next request leads to the sign-in page |
@@ -169,7 +118,7 @@ Every failure that shows the generic message puts its reason in the log, for exa
 | R5 | A password may hold any characters, accents too | #64, `test_auth.py` |
 | R6 | A stored name other than admin keeps working, with its password | `verify()` |
 | R7 | A session lasts 30 days and survives a restart | `auth.py`, `test_auth.py` |
-| R8 | Signing out ends only this session, for good | `test_auth.py` |
+| R8 | Signing out ends only this session, for good (not yet when the data folder cannot be written: [#89](https://github.com/Crooked-One/matts-acc-manager/issues/89)) | `test_auth.py` |
 | R9 | A damaged password file refuses every sign-in and is never replaced or taken as missing | #65 |
 | R10 | Its log message shows none of the contents and appears at most every 10 minutes | `verify()`, `test_auth.py` |
 | R11 | An interrupted or failed change leaves the old password working | #65, `set_password()` |
@@ -177,7 +126,7 @@ Every failure that shows the generic message puts its reason in the log, for exa
 | R13 | Passwords are stored only as a hash and appear in no log | `test_auth.py` |
 | R14 | Signing in works even if sessions cannot be stored | `_save_sessions()`, `test_auth.py` |
 | R15 | Changing the password in the Account tab keeps this browser signed in, clears the fields and says "Password changed" | `loadAccount()` |
-| R16 | An expired login in the app leads to the sign-in page | R16 of [stale-save-ux.md](stale-save-ux.md), `api()` |
+| R16 | An expired login in the app leads to the sign-in page. Since #51, a request that no click asked for only fails | R16 of [stale-save-ux.md](stale-save-ux.md), `api()` |
 
 ## 8. Approaches
 
@@ -209,20 +158,10 @@ Every failure that shows the generic message puts its reason in the log, for exa
 | # | Requirement |
 | --- | --- |
 | UX-1 | The app must be able to tell on every request that the login is still admin / admin. A missing password file means yes. An existing one, damaged or not, means no |
-| UX-2 | While required, a signed-in user can only see the new page, change the password and sign out. Everything else is refused by the server and has no effect |
 | UX-3 | After the change the app opens, and the question does not return after a restart or an update. After deleting `auth.json` it returns without a restart |
-| UX-4 | The change always results in the login admin with the new password, whatever name the session had |
-| UX-5 | A successful forced change ends every other session, also after a restart, and keeps this one. A failed one ends none |
 | UX-6 | Of several submissions only the first can change the password. A later one with another password is never reported as saved. Repeating the same one from the same browser opens the app |
-| UX-7 | The new page and the Account tab apply the same rules for a new password: the two match, at least 4 characters, not "admin". The server checks them |
-| UX-8 | A failure that is not about the password itself gives the generic message in 5.1 and puts the reason in the container log. A failed write leaves everything as it was |
-| UX-9 | A tab that was open before the update or the reset reaches the new page or the sign-in page at its next request. It does not stay in the app with errors |
-| UX-10 | Back and reload never bring back a working form after the change |
+| UX-9 | A tab that was open before the update or the reset reaches the new page or the sign-in page at its next request. It does not stay in the app with errors. Since #51, requests that no click asked for only say that you are signed out |
 | UX-11 | `ACC_AUTH_USER` and `ACC_AUTH_PASS` have no effect, and no text in the app, the README or the template offers them |
-| UX-12 | A wrong Current Password in the Account tab shows "Current password is incorrect" there, and the user stays in the tab |
-| UX-13 | Texts, focus, keyboard, password managers, screen reader and phone behaviour are as in section 5 |
 | UX-14 | Everything in section 7 still holds |
-
-**For the design to cover as well:** the test copy, `test_auth.py` and `test_auth_flow.py` rely on admin / admin or the variables. The notes in `CLAUDE.md` and the test plans that name this login must stay true.
 
 **Out of scope:** moving an old login over, changing the username in the app, limiting sign-in attempts, ending other sessions after a change in the Account tab, showing or rating the typed password, and #9.

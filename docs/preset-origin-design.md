@@ -4,6 +4,8 @@ Status: approved by the user on 2026-12-24. Written against commit `61c37bf` on 
 
 Test plan: `preset-origin-test-plan.md`, written after approval.
 
+Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The code, section 6 (what the tests must prove, which the tests name) and the other sections are in git: `git show c10aeb6:docs/preset-origin-design.md`.
+
 ## 1. Summary
 
 A web page on another origin, for example another port of the same host, can no longer apply, import, save, update or delete a preset with the session of someone who is signed in. The server answers 403 and changes nothing.
@@ -45,56 +47,9 @@ All sources were read on 2026-12-24.
 - Go's `CrossOriginProtection` says that `Sec-Fetch-Site` is "available in all browsers since 2023". That is the browser version only: the specification, MDN and OWASP all limit it to trustworthy addresses, as the [article behind the Go code](https://words.filippo.io/csrf/) does. The design follows the specification.
 - Firefox did not add `Origin` to a POST at first. MDN says until version 70, [Mozilla's bug](https://bugzilla.mozilla.org/show_bug.cgi?id=446344) has 59 as its target. Either way it is a browser from before 2020 (section 4.5).
 
+**Not covered by any test:** a real nginx or SWAG, and Safari and Firefox.
+
 ## 4. Backend
-
-Apply with `python3 docs/qa_run.py apply docs/preset-origin-design.md`. It also makes the changes of section 5.
-
-```python file=app/main.py
-<<<<<<<
-class AuthMiddleware(BaseHTTPMiddleware):
-=======
-_NOT_FROM_THIS_PAGE = ("The app could not tell that this request came from its own page. "
-                       "Reload the page and try again.")
-
-
-def _from_another_origin(request: Request) -> bool:
-    """Whether a browser may have sent this for a page that is not this app's. A page on another
-    port of the same host is the same site, so its requests carry the session cookie."""
-    # The browser's own word for it. It leaves this out over plain http, except to localhost.
-    site = request.headers.get("sec-fetch-site")
-    if site:
-        return site not in ("same-origin", "none")
-    # Sent by api() in app.js. A browser asks this server before it lets another origin send
-    # it, and the server never agrees. So this holds behind a proxy that changes Host too.
-    if request.headers.get("x-acc-manager"):
-        return False
-    # A page opened before that header was added, or a script. Current browsers add Origin
-    # to every POST, so a request without it is taken as coming from a script.
-    origin = request.headers.get("origin")
-    host = request.headers.get("host", "").lower()
-    return origin is not None and origin.lower() not in (f"http://{host}", f"https://{host}")
-
-
-class AuthMiddleware(BaseHTTPMiddleware):
->>>>>>>
-<<<<<<<
-    of the page answers that by opening /login, which leads on to the new page."""
-=======
-    of the page answers that by opening /login, which leads on to the new page.
-    With a session, a request that changes presets or applies one must also come from
-    the app's own page or from a script, not from a page of another origin."""
->>>>>>>
-<<<<<<<
-            detail, page = "The default password must be changed first", "/new-password"
-        else:
-=======
-            detail, page = "The default password must be changed first", "/new-password"
-        elif (path.startswith("/api/presets") and request.method not in ("GET", "HEAD", "OPTIONS")
-              and _from_another_origin(request)):
-            return JSONResponse({"detail": _NOT_FROM_THIS_PAGE}, status_code=403)
-        else:
->>>>>>>
-```
 
 ### 4.1 The rule
 
@@ -184,134 +139,6 @@ A preflight never succeeds: the app answers `OPTIONS` with 401 or 405 and sends 
 
 `api()` sends `X-ACC-Manager: 1` with every request. The import passes `headers: {}` so that the browser sets the multipart boundary; it must get the new header and still no content type. `presets.js` does not change: its own `fetch()` is the export, a `GET`.
 
-```js file=app/static/app.js
-<<<<<<<
-/* `withVersion`: answer { body, version }, for a config file. */
-=======
-/* `withVersion`: answer { body, version }, for a config file.
-   X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
->>>>>>>
-<<<<<<<
-  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
-=======
-  const headers = { "X-ACC-Manager": "1", ...(opts.headers || { "Content-Type": "application/json" }) };
-  const r = await fetch(path, { ...opts, headers });
->>>>>>>
-```
-
-```markdown file=README.md
-<<<<<<<
-- **Forgot the password** — delete `<appdata>/auth.json`, sign in with `admin` /
-=======
-- **"The app could not tell that this request came from its own page"** — reload the
-  page. Requests that change presets are refused when they come from another website.
-  Behind some reverse proxies, a page that was open during an update looks like one.
-- **Forgot the password** — delete `<appdata>/auth.json`, sign in with `admin` /
->>>>>>>
-```
-
-```markdown file=CLAUDE.md
-<<<<<<<
-- `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
-=======
-- Send requests from the page with `api()`. It adds `X-ACC-Manager`, without which a change to presets can get 403 behind a proxy.
-- `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
->>>>>>>
-```
-
-## 6. What the tests must prove
-
-"Unchanged" means the bytes of `cfg/*.json`, of `presets/*.json` and of `manager.log`.
-
-**The two requests of the issue:** each answers 403 with the text of section 4 in `detail`, and everything is unchanged. Send them with `Origin` on another port, once with `Sec-Fetch-Site: same-site` and once without it (plain http on a LAN).
-
-- Apply: urlencoded, empty body, a preset whose track differs from the live one.
-- Import: multipart with `file`, `name` of an existing preset and `overwrite=true`.
-
-**The rule:** each line of section 4.1, through the API. Include:
-
-| Headers | Result |
-| --- | --- |
-| `Origin: null` | 403 |
-| `Sec-Fetch-Site: cross-site`, without `Origin` | 403 |
-| `Sec-Fetch-Site: same-site` with `X-ACC-Manager: 1` | 403 |
-| `Origin` that only starts with the own address, such as `http://<host>.example` | 403 |
-| None of the three | 200 |
-| `Origin` `http://` + `Host`, with a port; and one that differs in upper and lower case | 200 |
-| `Origin: https://…`, the same `Host` (a proxy that ends TLS) | 200 |
-| `Origin` and `Host` differ, `Sec-Fetch-Site: same-origin` (the same, `Host` changed) | 200 |
-| `Origin` with a port, `Host` without it, `X-ACC-Manager: 1` (plain-http proxy) | 200 |
-| The same without `X-ACC-Manager` (page from before the update) | 403 |
-
-**Routes:** with the headers of the issue, import check, save, update and delete also answer 403 and change nothing. `GET /api/presets` and an export still answer 200. Without a session, the apply request of the issue answers 401.
-
-**The page** (`qa_page.js`): Apply and import send `X-ACC-Manager`. The import sends no content type of its own. `qa_page.js` sends no `Origin`, so a check that only sees Apply succeed proves nothing about the rule: look at the headers.
-
-**After a refusal:** the same apply without the foreign headers succeeds, and an upload of 5 MB from another origin gets its 403 rather than a broken connection (needs the running server).
-
-**Older checks this contradicts:** none. The Python tests and all older plans pass on the prototype unchanged, because they send neither `Origin` nor `Sec-Fetch-Site`.
-
-### In a real browser, by QA
-
-The attack has not been tried in a browser yet, so the first step is to see it work on the old code. Use `127.0.0.1` everywhere: `localhost` is another site, and the browser would not send the cookie.
-
-1. Make a copy of the old version, start both, and serve the hostile page on a third port. Choose other ports if these are taken.
-
-   ```bash
-   mkdir -p .qa/old .qa/attack
-   git archive 61c37bf | tar -x -C .qa/old
-   QA_PORT=8394 python3 .qa/old/docs/qa_server.py start ""     # old version
-   QA_PORT=8395 python3 docs/qa_server.py start ""             # this version
-   python3 -m http.server 8399 --bind 127.0.0.1 --directory .qa/attack
-   ```
-
-2. Save this as `.qa/attack/index.html`:
-
-   ```html
-   <!DOCTYPE html><title>Another origin</title>
-   <form id="apply" method="post"><button>Apply</button></form>
-   <form id="imp" method="post" enctype="multipart/form-data">
-     <input type="file" name="file"><input name="name" value="source"><input name="overwrite" value="true">
-     <button>Import</button></form>
-   <button id="both">Import, then apply, by script</button>
-   <script>
-   const api = `http://${location.hostname}:${new URLSearchParams(location.search).get("port")}/api/presets/`;
-   const evil = new File([JSON.stringify({ format: "acc-manager-preset", formatVersion: 1,
-     configs: { event: { track: "suzuka" } } })], "x.json", { type: "application/json" });
-   document.querySelector("#apply").action = api + "source/apply";
-   const imp = document.querySelector("#imp"), files = new DataTransfer();
-   imp.action = api + "import";
-   files.items.add(evil);
-   imp.elements.file.files = files.files; // no choice by the user
-   document.querySelector("#both").onclick = async () => {
-     const opts = { method: "POST", mode: "no-cors", credentials: "include" };
-     const body = new FormData();
-     for (const [k, v] of [["file", evil], ["name", "source"], ["overwrite", "true"]]) body.append(k, v);
-     await fetch(api + "import", { ...opts, body });
-     await fetch(api + "source/apply", opts);
-     document.title = "sent";
-   };
-   </script>
-   ```
-
-3. For the old version and then for this one: sign in at `http://127.0.0.1:<port>` (admin / admin) and note the track in Race Weekend. In the same browser open `http://127.0.0.1:8399/?port=<port>`. Run `reset ""` with the same `QA_PORT` before each row. All ports share one cookie and a reset ends every session, so sign in again after every reset and whenever you change the version.
-
-   | Press | Old version: the attack works | This version |
-   | --- | --- | --- |
-   | Apply | The browser shows `{"applied":[…],"preset":"source"}`. The live track is Spa, and Recent activity has "applied preset — source" by admin | The browser shows the 403 text. Track, presets and activity are as before |
-   | Import | `"replaced":true`. The preset `source` now holds only the track Suzuka | The 403 text. `source` still has all its sections |
-   | Import, then apply | The page cannot see the answers. The live track is Suzuka | The live track, `source` and activity are as before. The network list shows 403 twice |
-
-   If an attack does not work on the old version, the result for this version proves nothing: find out why, for example a missing cookie in the request.
-
-4. In this version, use the app's own page: apply a preset, and import one with Yes and with No. All succeed. The import request has `X-ACC-Manager`, and a multipart content type with a boundary.
-
-5. **Plain http on a LAN address** is how most people open the app, and there the browser sends no `Sec-Fetch-Site`. Steps 3 and 4 on `127.0.0.1` do not show it. Repeat them in a throwaway Chrome that knows this computer as `acc.test`, which gives the same conditions without opening anything to the network (W5 in the test plan). Look in the network list that `Sec-Fetch-Site` is absent and `Origin` is there.
-
-6. Stop what you started: the web server, that Chrome and both copies. Run `clean` in the old copy first, because `clean` in this checkout deletes all of `.qa/`.
-
-**What no test here covers:** a real nginx or SWAG, and Safari and Firefox.
-
 ## 7. Existing issues nearby
 
 Not part of this change:
@@ -319,10 +146,3 @@ Not part of this change:
 - **`POST /api/docker` and the password routes on images built with FastAPI before 0.132.0** can be reached from another origin (section 4.4). Requiring `fastapi>=0.132` in `requirements.txt`, or dropping the path condition from the new check, would close it.
 - `GET /api/presets/{name}/export` writes a log line, so a page of another origin can fill the manager log.
 - `GET /logout` lets any page sign the user out.
-
-## 8. Definition of done
-
-- The behaviour of section 4.1 in place, for the routes in section 4.4.
-- Automated tests and the test plan pass, and the older plans pass unchanged.
-- The attack tried in a real browser on the old and the new version.
-- README updated. No new dependencies.

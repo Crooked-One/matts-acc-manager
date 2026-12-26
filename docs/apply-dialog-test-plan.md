@@ -503,7 +503,7 @@ Snippet 1, with the question open:
 
 - A real Docker and a real ACC server, with people connected. The fake Docker knows only running and exited: C7 imitates the other states in the page.
 - A connection that really drops halfway, or a proxy that gives up: D1 and F3 imitate the answers.
-- Two gaps that remain (§5.5): another browser window with old values, and answers slower than the apply.
+- Another browser window with old values, and answers slower than the apply (§5.5). Since #49 a save there asks before it undoes the preset's settings; [stale-save-test-plan.md](stale-save-test-plan.md) tests that question.
 - Screen readers, a real phone with its back gesture, and browsers other than the one used.
 
 ## 6. Report

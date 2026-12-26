@@ -146,7 +146,9 @@ class _Job:
         self.backup = dest
 
     def prepare(self, keep: bool) -> None:
-        """Put the new content on the disk, and with `keep` a second copy of the old one."""
+        """Put the new content on the disk, and with `keep` a second copy of the old one. A copy and
+        not a hard link, which would need no space: some file systems have none, nor do Unraid's
+        user shares when they are turned off there."""
         if self.alone:
             self.ready = self._make(self.beside[0], self.new)
         if keep and self.ready and self.old is not None:
@@ -241,7 +243,11 @@ def _create(path: Path, content: bytes, mode: int) -> None:
 
 def _overwrite(path: Path, content: bytes) -> None:
     """Replace the content of a file in place. What goes beyond its present end is written first:
-    if there is no room for it, cutting it off again leaves the file as it was."""
+    if there is no room for it, cutting it off again leaves the file as it was.
+
+    The rest goes over space that the file already has, so a full disk cannot refuse it. Not so on
+    btrfs or ZFS, which never overwrite: there it can fail partway, and so can putting the old
+    content back. The file is then damaged."""
     fd = os.open(path, os.O_WRONLY | _BINARY)
     try:
         size = os.fstat(fd).st_size
