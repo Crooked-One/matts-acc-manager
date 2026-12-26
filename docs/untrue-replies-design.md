@@ -1,6 +1,6 @@
 # When the app does not know: technical design
 
-Status: proposal, not yet approved. Written against commit `f823314` on 2026-12-26; its app code is that of `7d54d59`. Covers [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41).
+Status: approved by the user on 2026-12-26. Written against commit `f823314` on 2026-12-26; its app code is that of `7d54d59`. Covers [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41).
 
 Specification: [untrue-replies-ux.md](untrue-replies-ux.md), approved. "UX 5.2" means its section 5.2; UX-1 to UX-13 and R1 to R17 are its requirements and its list of what must not change. Test plan: `untrue-replies-test-plan.md`, written after approval.
 
