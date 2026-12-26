@@ -217,6 +217,11 @@ function toast(msg, kind = "ok") {
   clearTimeout(t._h);
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
+/* Hide a success toast that is still there. An error stays. */
+function hideSuccess() {
+  const t = $("#toast");
+  if (t.classList.contains("ok")) t.className = "toast hidden";
+}
 
 /* The text beside a button. One that ends in ✓ fades after a while; others stay until replaced. */
 function buttonNote(note, text) {
@@ -254,7 +259,10 @@ async function api(path, opts = {}, withVersion = false) {
   // Data that was asked for must not be taken as empty: a form would show it as empty settings.
   const reads = (opts.method || "GET") === "GET";
   if (reads && !readable) throw new Error(UNREADABLE);
-  if (!reads && !(isRow(body) && opts.confirmed?.(body))) throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
+  if (!reads && !(isRow(body) && opts.confirmed?.(body))) {
+    hideSuccess(); // that of an earlier change would look like the result of this one
+    throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
+  }
   return withVersion ? { body, version: r.headers?.get("X-Config-Version") } : body;
 }
 
@@ -313,7 +321,8 @@ function showProblems(title, err, footer = "", label = sectionLabel) {
 
 /* Modal dialog after a change that the disk refused or that was not confirmed, one paragraph per text.
    `back` gets the focus afterwards. It is mostly the button that started the change: that was disabled,
-   locked or removed meanwhile, so the browser cannot return the focus by itself. */
+   locked or removed meanwhile, so the browser cannot return the focus by itself. It can be a function
+   that finds the element on closing, for one that may be drawn again while the dialog is open. */
 function showMessage(title, texts, back) {
   if ($("#message-text")?.textContent === texts[0]) return; // a button pressed twice, with the same result
   // detail > 1: the second click of a double click on that button.
@@ -322,7 +331,7 @@ function showMessage(title, texts, back) {
     el("h2", { id: "message-title" }, title),
     ...texts.map((text, i) => el("p", i ? {} : { id: "message-text" }, text)),
     el("div", { class: "dialog-actions" }, closeBtn));
-  dialog.addEventListener("close", () => { dialog.remove(); back?.focus({ preventScroll: true }); });
+  dialog.addEventListener("close", () => { dialog.remove(); (typeof back === "function" ? back() : back)?.focus({ preventScroll: true }); });
   document.body.appendChild(dialog);
   dialog.showModal();
   closeBtn.focus();

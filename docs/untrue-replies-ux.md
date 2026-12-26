@@ -148,7 +148,7 @@ Every dialog has one button, Close. Its first sentence is "The server's reply co
 | --- | --- | --- | --- |
 | Config tab, in the form | Save not confirmed | *file*.json was saved. | As in 3.2 |
 | Config tab, Advanced JSON or repair | Save not confirmed | *file*.json was saved. | "Your text is still in the editor. Select Save again to be sure. If it was already saved, this does no harm." and the last sentence of 3.2 |
-| Save Current Race Settings as Preset | Preset save not confirmed | the preset “*name*” was saved. | Look for it under Saved presets, and at the time it was updated, before you save again. What you typed is still there. |
+| Save Current Race Settings as Preset | Preset save not confirmed | the preset “*name*” was saved. | Look for it under Saved presets, and at the time it was updated, before you save again. What you typed is still there. (The last sentence only if it is true: not if the Presets tab was opened again meanwhile, or another tab is open.) |
 | Delete | Delete not confirmed | the preset “*name*” was deleted. | Look for it under Saved presets before you delete it again. |
 | Change Password | Password change not confirmed | your password was changed. | Select Change Password again. If it then says “Current password is incorrect”, the new password is probably already in place. / Do not sign out before you know which password works. You can test it by signing in in a private window. |
 | Start | Start not confirmed | the game server was started. | Check the server status on the Dashboard before you try again. |
@@ -164,24 +164,24 @@ Two changes already happen in a dialog, and the message appears there:
 | The restart after an apply | Restart not confirmed, as today | As today, with the reason "The server's reply could not be read." instead of "no response from Docker" |
 | Saving an import | The import form, as today | "Import not confirmed: The server's reply could not be read. The preset may have been saved. Nothing was applied and the server was not restarted. Select Cancel and look for it in the list before you import again." |
 
-Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Confirmed" for the password. It stays until the next attempt. There is no toast.
+Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Confirmed" for the password. It stays until the next attempt. There is no toast, and a success toast that is still there from an earlier change disappears.
 
 **What stays and what is loaded again:**
 
 | Change | Typed text | Loaded again |
 | --- | --- | --- |
 | Config tab | All edits, the view, and the mark as unsaved, so a preset's question names the tab | Nothing |
-| Preset save | Name and label | The list |
+| Preset save | Name and label, unless the Presets tab is opened again (section 11) | The list |
 | Delete | A name typed above | The list |
 | Import | File, name and label | The list, behind the dialog |
-| Apply | Unsaved changes in the tabs are lost, as the question said | All config tabs, as after any apply that may have changed something |
+| Apply | Unsaved changes in the tabs are lost, as the question said | All config tabs, as after any apply that may have changed something. Open previews are closed, so that Preview compares afresh |
 | Password | All three fields | Nothing |
 | Start, Stop, Restart | | The status, shortly after, as today |
 
 ### 5.3 Focus, keyboard, screen reader and phone
 
 - The focus is on Close. Enter, Space and Escape close the dialog. The second click of a double click does not.
-- After closing, the focus is on the button that started the change. After Delete, whose card has been drawn again, it is on the heading Saved presets.
+- After closing, the focus is on the button that started the change. After Delete, whose card has been drawn again, it is on the heading Saved presets, and so it is after a preset save if the tab was opened again meanwhile.
 - After Try Again the focus is on the heading Saved presets if the list came, and on Try Again if it did not. If the user has moved to Preset Name meanwhile, it stays there.
 - A screen reader hears the title and the first sentence of the dialog. The yellow box is announced, also when it appears again after Try Again.
 - At 760px and below Close is full width and at least 44px high. Nothing scrolls sideways at 320px, also with long names. The hint under Preset Name must not cover a field.
@@ -216,7 +216,7 @@ Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Con
 | R2 | Saving several times in a row works without a question | `stale-save-ux.md` R2 |
 | R3 | Saving again, unedited, after a save that worked but whose answer was lost asks nothing | `stale-save-ux.md` 4 |
 | R4 | The dialog about newer settings opens if a save would undo something, also after an unknown save | `ConfigStore.save()`; `stale-save-ux.md` |
-| R5 | Refused values and disk errors keep their dialogs, and "nothing was saved" is said only when it is certain | `safe-config-writes-ux.md` 5, UX-5 |
+| R5 | Refused values and disk errors keep their dialogs, and "nothing was saved" is said only when it is certain | `safe-config-writes-ux.md` 5 |
 | R6 | A failed Docker action, which the server reports in a normal reply, shows its own reason, not "not confirmed" | `docker_action()` in `main.py`; `CLAUDE.md` |
 | R7 | An apply that was refused leaves the tabs and their edits alone. After one that may have changed something, all config tabs load again | `usePreset()`; `apply-dialog-design.md` 5.5; `failed-load-test-plan.md` A13, A14 |
 | R8 | No restart after an apply that was not confirmed | `safe-config-writes-ux.md` R6 |

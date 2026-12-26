@@ -12,7 +12,8 @@ const MESSAGE = {
     + (inText ? "Your text is still in the editor. Select Save again to be sure. If it was already saved, this does no harm. "
       : "Your changes are still in the form. Select Save again to be sure. If they were already saved, this does no harm. ")
     + "If this message comes back, check the connection to the server, for example a proxy."],
-  preset: (name) => ["Preset save not confirmed", `${unknown(`the preset “${name}” was saved`)} Look for it under Saved presets, and at the time it was updated, before you save again. What you typed is still there.`],
+  // `kept`: the page still shows the fields that the user typed in.
+  preset: (name, kept = true) => ["Preset save not confirmed", `${unknown(`the preset “${name}” was saved`)} Look for it under Saved presets, and at the time it was updated, before you save again.${kept ? " What you typed is still there." : ""}`],
   remove: (name) => ["Delete not confirmed", `${unknown(`the preset “${name}” was deleted`)} Look for it under Saved presets before you delete it again.`],
   password: ["Password change not confirmed", `${unknown("your password was changed")} Select Change Password again. If it then says “Current password is incorrect”, the new password is probably already in place. `
     + "Do not sign out before you know which password works. You can test it by signing in in a private window."],
@@ -57,6 +58,8 @@ const dialogs = () => document.querySelectorAll("dialog");
 const top = () => dialogs().at(-1);
 /* The message on screen: its title, and its paragraphs as one text. */
 const message = () => (top() ? [top().querySelector("h2")?.textContent, top().querySelectorAll("p").map((p) => p.textContent).filter(Boolean).join(" ")] : ["no dialog", ""]);
+/* The toast that can be seen. */
+const toastSeen = () => { const e = document.querySelector("#toast"); return e.classList.contains("hidden") ? "" : e.textContent; };
 const messageButtons = () => (top()?.querySelectorAll("button") ?? []).map((b) => b.textContent);
 const closeMessage = async () => { top()?.querySelectorAll("button").find((b) => b.textContent === "Close")?.click(); await settle(); };
 const note = (tab) => body(tab).querySelector(".save-bar .muted")?.textContent ?? "no Save";

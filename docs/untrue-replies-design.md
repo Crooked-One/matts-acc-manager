@@ -80,6 +80,18 @@ Apply with `python3 docs/qa_run.py apply docs/untrue-replies-design.md`.
 
 ```js file=app/static/app.js
 <<<<<<<
+  t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
+}
+=======
+  t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
+}
+/* Hide a success toast that is still there. An error stays. */
+function hideSuccess() {
+  const t = $("#toast");
+  if (t.classList.contains("ok")) t.className = "toast hidden";
+}
+>>>>>>>
+<<<<<<<
 /* `withVersion`: answer { body, version }, for a config file.
 =======
 /* What the app says about an answer that is not its own. */
@@ -106,7 +118,10 @@ const notKnown = (what) => `${UNREADABLE}, so it is not known whether ${what}.`;
   // Data that was asked for must not be taken as empty: a form would show it as empty settings.
   const reads = (opts.method || "GET") === "GET";
   if (reads && !readable) throw new Error(UNREADABLE);
-  if (!reads && !(isRow(body) && opts.confirmed?.(body))) throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
+  if (!reads && !(isRow(body) && opts.confirmed?.(body))) {
+    hideSuccess(); // that of an earlier change would look like the result of this one
+    throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
+  }
 >>>>>>>
 <<<<<<<
 /* Label of a config file's tab, e.g. "configuration" -> "Network". */
@@ -130,7 +145,8 @@ function showDiskError(title, texts, back) {
 =======
 /* Modal dialog after a change that the disk refused or that was not confirmed, one paragraph per text.
    `back` gets the focus afterwards. It is mostly the button that started the change: that was disabled,
-   locked or removed meanwhile, so the browser cannot return the focus by itself. */
+   locked or removed meanwhile, so the browser cannot return the focus by itself. It can be a function
+   that finds the element on closing, for one that may be drawn again while the dialog is open. */
 function showMessage(title, texts, back) {
   if ($("#message-text")?.textContent === texts[0]) return; // a button pressed twice, with the same result
   // detail > 1: the second click of a double click on that button.
@@ -147,7 +163,7 @@ function showMessage(title, texts, back) {
 <<<<<<<
   dialog.addEventListener("close", () => { dialog.remove(); back.focus({ preventScroll: true }); });
 =======
-  dialog.addEventListener("close", () => { dialog.remove(); back?.focus({ preventScroll: true }); });
+  dialog.addEventListener("close", () => { dialog.remove(); (typeof back === "function" ? back() : back)?.focus({ preventScroll: true }); });
 >>>>>>>
 ```
 
@@ -481,9 +497,12 @@ function presetCard(p) {
         showDiskError("Preset not saved", [
 =======
       if (e.unconfirmed) {
+        // Opening the tab draws the fields again, empty. If another tab is open, that is still to come.
+        const kept = presetsTab?.heading === heading && $("#tab-presets").classList.contains("active");
         reloadPresetList();
         showMessage("Preset save not confirmed", [notKnown(`the preset “${name}” was saved`),
-          "Look for it under Saved presets, and at the time it was updated, before you save again. What you typed is still there."], saveBtn);
+          `Look for it under Saved presets, and at the time it was updated, before you save again.${kept ? " What you typed is still there." : ""}`],
+          kept ? saveBtn : () => presetsTab?.heading);
       } else if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
       else if (e.disk?.unchanged) {
         showMessage("Preset not saved", [
@@ -496,6 +515,7 @@ function presetCard(p) {
   } catch (e) {
     if (e.unconfirmed) { // applied or not, so the tabs load their files again
       reloadConfigTabs();
+      $$(".preset-card").forEach(closePreview); // the user is told to check with Preview, so it must compare again
       return { title: "Apply not confirmed",
         text: `${job.save ? "The preset was imported. " : ""}${notKnown(`“${job.label}” was applied`)} The server was not restarted.`,
         more: [el("p", {}, "To check, select Preview on the preset. If it shows no changes, the preset was applied."),
@@ -567,6 +587,27 @@ function presetCard(p) {
     }
     if (e.status !== 404) { toast("Delete failed: " + e.message, "err"); return; }
 >>>>>>>
+<<<<<<<
+async function togglePreview(p, card, btn) {
+  let box = card.querySelector(".preview");
+  if (box) { box.remove(); btn.textContent = "Preview"; return; }
+  btn.textContent = "Hide";
+  box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
+=======
+/* Close the preview of a card. False if there is none. An answer that it still waits for is not shown. */
+function closePreview(card) {
+  const box = card.querySelector(".preview");
+  if (!box) return false;
+  box.remove();
+  card.querySelector(".preset-actions button").textContent = "Preview"; // the first one, "Hide" until now
+  return true;
+}
+
+async function togglePreview(p, card, btn) {
+  if (closePreview(card)) return;
+  btn.textContent = "Hide";
+  const box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
+>>>>>>>
 ```
 
 ### 4.7 The hint under Preset Name
@@ -614,12 +655,13 @@ Texts are in UX 3 and 5. This section has only what the code does not show at a 
 | Change | What the page does, in this order |
 | --- | --- |
 | Config tab | Keeps `version`, `base`, `loadedData`, `unsavedIn` and both views. Text beside Save, then the dialog. From Save Anyway and Save Unconflicted Changes, the dialog about newer settings closes first |
-| Preset save | Starts loading the list, then the dialog. The save button works again before the dialog is closed |
+| Preset save | Starts loading the list, then the dialog. The save button works again before the dialog is closed. If the fields were drawn again since Save was pressed, or another tab is open, the dialog leaves out "What you typed is still there.", and the focus goes to the heading, if the tab is shown |
 | Delete | The same. The focus goes to the heading afterwards, because the card is gone |
 | Import | The form comes back with its message, and the list loads behind it |
-| Apply | All config tabs load again, then the message in the open dialog. No restart |
+| Apply | All config tabs load again, and every open preview is closed, also one that is still loading. Then the message in the open dialog. No restart |
 | Password | Text beside the button, then the dialog |
 | Docker buttons | The dialog, and the status after 1.5 seconds as today |
+| Any of them | First, `api()` hides a success toast that is still there from an earlier change. That is in `api()` because an apply and an import do not use `showMessage()`. An error toast stays, and nothing changes beside a disk error |
 
 ### 5.2 The Presets tab
 
@@ -677,6 +719,9 @@ This was calculated from the styles and **not seen in a browser**.
 | B23 | Password not confirmed, then the button again | The fields stay. "Not written": "Password Updated ✓". "Written": "Current password is incorrect". The session goes on |
 | B24 | Close the dialog | The focus is on the button that started it, or on the heading after a delete |
 | B25 | A button pressed twice, both results unknown | One dialog |
+| B26 | Apply not confirmed while previews are open, on its card and on another, compared or still loading | All are closed. One click on Preview compares afresh, as B18 says |
+| B27 | Preset save not confirmed, and the reply comes after the Presets tab was opened again, while it loads again, or while another tab is open | The dialog without "What you typed is still there." Afterwards the focus is on the heading, if the tab is shown |
+| B28 | A change confirmed, and the next one within 3.5 seconds not confirmed: a config save, an apply | The dialog, and no success toast beside it. An error toast stays |
 
 ### 6.2 Only in a browser
 
@@ -715,12 +760,12 @@ Found by running them on the prototype. They change because the approved behavio
 | UX-2 | 4.5, 5.2 | B1, B3 |
 | UX-3 | 4.5 `reload()` | B4, B5 |
 | UX-4 | 3.1, 4.1 | B8 |
-| UX-5 | 4.3, 4.4, 4.6 | B8, B20 to B22 |
+| UX-5 | 4.1, 4.3, 4.4, 4.6 | B8, B20 to B22, B28 |
 | UX-6 | 4.3, 5.1 | B9, B15 |
 | UX-7 | 3.2, 4.3 | B10, B14 |
 | UX-8 | 3.2 | B11 to B13 |
-| UX-9 | 4.6 | B18, B19 |
-| UX-10 | 4.5, 4.6 | B16, B17, B20 |
+| UX-9 | 4.6 | B18, B19, B26 |
+| UX-10 | 4.5, 4.6 | B16, B17, B20, B27 |
 | UX-11 | 4.4 | B23 |
 | UX-12 | 4.2, 4.5, 4.7, 5.3 | B5, B24, B25, 6.2 |
 | UX-13 | The next table | 6.4 |

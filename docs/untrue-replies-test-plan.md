@@ -1,6 +1,6 @@
 # When the app does not know: QA test plan
 
-For an AI agent checking an implementation of [untrue-replies-design.md](untrue-replies-design.md) (issues [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41)). "§" refers to its sections, "UX" to [untrue-replies-ux.md](untrue-replies-ux.md), which has the texts, the requirements UX-1 to UX-13 and the list R1 to R17 of what must not change. B1 to B25 are the behaviours of §6.1.
+For an AI agent checking an implementation of [untrue-replies-design.md](untrue-replies-design.md) (issues [#40](https://github.com/Crooked-One/matts-acc-manager/issues/40) and [#41](https://github.com/Crooked-One/matts-acc-manager/issues/41)). "§" refers to its sections, "UX" to [untrue-replies-ux.md](untrue-replies-ux.md), which has the texts, the requirements UX-1 to UX-13 and the list R1 to R17 of what must not change. B1 to B28 are the behaviours of §6.1.
 
 ## 1. Start and stop the test copy
 
@@ -321,7 +321,7 @@ for (const [id, path, answer, want] of [["B12 saving an import, Yes", "/api/pres
 JS
 ```
 
-### C. After an apply or an import that is not confirmed (B18 to B21, UX-9)
+### C. After an apply or an import that is not confirmed (B18 to B21, B26, UX-9)
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
@@ -382,11 +382,31 @@ for (const [flow, start] of [["Apply", () => apply("One")], ["Import", () => imp
   await pause(1700);
   t(`C7 ${flow}: the status is asked for again`, true, requests.slice(from).includes("GET /api/docker/status"));
 }
+
+// Previews that were open before the apply: on its card and on another one, compared or still loading.
+await store("two", { event: { track: "zolder", sessions: LIVE.sessions } });
+const previews = () => body("presets").querySelectorAll(".preview").length;
+const previewButton = (label) => card(label).querySelector(".preset-actions button"); // "Preview" or "Hide"
+for (const loading of [false, true]) for (const [how, written] of HOW) {
+  const id = `previews ${loading ? "still loading" : "open"}, ${how}`, compared = gate();
+  await tidy(); setCfg("event", LIVE); await open("presets");
+  // While `loading`, the answer with the settings from before the apply arrives after the message.
+  if (loading) fetch = async (to, opts = {}) => { const r = await realFetch(to, opts); if (to === "/api/config") await compared.until; return r; };
+  for (const label of ["One", "Two"]) previewButton(label).click();
+  await done();
+  t(`C8 ${id}: both are there before`, 2, previews());
+  button(card("One"), "Apply").click(); await done(); spoil("POST", "/api/presets/one/apply", written); await choose(NO); honest();
+  compared.open(); await done();
+  t(`C8 ${id}: the message, and no old comparison behind it`, [MESSAGE.apply("One"), 0, "Preview", "Preview"], [message(), previews(), previewButton("One").textContent, previewButton("Two").textContent]);
+  await choose("Close"); previewButton("One").click(); await done();
+  const now = card("One").querySelector(".preview")?.textContent ?? "no preview";
+  t(`C8 ${id}: one click on Preview tells which it is`, [written, "Hide"], [now.startsWith("No changes"), previewButton("One").textContent]);
+}
 await tidy();
 JS
 ```
 
-### D. Presets, the server buttons and the password (B16, B17, B22, B23)
+### D. Presets, the server buttons and the password (B16, B17, B22, B23, B27)
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
@@ -473,6 +493,27 @@ t("D8 written: the same message", [MESSAGE.password, "⚠ Change Not Confirmed",
 await closeMessage(); await press();
 t("D8 written, the button again: as the message said", ["no dialog", "⚠ Current password is incorrect"], [title(), note("account")]);
 t("D8 the session goes on", [200, false], [(await realFetch("/api/auth/me")).status, location.href.includes("/login")]);
+JS
+page <<'JS'
+// The message says that the typed text is still there only if it is. Opening the tab again empties the fields (UX 11).
+for (const [when, meanwhile] of [
+  ["after the tab was opened again", async () => { await go("event"); await go("presets"); }],
+  ["while the tab is loading again", async (list) => { const now = fetch; fetch = async (to, opts = {}) => { if (to === "/api/presets" && !opts.method) await list.until; return now(to, opts); }; await go("event"); await go("presets"); }],
+  ["while another tab is open", () => go("event")],
+]) for (const [how, written] of HOW) {
+  const id = `the reply comes ${when}, ${how}`, name = `d9-${requests.length}`, answer = gate(), list = gate();
+  await tidy(); await open("presets"); typeName(name, "A label"); toast("");
+  spoil("POST", "/api/presets", written, { until: answer.until }); button(body("presets"), SAVE_PRESET).click(); await done();
+  await meanwhile(list); answer.open(); await done();
+  t(`D9 ${id}: the message does not promise the text`, [MESSAGE.preset(name, false), ""], [message(), toastText()]);
+  list.open(); await done(); honest();
+  document.activeElement = document.body; await closeMessage();
+  const there = document.querySelector("#tab-presets").classList.contains("active");
+  if (there) t(`D9 ${id}: closed, and the focus is on the heading`, "Saved presets", focusOn());
+  await go("presets");
+  t(`D9 ${id}: the fields are empty, and the list shows whether it was saved`, [["", ""], written], [fieldTexts(), cards().includes("A label")]);
+  if (written) await realFetch(`/api/presets/${name}`, { method: "DELETE" });
+}
 JS
 ```
 
@@ -609,7 +650,7 @@ await tidy();
 JS
 ```
 
-### F. Focus, names, double clicks and text from outside (B24, B25, UX 5.3)
+### F. Focus, names, double clicks and text from outside (B24, B25, B28, UX 5.3)
 
 Here only where `focus()` puts the focus is seen. The keyboard and what the browser does by itself are W1 to W4.
 
@@ -664,6 +705,22 @@ await tidy(); await open("presets"); typeName(html); spoil("POST", "/api/presets
 t("F6 HTML in the name of a preset", [MESSAGE.preset(html), 0], [message(), box()?.querySelectorAll("img").length]);
 await tidy(); listIs(() => answerOf(500, JSON.stringify({ detail: html }))); await open("presets"); honest();
 t("F6 HTML in the reason", [FAILED(html), 0], [listText(), body("presets").querySelectorAll("img").length]);
+
+const press = async () => { inTab("event", "Save")(); await done(); };
+// A success shown just before must not stand beside "not confirmed". An error may.
+await type33(); await press();
+t("F7 saved: the toast", "event saved", toastSeen());
+edit(temp(), "34"); spoil("PUT", "/api/config/event/save", false); await press(); honest();
+t("F7 Save again, not confirmed: the message without the old toast", ["Save not confirmed", ""], [title(), toastSeen()]);
+await closeMessage(); await press();
+t("F7 Save once more, confirmed: the toast is back", ["no dialog", "event saved"], [title(), toastSeen()]);
+await open("presets"); await apply("One"); await choose(NO);
+t("F7 applied: the toast", true, toastSeen().startsWith("Applied “One”"));
+await apply("One"); spoil("POST", "/api/presets/one/apply", false); await choose(NO); honest();
+t("F7 Apply again, not confirmed: the message without the old toast", ["Apply not confirmed", ""], [title(), toastSeen()]);
+await tidy(); await type33(); toast("QA: something failed", "err"); spoil("PUT", "/api/config/event/save", false); await press(); honest();
+t("F7 an error shown before stays", ["Save not confirmed", "QA: something failed"], [title(), toastSeen()]);
+await tidy();
 JS
 ```
 
@@ -811,7 +868,8 @@ Then the browser steps of older plans that this change touches:
 | B10 | A1 to A5 | B23 | D7, D8 |
 | B11 | A6 to A8 | B24 | F1, F4, W1, W3 |
 | B12 | A9 | B25 | F5, W4 |
-| B13 | A10 | | |
+| B13 | A10 | B26 | C8 |
+| B27 | D9 | B28 | F7 |
 
 ## 7. What this plan cannot cover
 
