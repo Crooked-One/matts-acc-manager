@@ -42,14 +42,17 @@ node docs/qa_page.js < docs/qa_fixtures/failed_load.js
 
 ## 4. Browser tests
 
-Run `reset ""` first. A server error is made by taking away the app's right to read a file: `chmod 000 .qa/data/cfg/bop.json`, and `chmod 644` to give it back.
+A script does the steps W1 to W3 in a real browser, in a few seconds. They are in [failed_load.py](qa_steps/failed_load.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py failed_load W3`) and look at `.qa/shots/FAIL-W3.png`. The script reads the console after every step, so W4, which did that, is gone.
 
-| ID | Do this | Expected |
-| --- | --- | --- |
-| W1 | Run the `chmod 000` for `bop.json`, `entrylist.json` and `eventRules.json`, reload, open the three tabs | Each shows a warning box with "Could not load this file" and "HTTP 500", and a "Try Again" button. No Form or Advanced JSON buttons, no fields, no Save |
-| W2 | Run the `chmod 644` for them. On Entry List press Try Again. Open another tab, then Race Rules again. Save both | Both show the values of the file, the second without pressing anything. Both say "Saved ✓" |
-| W3 | On Balance of Performance run `window.fetch = async () => { throw new TypeError("Failed to fetch") }`, then press Try Again. Look at it at 375 px too (`resize_window`, preset mobile) | The same view with "Failed to fetch". It fits the width. Reload afterwards |
-| W4 | Read the console messages | No errors apart from the failed requests themselves |
+A server error is made by taking away the app's right to read a file (`chmod 000`). The script gives it back, also after a failure. This does not work as root.
+
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py failed_load
+```
+
+No pictures to look at: the script measures whether the view fits a phone.
 
 ## 5. What this plan cannot cover
 

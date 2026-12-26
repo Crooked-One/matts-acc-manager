@@ -339,6 +339,18 @@ JS
 
 ## 4. Browser tests
 
+### M. In a real browser
+
+A script does F18 and F22 in a real browser. They are in [preset_import_export.py](qa_steps/preset_import_export.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. The script also checks the console after every step. After a failure, run that step alone (`python3 docs/qa_browser.py preset_import_export F18`) and look at `.qa/shots/FAIL-F18.png`.
+
+```sh
+python3 docs/qa_server.py reset preset_transfer && python3 docs/qa_browser.py preset_import_export
+```
+
+In F18, Preview and Dashboard show the track with other capitals and without `_`, as they do for `red_bull_ring`. Before the Dashboard the script writes `cfg/current/event.txt`, as the game server would.
+
+### By hand
+
 Use the built-in browser at `http://127.0.0.1:8390/#presets`. Run `python3 docs/qa_server.py reset preset_transfer` first, then reload.
 
 **Choosing and dropping files.** The system file picker cannot be driven, so run this once after each page load:
@@ -382,12 +394,10 @@ Click and type with the normal browser tools for everything else.
 | F15 | Open the dialog and pick a file named `race`. Before importing, run `. .qa/env.sh; imp valid.accpreset.json race`. Then click Import. | (changed by issue #10) The replace warning appears (from the 409 of the check). After ticking it, Import leads to the question. Import Only then replaces the preset. |
 | F16 | `qaSlow(4000)`, import, try to click Import again, then press Esc before it finishes | (changed by issue #10) The button says "Checking…" and is disabled. Esc cancels the import: no toast, no message, no new card, and the dialog does not reopen. Reload the page to remove the delay. |
 | F17 | Pick a file, change the name, then pick the same file again | The second choice is handled. Also confirm the file input's `value` is empty after a pick. |
-| F18 | Import `qaDoc('<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">','<img src=x onerror="window.__xss=1">')`. Go through the question, Import Only, Preview, Apply and Yes, Race Weekend and Dashboard. | The text is shown literally and `window.__xss` stays `undefined` |
 | F19 | Import with the name `Night 1/2`, then click Yes | Applies correctly, because the slug is used |
 | F20 | With the page open, run `fetch("/logout")`, then click Export. Sign in and repeat with an import. | Both go to the login page |
 | F21 | Set the viewport to 375×812 and go through both dialog steps | Everything reachable, dialog scrolls, no sideways scrolling. The buttons are stacked, full width and at least 44 px high, in the order Yes, No, Import Only, Cancel. Reset the viewport afterwards. |
-| F22 | Save, preview, apply (choose **No, Apply Only**) and delete a preset with the existing buttons. Delete all presets and look again. | Works as before. **Import Preset** is still shown when the list is empty. |
-| F23 | Read the console messages | No errors apart from expected 4xx/5xx responses |
+| F23 | Read the console messages after these steps | No errors apart from expected 4xx/5xx responses |
 | F24 | (new, Q1) Pick `["mon.json", qaDoc("monday","Monday")]`, then `["fri.json", qaDoc("friday","Friday")]`. Then type the name `mine` and pick the first file again. Then empty the name and pick the second file. Last, pick `["none.json", "{}"]`. | friday / Friday. Then mine / Monday. Then friday / Friday. Then both empty. |
 | F25 | (new, Q3) Import a file with an entry list (as in F12), then one without | (changed, N3 and issue #10) The warning depends on `entries`, not on the section: see F30. The first question says that the entry list will be replaced and, because the live list has a Server Admin, that the ticks will be lost. The second says neither. **Cancel** has focus in both. |
 | F26 | (new, Q4) On the Cup A/B card, click **Apply** and choose **No, Apply Only**, then click **Delete** | Both succeed, and the card disappears |

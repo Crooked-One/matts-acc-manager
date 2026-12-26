@@ -471,31 +471,43 @@ JS
 
 ## 4. Browser tests
 
-Only what the command line cannot show. Run `reset ""` first and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. To choose a file, copy the first `js` block from section 4 of [preset-import-export-test-plan.md](preset-import-export-test-plan.md). `await qaClose()` between dialogs.
+Only what the command line cannot show.
+
+### M. In a real browser
+
+A script does W1, W3, W9 and W11 in a real browser. They are in [apply_dialog.py](qa_steps/apply_dialog.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. The script also checks the console after every step. After a failure, run that step alone (`python3 docs/qa_browser.py apply_dialog W1`) and look at `.qa/shots/FAIL-W1.png`.
+
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py apply_dialog
+```
+
+Look at these pictures in `.qa/shots/`, and at no others unless a check failed:
+
+| Picture | Expected |
+| --- | --- |
+| `W11-Preset-not-exported.png`, `W11-Not-saved.png` | Only when the change touches the styles of dialogs: the button is as wide as the text, and nothing else about these dialogs looks different from before |
+
+### By hand
+
+Run `reset ""` first and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. To choose a file, copy the first `js` block from section 4 of [preset-import-export-test-plan.md](preset-import-export-test-plan.md). `await qaClose()` between dialogs.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | 320 px and 375 px wide, and 812×375 (`resize_window`, then reload): Import with an entry list, up to the question. Run snippet 1 | At 320 and 375 px the buttons are stacked, full width and at least 44 px high. The order is Yes, No, Import Only, Cancel at every size. `sideways` is 0. The dialog opens at its top (`top` is 0) although Cancel has the focus, and every line and button can be reached by scrolling |
-| W2 | As W1 at 375 px, with a label of 100 characters without spaces | The title wraps. No sideways scrolling, in the dialog or the page |
-| W3 | Normal width: Apply on Source Preset, then Import | The three and the four buttons fit in one row, or wrap without sticking out. Warnings are yellow with a triangle. Yes is red |
+| W2 | 375 px wide (`resize_window`, then reload): Import with an entry list and a label of 100 characters without spaces, up to the question. Run the snippet | The title wraps. No sideways scrolling, in the dialog or the page: `sideways` is 0 |
 | W4 | Stop the fake game server (section 1). Apply on Source Preset, then Import. Hover Yes, and click it | Yes is grey, clearly not red, and looks disabled next to No. Its color does not change on hover, its text can be read, and a click does nothing. The yellow warning is "⚠ Restarting is disabled because the server is currently not running." |
 | W5 | Still stopped, keyboard only: Tab through the whole dialog. Then start the server and repeat | Cancel has the focus at first. Stopped: Tab skips Yes. Running: the Tab order is the order on screen |
 | W6 | Press Enter right after the question opens. Open it again, press Escape. Once for Apply, once for Import | Both close the dialog. `.qa/docker.log` has no new line, Race Weekend is unchanged, no new card |
 | W7 | Double click **Apply** on a card. Then a real double click on **Import** in the file step | One dialog each, and the question stays open. No button of it was pressed |
 | W8 | `docker slow`. Apply, Yes, then press Escape five times in the 45 seconds. `docker ok` afterwards | The dialog stays, or comes straight back, with "Applying and restarting…". Then "Restart not confirmed" with "no response from Docker within 45 seconds", and Close has the focus |
-| W9 | Type a temperature in Race Weekend without saving. Apply Source Preset, and choose No | The dialog names Race Weekend. Afterwards the tab shows the preset's values without a page reload |
 | W10 | Import a file up to the question. In another tab of the browser save a preset with the same name. Choose No, Apply Only | The form is back with the message, the name and the file, the Replace box unticked and Import disabled. After ticking it, the question comes again |
-| W11 | 375 px wide: any other dialog, such as "Preset not exported" or "Not saved" | Its button is full width and at least 44 px high, and nothing else about it changed |
-| W12 | Read the console messages | No errors apart from expected 4xx and 5xx answers |
+| W12 | Read the console messages after these steps | No errors apart from expected 4xx and 5xx answers |
 
-Snippet 1, with the question open:
+Snippet for W2, with the question open:
 
 ```js
 (() => {
   const d = document.querySelector("dialog[open]"), page = document.documentElement;
-  return { top: d.scrollTop, focus: document.activeElement.textContent, width: d.clientWidth,
-    sideways: Math.max(d.scrollWidth - d.clientWidth, page.scrollWidth - page.clientWidth),
-    buttons: [...d.querySelectorAll("button")].map((b) => { const r = b.getBoundingClientRect(); return [b.textContent, Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }) };
+  return { sideways: Math.max(d.scrollWidth - d.clientWidth, page.scrollWidth - page.clientWidth) };
 })()
 ```
 
