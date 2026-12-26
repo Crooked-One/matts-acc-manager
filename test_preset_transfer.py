@@ -5,6 +5,7 @@ Run:  .venv/bin/python test_preset_transfer.py
 Uses a temporary data folder and no Docker socket, so it never touches ./data
 or a running server. Cases follow section 8 of
 docs/preset-import-export-design.md and section 6 of docs/preset-origin-design.md.
+The parts removed from both documents are in git (see the top of each).
 """
 from __future__ import annotations
 
