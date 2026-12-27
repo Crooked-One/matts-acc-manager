@@ -12,6 +12,8 @@ The feature in two sentences: the track and car lists match the current game, an
 
 **Changed by [issue #73](https://github.com/Crooked-One/matts-acc-manager/issues/73)** ([missing-settings-design.md](missing-settings-design.md)): a save adds no setting that the file does not have. An absent on/off setting is a list that says "(not set)" (B5, C5, F16, F18, H3).
 
+**Changed by [issue #51](https://github.com/Crooked-One/matts-acc-manager/issues/51)** ([connected-drivers-design.md](connected-drivers-design.md)): the Dashboard lists who is online and not the entry list, and a car that is not in the list is "Car model 99" there (G1, G3, W7). The server reports cars only as numbers, so the check of other types is gone.
+
 ## 1. Start and stop the test copy
 
 ```bash
@@ -37,14 +39,9 @@ python3 docs/qa_server.py stop
 - **Slow saves (I).** Nothing typed while a save is running may be accepted and then replaced.
 - **#3 still works (H and the two other plans).** The code that builds the form after a file problem moved.
 
-One difference is intended (§5.4): a car stored as text, such as `"99"`, is shown as `99 (Custom Value)` in the forms but as `Car "99" (Custom Value)` on the dashboard. The game writes numbers, so no check covers it.
+Known and not part of this feature (§6). Do not report it as a failure:
 
-Known and not part of this feature (§6 and §7). Do not report them as failures:
-
-- The driver category numbers are wrong ([issue #7](https://github.com/Crooked-One/matts-acc-manager/issues/7)). The checks here pass whether or not that is fixed.
-- The Entry List form removes settings it does not show, and drops the category of a driver without a first name.
-- A top-level setting that is `null` is left out when a form is saved, also one the app does not know.
-- In a session or a Balance of Performance row, an absent number that is not a list is filled in: hour 17, 20 minutes, multiplier 1, ballast and restrictor 0.
+- A top-level setting that is `null` is left out when a form is saved, also one the app does not know (the Entry List and Balance of Performance forms keep the unknown ones).
 
 ## 3. Command-line tests
 
@@ -52,11 +49,7 @@ Known and not part of this feature (§6 and §7). Do not report them as failures
 python3 docs/qa_run.py checks docs/track-car-lists-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 ### B. The lists
 
@@ -677,27 +670,18 @@ JS
 ```sh
 python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
+const HTML = "<img src=x onerror=window.PWN=1>";
 const rows = () => document.querySelectorAll("#clients-list .client-row").map((r) => r.children.map((c) => c.textContent));
-const cars = () => rows().map((r) => r.slice(1).filter((c) => !c.startsWith("#") && !DRIVER_CATEGORIES.some(([, l]) => l === c)).join());
 await open("dashboard"); await loadDashboard(); await settle();
-t("G1 one row per driver, with race numbers", ["Driver1 Test #1", "Driver2 Test #2", "Driver3 Test #3", "Driver4 Test #4", "Driver5 Test #4", "Driver6 Test #5"],
-  rows().map((r) => `${r[0]} ${r.find((c) => c.startsWith("#"))}`));
-t("G1 unlisted car shown, any and absent left out", ["Car 99 (Custom Value)", "Ford Mustang GT3", "", "", "", "Porsche 991 GT3 R"], cars());
+t("G1 nobody online: no rows, whatever the entry list has", [], rows());
+[["Driver1 Test", 1, 99], ["Driver2 Test", 2, 36], ["Driver3 Test", 3, -1], ["Driver4 Test", 4, 0], [HTML, 5, 3]].forEach((d) => game("join", ...d));
+await later(10);
+t("G1 drivers who are online: unlisted car shown, any left out", [["Driver1 Test", "#1", "Car model 99"], ["Driver2 Test", "#2", "Ford Mustang GT3"],
+  ["Driver3 Test", "#3"], ["Driver4 Test", "#4", "Porsche 991 GT3 R"]], rows().slice(0, 4));
+t("G3 HTML in a name is only text", [[HTML, "#5", "Audi R8 LMS"]], rows().slice(4));
 const cards = document.querySelector("#live-cards");
 t("G2 track and car group as they are", [true, true], [/<img src=x/i.test(cards.textContent), cards.textContent.includes("LMP")]);
 t("G2 HTML is only text", [0, "undefined"], [document.querySelectorAll("img").length, typeof window.PWN]);
-JS
-python3 - <<'PY'
-import json, pathlib
-entries = [{"forcedCarModel": v, "drivers": [{"playerID": "S1", "firstName": str(i)}]}
-           for i, v in enumerate(["3", None, 99, 80, -1, 0, "<img src=x onerror=window.PWN=1>"])]
-pathlib.Path(".qa/data/cfg/current/entrylist.txt").write_bytes(("\ufeff" + json.dumps({"entries": entries})).encode("utf-16-le"))
-PY
-node docs/qa_page.js <<'JS'
-await loadDashboard(); await settle();
-t("G3 numbers as text, null and HTML as the car", ["Audi R8 LMS", "", "Car 99 (Custom Value)", "Audi R8 LMS GT2", "", "Porsche 991 GT3 R", ""],
-  document.querySelectorAll("#clients-list .client-row").map((r) => r.children.slice(1).map((c) => c.textContent).join()));
-t("G3 HTML is only text", 0, document.querySelectorAll("img").length);
 JS
 ```
 
@@ -831,64 +815,25 @@ JS
 
 ## 4. Browser tests
 
-The command line already covers what the forms read and write. This section confirms the central check in a real browser and covers what only a browser shows. Run `python3 docs/qa_server.py reset track_car_lists` first, open `http://127.0.0.1:8390/`, sign in, and keep the Browser pane visible.
+The command line already covers what the forms read and write. This section confirms the central check in a real browser and covers what only a browser shows. A script does W1 to W3, W5, W6, W8, W10 and W11. They are in [track_car_lists.py](qa_steps/track_car_lists.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py track_car_lists W3`) and look at `.qa/shots/FAIL-W3.png`.
+
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset track_car_lists && python3 docs/qa_browser.py track_car_lists
+```
+
+After each step the script also checks that the console has no errors, apart from the 422 of the refused saves in W6 and W11. There are no pictures to look at.
+
+W8 expects tables 520 wide, and the driver tables of the Entry List wider than 900 in a box of their own (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, and long names must not make it wider. In table cells the end of a long name is cut off (§6).
+
+Then, by hand: run `python3 docs/qa_server.py reset track_car_lists`, open `http://127.0.0.1:8390/`, sign in, and keep the Browser pane visible. W9 is about these rows only.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | Run `rm -rf .qa/before && cp -R .qa/data/cfg .qa/before`, reload the page, run snippet 1 in it, then the comparison below | The snippet returns `Saved ✓` five times and `PWN: "undefined"`. Five PASS lines. |
-| W2 | Balance of Performance: set the car list of the first row to Ford Mustang GT3 with `form_input`, click Save | `GET /api/config/bop` has `carModel` 36 in the first entry, as a number |
-| W3 | Set the same list to `99 (Custom Value)`, which is its last option, and click Save | 99 is back in the first entry, as a number |
 | W4 | Read the options of the car lists in the Entry List (page structure or `select.options`) | "Any (driver chooses)" is first in each. `99 (Custom Value)` is last and selected on the first card, and on no other card. |
-| W5 | Race Weekend, Advanced JSON: set `"track": "new_track"`, Save, click **Form** | The Track list shows `new_track (Custom Value)`. Its options no longer include the HTML text. |
-| W6 | Race Weekend, Advanced JSON: delete the `track` line and Save. Accept the question. | Dialog "Not saved" with "Race Weekend — track: is missing…". The text stays in the editor. The file still has a track. |
-| W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
-| W8 | 375 px wide (`resize_window`, preset mobile, then reload): run snippet 2 | `sideways` is false for every tab, and every table is 520 wide, except the driver tables of the Entry List, which are wider than 900 and scroll in their own box (changed by issue #16). These are the fixed minimums in the CSS: a phone scrolls the table sideways, as before, and long names must not make it wider. In table cells the end of a long name is cut off (§6). Reset the size afterwards. |
-| W9 | Read the console messages | No errors, apart from the 422 of W6 |
-| W10 | Run snippet 3, which delays the answers to saves by 6 seconds. Race Weekend: pick another track, Save, and at once click **Advanced JSON**, then the Ambient Temperature field, and type. After "Saved ✓" do the same again. | During the save nothing reacts and nothing is typed, and other tabs still open. Afterwards the button and the field work, and both views show the new track. |
-| W11 | Race Weekend, Advanced JSON: set `"track": 7`, move to Save with Tab, press Enter. In the dialog press Escape. Set a valid track and save again. | Dialog "Not saved". After Escape the text is still there and the focus is on Save. The second save works. Reload the page afterwards. |
-
-Snippet 1:
-
-```js
-window.qaWait = (ms) => new Promise((r) => setTimeout(r, ms));
-const said = {};
-for (const id of ["settings", "event", "eventRules", "entrylist", "bop"]) {
-  showTab(id);
-  while (!document.querySelector(`#body-${id} .save-bar`)) await qaWait(50);
-  document.querySelector(`#body-${id} .save-bar button`).click();
-  const state = document.querySelector(`#body-${id} .save-bar .muted`);
-  for (let i = 0; i < 100 && /^(Saving…)?$/.test(state.textContent); i++) await qaWait(50);
-  said[id] = state.textContent;
-}
-({ said, PWN: typeof window.PWN, images: document.querySelectorAll("#main img").length })
-```
-
-Comparison for W1 (for the prototype, run it in `.qa/proto`):
-
-```bash
-. .qa/env.sh; for n in settings event eventRules entrylist bop; do t "W1 $n" "$(python3 -c 'import json,sys; print(json.dumps(json.loads(open(sys.argv[1],"rb").read().decode("utf-16")),sort_keys=True))' .qa/before/$n.json)" "$(python3 -c 'import json,sys; print(json.dumps(json.loads(open(sys.argv[1],"rb").read().decode("utf-16")),sort_keys=True))' .qa/data/cfg/$n.json)"; done
-```
-
-Snippet 2:
-
-```js
-const seen = [];
-for (const id of ["dashboard", "settings", "event", "eventRules", "entrylist", "bop"]) {
-  showTab(id);
-  await new Promise((r) => setTimeout(r, 700));
-  const page = document.documentElement;
-  seen.push({ id, sideways: page.scrollWidth > page.clientWidth, tables: [...document.querySelectorAll(`#tab-${id} table`)].map((t) => t.offsetWidth) });
-}
-seen
-```
-
-Snippet 3:
-
-```js
-const f = window.fetch;
-window.fetch = async (u, o) => { const r = await f(u, o); if (o?.method === "PUT") await new Promise((d) => setTimeout(d, 6000)); return r; };
-"slow"
-```
+| W7 | Dashboard, after `python3 docs/qa_server.py game join "Driver1 Test" 1 99` | (changed by issue #51) Within 10 seconds Driver1 Test is listed with the chip "Car model 99", and nobody else. The Track card shows the HTML as text. (A long word can stick out of the card a little. That is an existing flaw.) |
+| W9 | Read the console messages | No errors |
 
 ## 5. What this plan cannot cover
 

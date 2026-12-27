@@ -1,0 +1,2 @@
+# For testing only; the app does not need it. Browser steps of the test plans: docs/qa_browser.py
+playwright>=1.50

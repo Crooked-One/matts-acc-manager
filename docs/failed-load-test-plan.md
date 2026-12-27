@@ -2,7 +2,7 @@
 
 For an AI agent checking the fix for [issue #18](https://github.com/Crooked-One/matts-acc-manager/issues/18). There is no design document.
 
-The fix in short: a config tab that cannot load its file shows "Could not load this file", the reason and a "Try Again" button, with no form and no Save, and opening the tab again loads it again. A reply with a good status that is not JSON is an error when the request reads data (GET), so it is never taken for empty settings. After a write (a save, an apply) it is not an error, because a good status is taken to mean that the write was carried out. A refused preset apply leaves the open tabs, and what was typed in them, alone. An apply that failed in another way may have written something, so the open tabs load their files again (issue #39). A missing file still opens with defaults, and a file that is not valid JSON still opens in repair mode.
+The fix in short: a config tab that cannot load its file shows "Could not load this file", the reason and a "Try Again" button, with no form and no Save, and opening the tab again loads it again. A reply with a good status that is not JSON is an error when the request reads data (GET), so it is never taken for empty settings. After a write (a save, an apply) a good status alone does not mean that it was carried out: without the app's own answer the page says that the result is not known (issue #41, [untrue-replies-test-plan.md](untrue-replies-test-plan.md)). A refused preset apply leaves the open tabs, and what was typed in them, alone. An apply that failed in another way may have written something, so the open tabs load their files again (issue #39). A missing file still opens with defaults, and a file that is not valid JSON still opens in repair mode.
 
 ## 1. Start and stop the test copy
 
@@ -28,15 +28,11 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/failed-load-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 ### A. Failed loads
 
-[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case. A12 and A13 save and apply for real and make only the reply unreadable. A14 lets an apply be refused, and fail with nothing written, and A15 saves a preset while the current settings cannot be read.
+[failed_load.js](qa_fixtures/failed_load.js) holds the checks. It imitates each failure in the page. Three files are removed first, for the missing-file case. A12 and A13 save and apply for real and make only the reply unreadable; the page then says that this is not confirmed. A14 lets an apply be refused, and fail with nothing written, and A15 saves a preset while the current settings cannot be read.
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
@@ -46,14 +42,17 @@ node docs/qa_page.js < docs/qa_fixtures/failed_load.js
 
 ## 4. Browser tests
 
-Run `reset ""` first. A server error is made by taking away the app's right to read a file: `chmod 000 .qa/data/cfg/bop.json`, and `chmod 644` to give it back.
+A script does the steps W1 to W3 in a real browser, in a few seconds. They are in [failed_load.py](qa_steps/failed_load.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py failed_load W3`) and look at `.qa/shots/FAIL-W3.png`. The script reads the console after every step, so W4, which did that, is gone.
 
-| ID | Do this | Expected |
-| --- | --- | --- |
-| W1 | Run the `chmod 000` for `bop.json`, `entrylist.json` and `eventRules.json`, reload, open the three tabs | Each shows a warning box with "Could not load this file" and "HTTP 500", and a "Try Again" button. No Form or Advanced JSON buttons, no fields, no Save |
-| W2 | Run the `chmod 644` for them. On Entry List press Try Again. Open another tab, then Race Rules again. Save both | Both show the values of the file, the second without pressing anything. Both say "Saved ✓" |
-| W3 | On Balance of Performance run `window.fetch = async () => { throw new TypeError("Failed to fetch") }`, then press Try Again. Look at it at 375 px too (`resize_window`, preset mobile) | The same view with "Failed to fetch". It fits the width. Reload afterwards |
-| W4 | Read the console messages | No errors apart from the failed requests themselves |
+A server error is made by taking away the app's right to read a file (`chmod 000`). The script gives it back, also after a failure. This does not work as root.
+
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py failed_load
+```
+
+No pictures to look at: the script measures whether the view fits a phone.
 
 ## 5. What this plan cannot cover
 

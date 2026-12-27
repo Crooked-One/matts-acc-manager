@@ -59,6 +59,8 @@ For the worker who writes the tests, so no test code. Give the exact result expe
 
 **Failure cases:** what the user is told, what has changed by then, and what must still work.
 
+**Impacted areas:** the Python test files, and the older plans with their groups, that exercise the changed code.
+
 **Older checks this contradicts:** plan, check, and what it should expect instead.
 
 <!-- What was run, and the results, go in your report, not here. -->

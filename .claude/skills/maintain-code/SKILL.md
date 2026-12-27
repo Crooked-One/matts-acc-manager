@@ -68,19 +68,19 @@ Adjust this to the task and note the reason in the state file: high effort for c
 ## Start
 
 1. Run `git worktree list`. If there is already a worktree for this run, go to "Resume".
-2. In one or two calls: `git fetch` for both remotes, `git status --short`, `main` against `origin/main` and `upstream/main`, and which unmerged branches change `app/` (`git diff --stat main...<branch> -- app`).
+2. In one or two calls: `git fetch` for both remotes, `git status --short`, `development` against `origin/development` and `upstream/main`, and which unmerged branches change `app/` (`git diff --stat development...<branch> -- app`).
 3. If the parent has commits that the fork lacks, or an unmerged branch changes the target, tell the user what would conflict and ask whether to wait. A move under someone's unfinished work is the most expensive conflict there is.
 4. Make a worktree and branch, then call EnterWorktree with its `path`:
 
    ```bash
-   git worktree add .claude/worktrees/maintain-<slug> -b maintain-<slug> main
+   git worktree add .claude/worktrees/maintain-<slug> -b maintain-<slug> development
    ```
 
 5. Write `.claude/run/state.md` there (git ignores it): the target and kind, the base commit, each step's status, commit, worker ID and level, the user's decisions in their own words, problems found, and possible later runs. Keep it up to date.
 
 ## Run a step
 
-1. Write the brief from its section in `briefs.md`. The worker sees nothing of this conversation. Name the files it may change, what is out of scope, and what earlier workers already found, so that nobody looks for it twice.
+1. Write the brief from its section in `briefs.md`. The worker sees nothing of this conversation. Name the files it may change, the tests of the impacted areas, what is out of scope, and what earlier workers already found, so that nobody looks for it twice.
 2. Start it with the Agent tool: type `general-purpose`, a description such as "Plan dashboard split", and the level. Run one worker at a time, because they share the worktree. Tell the user what is running, then end your turn. The report wakes you.
 3. Check the report, because it is a claim: the commits, a clean tree, and `git diff --stat <base>` against the plan's file list. For a split, read only the lines that the move check prints and the diff of the other files. For a refactor, read the whole diff.
 4. **NEEDS ANSWERS:** ask the user, then send the answer to the same worker with SendMessage.
@@ -102,9 +102,11 @@ A yes covers what the question named. "Merge" is not "push". File an issue only 
 
 ## Merge
 
-1. If the user approved deletions, the Documents worker makes them now and runs the full suite again. If they approved only some, only those.
-2. Confirm that `main` is an ancestor of the branch and that the last full run was on the branch's last commit. The merge is a fast-forward, so `main` becomes exactly what was tested and needs no new run. If `main` has moved, have a worker merge it into the branch, repeat the move check and QA, and ask again.
-3. ExitWorktree with `keep`. In the main checkout, on `main` with a clean tree: `git merge --ff-only <branch>`. Push only if the user said so.
+A run ends at `development`. Merging `development` into `main` is the user's own step, not part of a run.
+
+1. If the user approved deletions, the Documents worker makes them now and runs the checks that read the changed documents again. If they approved only some, only those.
+2. Confirm that `development` is an ancestor of the branch and that the last run of the impacted areas was on the branch's last commit. The merge is a fast-forward, so `development` becomes exactly what was tested and needs no new run. If `development` has moved, have a worker merge it into the branch, repeat the move check and QA, and ask again.
+3. ExitWorktree with `keep`. In the main checkout, on `development` with a clean tree: `git merge --ff-only <branch>`. Push only if the user said so.
 4. Ask whether to remove the worktree and branch (`git worktree remove`, `git branch -d`; do not force either).
 
 **The parent project:** after a merged split or refactor, offer once to send it there as a PR of its own, since conflicts grow for as long as the two differ. Opening it always needs its own yes. Follow "Parent PR" in [stages.md](../lead-issue/stages.md) and send only this change.

@@ -40,13 +40,9 @@ The dashboard data has three drivers: car 99, car 36 and no car.
 python3 docs/qa_run.py checks docs/value-ranges-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
+Then run the tests of the other areas the change impacts, if any.
 
-```bash
-python3 docs/qa_run.py all
-```
-
-Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list and on the dashboard is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
+Every limit, on it and just outside it, wrong types, and what an out-of-range file or preset blocks are covered by `test_config_rules.py`. The label `(Custom Value)` in every list is covered by groups C to G of [track-car-lists-test-plan.md](track-car-lists-test-plan.md).
 
 ### B. Refused on all five paths, nothing written
 
@@ -141,6 +137,16 @@ t("G6 negative ballast", -40, cfg("bop").entries[0].ballastKg);
 await refuse("G7 Network", NETWORK, "configuration", { maxConnections: "0" }, { maxConnections: "5000" }, ["maxConnections: must be a number of 1 or more"]);
 await refuse("G8 Race Rules", "eventRules", "eventRules", { maxDriversCount: "0" }, { maxDriversCount: "-1" }, ["maxDriversCount: must be -1 or a number of 1 or more"]);
 
+// The form says at the field that 0 is not accepted (§5.1).
+const ZERO = "0 is not accepted. Use -1, or 1 or more.";
+const note = (body) => body.querySelector('[data-key="maxDriversCount"]').parentNode.querySelector('[role="status"]')?.textContent || "";
+const rules = await open("eventRules"), drivers = rules.querySelector('[data-key="maxDriversCount"]');
+t("G18 0 shows the note; -1, 1 and an empty field do not", [ZERO, "", "", ""], ["0", "-1", "1", ""].map((v) => { edit(drivers, v); return note(rules); }));
+const rulesWere = cfg("eventRules");
+setCfg("eventRules", { ...rulesWere, maxDriversCount: 0 });
+t("G19 0 already in the file shows the note on opening", ZERO, note(await open("eventRules")));
+setCfg("eventRules", rulesWere);
+
 // Empty fields (§5.3).
 let body = await open("event");
 edit(body.querySelector('[data-role="dur"]'), "");
@@ -213,29 +219,30 @@ JS
 
 ## 4. Browser tests
 
-The command line covers the values. This section shows that the messages can be read and used in a real browser. Run the block below, open the address, sign in, and keep the Browser pane visible.
+The command line covers the values. This section shows that the messages can be read and used in a real browser. A script does W1 to W5 and W9. They are in [value_ranges.py](qa_steps/value_ranges.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py value_ranges W3`) and look at `.qa/shots/FAIL-W3.png`.
 
-```bash
-python3 docs/qa_server.py reset value_ranges
-python3 - <<'PY'
-import sys; sys.path.insert(0, "docs/qa_fixtures")
-from value_ranges import *
-write_cfg("event", {**read("event"), "rain": 5, "weatherRandomness": 9})
-write_cfg("bop", {"entries": [{"track": "some_new_track", "carModel": 99, "ballastKg": 0, "restrictor": 0}]})
-PY
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset value_ranges && python3 docs/qa_browser.py value_ranges
 ```
+
+After each step the script also checks that the console has no errors, apart from the 422 of the refused saves in W2 and W4. In a narrow window the end of a long track label is cut off in the Balance of Performance table, which is an existing flaw.
+
+What only eyes can judge is left. Look at these pictures in `.qa/shots/`, and at no others unless a check failed:
+
+| Picture | Expected |
+| --- | --- |
+| `W9-warning.png` | 375 px wide: the warning above the form wraps and is easy to read |
+| `W9-hint.png` | 375 px wide: the hint of Formation Lap Type can be read |
+
+Then, by hand: run `python3 docs/qa_server.py reset value_ranges`, open the address, sign in, and keep the Browser pane visible. Reset the window size after W8. W10 is about these rows only.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | Open Race Weekend | A warning above the form lists rain ("must be a number from 0 to 1") and weatherRandomness ("must be a whole number from 0 to 7"). Rain shows 5, Weather Randomness shows `9 (Custom Value)`. |
-| W2 | Click Save, read the dialog, press Escape | Dialog "Not saved" with both problems and "Your changes are still in the form." After Escape the values are still there and the text beside Save is "⚠ Not Saved". |
-| W3 | Type 0.45 in Rain, choose `1 — realistic`, Save | Saved. The tab reloads without the warning, and the list has no `9` any more. |
-| W4 | In the first session type 10.5 as Hour, Save. Then 10, Save. | First refused with "Session 1 › hourOfDay: must be a whole number from 0 to 23", and 10.5 is still in the field. Then saved. |
-| W5 | Balance of Performance: type -40 as Ballast, Save. Then hold the down arrow in the field. | Saved. The arrow does not go below -40. Track and car show `some_new_track (Custom Value)` and `99 (Custom Value)`. In a narrow window the end of the track's label is cut off in the table, which is an existing flaw. |
 | W6 | Server: show the hint of Formation Lap Type (focus or hover its "i") | The whole hint is readable, not cut off by the edge of the window |
-| W7 | Dashboard | Driver1 has the chip "Car 99 (Custom Value)", Driver2 "Ford Mustang GT3", Driver3 no car |
+| W7 | Dashboard, after `python3 docs/qa_server.py game join "Driver1 Test" 1 99` | (changed by issue #51) Within 10 seconds Driver1 Test is listed with the chip "Car model 99", and nobody else: the entry list does not decide who is shown |
 | W8 | 375 px wide (`resize_window`, preset mobile, then reload): Presets, Apply on Old Range, choose "No, Apply Only" | The mark "needs fixing (3 problems)" is readable. The dialog fits the screen, its three lines wrap, Close can be reached. |
-| W9 | Still 375 px: repeat the block above without its first line, open Race Weekend and Server, and show the hint of W6 | The warning wraps. `document.documentElement.scrollWidth` is not larger than `clientWidth`. The hint can be read. Reset the size afterwards. |
 | W10 | Read the console messages | No errors, apart from the 422 answers of the refused requests |
 
 ## 5. What this plan cannot cover

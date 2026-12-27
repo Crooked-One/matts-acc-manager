@@ -37,11 +37,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/config-validation-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 What is accepted, refused and written, for every setting and on every path, is covered by `test_config_rules.py`.
 
@@ -122,25 +118,27 @@ JS
 
 ## 4. Browser tests
 
-Only what the command line cannot show. Run `reset config_validation` first, sign in, and keep the Browser pane visible.
+Only what the command line cannot show. A script does the steps F1 to F4, F9 to F13 and F15 in a real browser, in about 20 seconds. They are in [config_validation.py](qa_steps/config_validation.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py config_validation F3`) and look at `.qa/shots/FAIL-F3.png`.
+
+### M. In a real browser
+
+```sh
+python3 docs/qa_server.py reset config_validation && python3 docs/qa_browser.py config_validation
+```
+
+No pictures to look at: the script measures the layout. F1 and F10 leave settings out of the text, so the script first answers the question of F12 with OK.
+
+### By hand
+
+Run `reset config_validation` first, sign in, and keep the Browser pane visible. To corrupt `bop.json`, use `corrupt` as group B does.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| F1 | Network tab, Advanced JSON, replace the text with `{"udpPort": true, "tcpPort": "x"}`, Save | A dialog titled "Not saved" lists "Network — udpPort: must be a whole number from 1 to 65535" and the tcpPort line, with the footer "Your text is still in the editor." Close has focus. Escape closes it. The editor still holds the typed text, the state says "⚠ Not Saved", and reloading the tab shows the old values. |
-| F2 | In Advanced JSON, type `{"udpPort": 9201,,}` and Save | Toast "Invalid JSON…". In Chrome the line holding `,,` is selected. No request is sent. |
-| F3 | Write `{"entries": [\n  {"track": "spa" "carModel": 3}\n]}` to `cfg/bop.json` (as `corrupt` in group B does), open Balance of Performance | A warning that stays visible: "bop.json is not valid JSON: Expecting ',' delimiter (line 2, column 19). Fix the text below and save…". Advanced JSON is open with the file's text, line 2 is selected and in view, and Form is disabled. |
-| F4 | Continue F3: add the missing comma, Save | Saved. The tab reloads into the normal BoP form with one Spa row. |
-| F5 | Corrupt `bop.json` again, Presets tab, save a preset named `n4` | Dialog "Preset not saved" lists "Balance of Performance: bop.json is not valid JSON…" with the footer "Open the tabs named to fix them." The name field keeps `n4`. No card `n4` appears. |
+| F5 | Corrupt `bop.json`, Presets tab, save a preset named `n4` | Dialog "Preset not saved" lists "Balance of Performance: bop.json is not valid JSON…" with the footer "Open the tabs named to fix them." The name field keeps `n4`. No card `n4` appears. |
 | F6 | Same state, Apply on `With BoP`, choose "No, Apply Only" | Dialog "Preset not applied" says "No changes were made…" and lists the bop problem. Race Weekend still shows Monza. |
 | F7 | `reset`, Apply on `Race Only` and choose "No, Apply Only", then Export on it | Both end in a dialog that names "Race Weekend — sessions". The card still offers Preview and Delete. |
 | F8 | Import a file whose `configs` is `{"event": {"track": 7, "metaData": 5}}`, then choose another file | The import dialog stays open, with its error line and a list of both problems under it. Choosing another file clears both. (A shape error such as `"sessions": "Q"` is found by the import's own structure check first and stays one line of text.) |
-| F9 | Save the Balance of Performance form with 200 rows whose track was set to `1` through Advanced JSON | The list scrolls inside the dialog and ends with "…and 150 more". |
-| F10 | Repeat F1 at 375 px wide | The dialog fits the screen, long lines wrap, Close is reachable. |
-| F11 | Save each tab's form without changes, once each | "saved" every time, with no dialog and no question. |
-| F12 | Network tab, Advanced JSON, delete the `lanDiscovery` and `maxConnections` lines, Save | A question names both settings and asks "Save anyway?". Cancel: nothing is sent and the text stays. OK: the "Not saved" dialog lists "Network — maxConnections: is missing…". Put `maxConnections` back and Save again: the question names only `lanDiscovery`; OK saves. |
-| F13 | `reset`, then set `ambientTemp` to `"hot"` in `cfg/event.json`, open Race Weekend | A warning above the form lists "Race Weekend — ambientTemp: must be a number". The form works. After fixing the temperature in the form and saving, the tab reloads without the warning. |
 | F14 | `reset`, Presets tab | The cards `Race Only` and `Bad Types` say "⚠ needs fixing (1 problem)" and "(2 problems)"; the other cards do not. |
-| F15 | Corrupt `bop.json`, Preview on `With BoP` | The BoP part says the current file cannot be read and that applying will be refused. The Race Weekend part still lists its changes. |
 | F16 | Corrupt `bop.json`, import an export of `With BoP` and choose "Yes, Apply and Restart" | The dialog says the preset was imported but not applied, no changes were made and the server was not restarted, and lists the bop problem. Race Weekend still shows Monza. |
 | F17 | In F7's dialog | The race-only message explains that the server does not start without a practice or qualifying session and says to add one. |
 

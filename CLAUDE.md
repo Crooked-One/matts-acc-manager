@@ -21,7 +21,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 | `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |
 | `app/live_store.py` | Dashboard data from the server's log, results and `cfg/current/` |
 | `app/acc_api.py` | Client for the game server's own HTTP API: live monitoring and race control |
-| `app/docker_ctl.py` | Start, stop and restart the game container |
+| `app/docker_ctl.py` | Start, stop and restart the game container; its state and its output |
+| `app/online.py` | Who is online, read from the output of the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per other tab: `loadDashboard`, `loadResults`, … |
 | `app/static/presets.js` | The Presets tab; `diffRow`, `changesIn`, `guardDialog`, also used by app.js. Loads before app.js |
@@ -30,7 +31,10 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 
 ## Run and test
 
-- Everything: `python3 docs/qa_run.py all`. It runs the Python tests and every test plan side by side, each in its own copy, in about half a minute. It prints only problems.
+- For a change, run only the tests of the impacted areas: the Python test files of the changed modules, and the test plan groups that exercise the changed code.
+- Groups of a test plan: `python3 docs/qa_run.py checks docs/<name>-test-plan.md [A B ...]`. It prints only problems.
+- Browser steps are scripts too, in `docs/qa_steps/`, run by the plan's group M. One step alone: `python3 docs/qa_browser.py <name> W3`. Do not click through them.
+- Everything, only when the user asks for it: `python3 docs/qa_run.py all`.
 - One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin, which its `auth.json` holds. Use this for testing. Delete `.qa/data/auth.json` to see the first sign-in.
 - `node docs/qa_page.js` runs the page's real scripts against that copy from the command line, for checks of forms and lists. No packages needed.
@@ -47,7 +51,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 - A failed Docker action returns HTTP 200 with `ok: false`.
 - While `<data>/auth.json` is missing, all a session can do is open `/new-password`, change the password and sign out. Other API requests get 401, other pages lead to `/new-password`. A test with a data folder of its own needs `set_password()` first.
 - A 401 from the API sends the page to `/login`. Use another status for anything but "not signed in".
-- Send requests from the page with `api()`. It adds `X-ACC-Manager`, without which a change to presets can get 403 behind a proxy.
+- Send requests from the page with `api()`. It adds `X-ACC-Manager`, without which a change to presets can get 403 behind a proxy. A request that changes something needs `confirmed`, which recognises the app's own answer; without it every good reply counts as "not confirmed".
 - `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
 - Show user or file text with `el()` or `textContent`, never `innerHTML`.
 - The version number appears in five files; do not bump it unless asked.
@@ -65,8 +69,8 @@ These files belong to the fork. They go no further than the fork's `main` and mu
 - `CLAUDE.md`, `.claude/` and the fork's `.gitignore` changes
 - `.github/workflows/docker.yml`: its `test` job runs test files the parent does not have, so it would fail there and block the image
 
-So never open a parent PR from `main`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout main -- app README.md`. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
+So never open a parent PR from `main` or `development`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout development -- app README.md`. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
 
 ## Larger changes
 
-For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`.
+For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`. A `Reviewed:` line near the top says when one was last checked against the code. To list those without it: `grep -L '^Reviewed:' docs/*.md`

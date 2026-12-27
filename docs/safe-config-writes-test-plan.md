@@ -40,7 +40,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/safe-config-writes-test-plan.md
 ```
 
-Then the Python tests and every plan: `python3 docs/qa_run.py all`.
+Then run the tests of the other areas the change impacts, if any.
 
 `test_safe_config_writes.py` covers what is written, answered and logged. Its class `Disk` stands between the app and the disk and refuses single steps: opening, writing, flushing, or taking over a name.
 
@@ -358,13 +358,13 @@ window.refuse = (method, end, part) => {
 | W10 | The dialogs of W1 and W7 in the accessibility tree (`read_page`) | The dialog has the title as its name. In W1 its description is the cause and "Nothing was saved". The red box of W7 has the role alert, and the list is a list |
 | W11 | Read the console messages | No errors apart from the expected 422 and 500 answers |
 
-Then the browser steps of older plans that this change touches:
+Then the browser steps of older plans that this change touches. Group M of each plan runs those that a script does: `python3 docs/qa_run.py checks docs/<name>-test-plan.md M`.
 
-| Plan | IDs | Why |
-| --- | --- | --- |
-| `apply-dialog-test-plan.md` | W1, W5 to W7, W9 | The dialog of an apply gets the focus back to Apply, and more below its text |
-| `stale-save-test-plan.md` | W1, W4, W9 | Focus after a save |
-| `config-validation-test-plan.md` | F1, F5, F6 | The other dialogs "Not saved", "Preset not saved" and "Preset not applied" |
+| Plan | In group M | By hand | Why |
+| --- | --- | --- | --- |
+| `apply-dialog` | W1, W9 | W5 to W7 | The dialog of an apply gets the focus back to Apply, and more below its text |
+| `stale-save` | W1, W4, W9 | | Focus after a save |
+| `config-validation` | F1 | F5, F6 | The other dialogs "Not saved", "Preset not saved" and "Preset not applied" |
 
 ## 6. For a real server, before a release
 

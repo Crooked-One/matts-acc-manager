@@ -121,7 +121,8 @@ const FIELDS = {
     { key: "driverStintTimeSec", label: "Driver Stint (s)", type: "number", min: -1, hint: "Maximum time one driver may stint; -1 = unlimited" },
     { key: "mandatoryPitstopCount", label: "Mandatory Pit Stops", type: "number", min: 0, hint: "Pit stops required during the race" },
     { key: "maxTotalDrivingTime", label: "Max Total Driving Time (s)", type: "number", min: -1, hint: "Total driving time cap per car; -1 = unlimited" },
-    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: -1, hint: "Drivers sharing one car (endurance)" },
+    { key: "maxDriversCount", label: "Max Drivers per Car", type: "number", min: -1, hint: "Drivers sharing one car (endurance); -1, or 1 or more",
+      zeroNote: "0 is not accepted. Use -1, or 1 or more." },
     { key: "isRefuellingAllowedInRace", label: "Refuelling Allowed", type: "toggle", hint: "Drivers may refuel during pit stops" },
     { key: "isRefuellingTimeFixed", label: "Refuelling Time Fixed", type: "toggle", hint: "Fixed refuelling time instead of proportional to fuel added" },
     { key: "isMandatoryPitstopRefuellingRequired", label: "Pit Stop Must Refuel", type: "toggle", hint: "Every mandatory pit stop must include refuelling" },
@@ -216,6 +217,11 @@ function toast(msg, kind = "ok") {
   clearTimeout(t._h);
   t._h = setTimeout(() => (t.className = "toast hidden"), 3500);
 }
+/* Hide a success toast that is still there. An error stays. */
+function hideSuccess() {
+  const t = $("#toast");
+  if (t.classList.contains("ok")) t.className = "toast hidden";
+}
 
 /* The text beside a button. One that ends in ✓ fades after a while; others stay until replaced. */
 function buttonNote(note, text) {
@@ -229,19 +235,34 @@ function buttonNote(note, text) {
   }, 3500);
 }
 
+/* What the app says about an answer that is not its own. */
+const UNREADABLE = "The server's reply could not be read";
+const notKnown = (what) => `${UNREADABLE}, so it is not known whether ${what}.`;
+
 /* `withVersion`: answer { body, version }, for a config file.
+   `opts.confirmed`: needed for every request that changes something. Given the answer, it returns
+   true if that is the app's own. With a good status and any other answer, such as the page of a proxy,
+   the change may have been made or not: api() then throws an error with `unconfirmed` and no status.
+   `opts.stay`: for a request that no click asked for. Without a session it only fails: leaving the
+   page by itself would discard unsaved changes in the other tabs.
    X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
 async function api(path, opts = {}, withVersion = false) {
   const headers = { "X-ACC-Manager": "1", ...(opts.headers || { "Content-Type": "application/json" }) };
   const r = await fetch(path, { ...opts, headers });
-  if (r.status === 401) { window.location.href = "/login"; throw Object.assign(new Error("Not authenticated"), { status: 401 }); }
-  const body = await r.json().catch(() => {
-    // Data that was asked for must not be taken as empty: a form would show it as empty settings.
-    // After a write there is nothing to show, and a good status is taken as done.
-    if (r.ok && (opts.method || "GET") === "GET") throw new Error("The server's reply could not be read");
-    return {};
-  });
+  if (r.status === 401) {
+    if (!opts.stay) window.location.href = "/login";
+    throw Object.assign(new Error("Not authenticated"), { status: 401 });
+  }
+  let readable = true;
+  const body = await r.json().catch(() => { readable = false; return {}; });
   if (!r.ok) throw apiError(r.status, body);
+  // Data that was asked for must not be taken as empty: a form would show it as empty settings.
+  const reads = (opts.method || "GET") === "GET";
+  if (reads && !readable) throw new Error(UNREADABLE);
+  if (!reads && !(isRow(body) && opts.confirmed?.(body))) {
+    hideSuccess(); // that of an earlier change would look like the result of this one
+    throw Object.assign(new Error(UNREADABLE), { unconfirmed: true });
+  }
   return withVersion ? { body, version: r.headers?.get("X-Config-Version") } : body;
 }
 
@@ -261,6 +282,10 @@ function apiError(status, body) {
   err.disk = obj?.disk || null;
   return err;
 }
+
+/* Start, stop or restart the game server. A refusal by Docker is an answer too: { ok: false, error }. */
+const dockerAction = (action) => api("/api/docker", { method: "POST", body: JSON.stringify({ action }),
+  confirmed: (r) => (r.ok === true ? r.action === action : r.ok === false && typeof r.error === "string") });
 
 /* Label of a config file's tab, e.g. "configuration" -> "Network". */
 function configLabel(file) {
@@ -294,16 +319,19 @@ function showProblems(title, err, footer = "", label = sectionLabel) {
   closeBtn.focus();
 }
 
-/* Modal dialog after a save that the disk refused, one paragraph per text. `back` is the button that
-   started it: it was disabled or locked meanwhile, so the browser cannot return the focus by itself. */
-function showDiskError(title, texts, back) {
+/* Modal dialog after a change that the disk refused or that was not confirmed, one paragraph per text.
+   `back` gets the focus afterwards. It is mostly the button that started the change: that was disabled,
+   locked or removed meanwhile, so the browser cannot return the focus by itself. It can be a function
+   that finds the element on closing, for one that may be drawn again while the dialog is open. */
+function showMessage(title, texts, back) {
+  if ($("#message-text")?.textContent === texts[0]) return; // a button pressed twice, with the same result
   // detail > 1: the second click of a double click on that button.
   const closeBtn = el("button", { type: "button", class: "primary", onclick: (ev) => { if (!(ev.detail > 1)) dialog.close(); } }, "Close");
-  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "disk-error-title", "aria-describedby": "disk-error-text" },
-    el("h2", { id: "disk-error-title" }, title),
-    ...texts.map((text, i) => el("p", i ? {} : { id: "disk-error-text" }, text)),
+  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "message-title", "aria-describedby": "message-text" },
+    el("h2", { id: "message-title" }, title),
+    ...texts.map((text, i) => el("p", i ? {} : { id: "message-text" }, text)),
     el("div", { class: "dialog-actions" }, closeBtn));
-  dialog.addEventListener("close", () => { dialog.remove(); back.focus({ preventScroll: true }); });
+  dialog.addEventListener("close", () => { dialog.remove(); (typeof back === "function" ? back() : back)?.focus({ preventScroll: true }); });
   document.body.appendChild(dialog);
   dialog.showModal();
   closeBtn.focus();
@@ -457,6 +485,7 @@ function showTab(id) {
   // localStorage (covers the post-login redirect, which drops the hash).
   try { localStorage.setItem("acc-tab", id); } catch (e) { /* storage unavailable */ }
   if (location.hash.replace("#", "") !== id) location.hash = id;
+  if (id === "dashboard") resumeWho();
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
   // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
@@ -610,6 +639,9 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "Save");
   const state = el("span", { class: "muted" });
+  // The question about removed settings, with what was to be saved, that the user said yes to: `asked`
+  // for the save under way, `agreed` after one that was not confirmed. The same save asks it only once.
+  let asked = null, agreed = null;
   saveBtn.onclick = async () => {
     const inJson = jsonShown();
     if (!inJson && !numbersReadable("Not saved")) { buttonNote(state, "⚠ Not Saved"); return; }
@@ -624,14 +656,18 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     const plain = (v) => JSON.stringify(typeof v === "boolean" ? Number(v) : v);
     const reset = !isRow(out) ? [] : [...deleted.keys()].filter((k) =>
       k in before && k in out && !setAgain(k, out) && plain(out[k]) !== plain(before[k]));
+    asked = null;
     if (gone.length || reset.length) {
       const count = (keys) => `${keys.length} setting${keys.length === 1 ? "" : "s"}`;
       const names = (keys) => keys.slice(0, 10).join(", ") + (keys.length > 10 ? ` and ${keys.length - 10} more` : "");
       const parts = [];
       if (gone.length) parts.push(`Saving removes ${count(gone)} from this file: ${names(gone)}.`);
       if (reset.length) parts.push(`Saving resets ${count(reset)} that you deleted in Advanced JSON: ${names(reset)}.`);
-      if (!confirm(`${parts.join(" ")} Save anyway?`)) return;
+      const question = `${parts.join(" ")} Save anyway?`;
+      asked = JSON.stringify([question, out]);
+      if (asked !== agreed && !confirm(question)) return;
     }
+    agreed = null;
     // The user's changes. Without a file to compare with, in repair mode, there are none to name.
     const changed = base && isRow(out) ? [...editsIn(out, inJson)].filter((k) => !sameSetting(out[k], base[k])) : [];
     await send(out, inJson, changed);
@@ -647,7 +683,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     };
   };
   const put = (out, changed, answer) => api(`/api/config/${name}/save`, { method: "PUT",
-    body: JSON.stringify({ data: out, version, base, changed, ...answer }) });
+    body: JSON.stringify({ data: out, version, base, changed, ...answer }), confirmed: (r) => typeof r.version === "string" });
 
   /* Send a save. If it would undo a newer change, nothing is written and the user is asked. */
   const send = async (out, inJson, changed) => {
@@ -675,7 +711,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     if (outdated || problems || reply.corrected) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
     // Bring the other view up to date, so that saving it does not undo this save.
     data = saved = base = out;
-    version = reply.version || "unknown"; // the reply to a save that worked can be unreadable
+    version = reply.version;
     carried = false;
     deleted.clear();
     if (inJson) buildForm();
@@ -686,10 +722,19 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   const saveFailed = (e, inJson) => {
     const kept = inJson ? "Your text is still in the editor." : "Your changes are still in the form.";
-    if (e.disk) {
+    if (e.unconfirmed) {
+      // Saved or not. Nothing here changes, so the next save sends the same `version`, `base` and
+      // changes again. The server compares them with the file and asks only about changes of others.
+      if (!unreadable) loadedData[name] ??= saved; // a preset applied meanwhile took it out: keep the edits
+      agreed = asked;
+      buttonNote(state, "⚠ Save Not Confirmed");
+      showMessage("Save not confirmed", [notKnown(`${name}.json was saved`),
+        `${kept} Select Save again to be sure. If ${inJson ? "it was" : "they were"} already saved, this does no harm.`,
+        "If this message comes back, check the connection to the server, for example a proxy."], saveBtn);
+    } else if (e.disk) {
       buttonNote(state, "⚠ Not Saved");
       if (e.disk.version) version = e.disk.version; // the file as this save left it: nobody else changed it
-      showDiskError(...(e.disk.unchanged
+      showMessage(...(e.disk.unchanged
         ? ["Not saved", [`${e.message} Nothing was saved${e.disk.existed ? ", and the old file is unchanged" : ""}.`,
           `${kept} ${e.disk.advice}, then save again.`]]
         : ["Save failed", [`${e.message} The old file could not be put back and may be damaged.`,
@@ -977,6 +1022,18 @@ function renderFormEditor(wrap, name, data) {
     }
     rememberStored(input, data[f.key]);
     field.appendChild(input);
+    if (f.zeroNote) { // min cannot say "not 0"
+      const note = el("span", { class: "preset-hint warn", id: "zero-" + f.key, role: "status" });
+      const check = () => {
+        const zero = input.value !== "" && Number(input.value) === 0;
+        note.textContent = zero ? f.zeroNote : "";
+        // Only while there is text: the field is otherwise not described by anything.
+        if (zero) input.setAttribute("aria-describedby", note.id); else input.removeAttribute("aria-describedby");
+      };
+      input.addEventListener("input", check);
+      check();
+      field.appendChild(note);
+    }
     grid.appendChild(field);
   }
   wrap.appendChild(grid);
@@ -1361,7 +1418,7 @@ function tabIdForFile(file) {
    ============================================================ */
 async function loadDashboard() {
   try {
-    const live = await api("/api/live");
+    const live = await api("/api/live", { stay: true });
     const cards = $("#live-cards");
     cards.innerHTML = "";
     const ev = live.current?.event || {};
@@ -1370,7 +1427,7 @@ async function loadDashboard() {
     cards.append(
       liveCard("Track", ev.track ? prettyName(ev.track) : "—", `${ev.ambientTemp != null ? ev.ambientTemp + "°C" : ""} ${ev.rain > 0 ? "· rain" : ""}`),
       liveCard("Server", st.serverName || "—", st.carGroup || ""),
-      liveCard("Clients Online", live.clients_online != null ? String(live.clients_online) : "—", "from server log"),
+      whoCard,
       liveCard("Results Collected", String(live.results_count ?? 0), live.results_count ? "view in Results tab" : "enable Dump Leaderboards"),
     );
     const log = $("#log-output");
@@ -1378,11 +1435,10 @@ async function loadDashboard() {
     log.scrollTop = log.scrollHeight;
 
     renderActivity(live.events || [], live.health || {});
-    renderClients(live);
 
     // recent results shortcuts
     try {
-      const { results } = await api("/api/live/results");
+      const { results } = await api("/api/live/results", { stay: true });
       const box = $("#recent-results");
       if (results.length) {
         box.innerHTML = "";
@@ -1396,7 +1452,8 @@ async function loadDashboard() {
       }
     } catch { /* results list is optional on the dashboard */ }
   } catch (e) {
-    $("#live-cards").innerHTML = `<div class="card">⚠ ${e.message}</div>`;
+    // Signed out: the panel says so, and the rest stays as it was.
+    if (e.status !== 401) $("#live-cards").replaceChildren(el("div", { class: "card" }, "⚠ " + e.message), whoCard);
   }
   loadDockerStatus();
   loadManagerLog();
@@ -1407,7 +1464,7 @@ async function loadManagerLog() {
   const box = $("#manager-log");
   if (!box) return;
   try {
-    const { lines } = await api("/api/activity?lines=15");
+    const { lines } = await api("/api/activity?lines=15", { stay: true });
     if (!lines.length) {
       box.textContent = "no manager activity yet — config saves, preset changes and restarts show up here";
       box.className = "muted";
@@ -1426,6 +1483,7 @@ async function loadManagerLog() {
       box.appendChild(row);
     }
   } catch (e) {
+    if (e.status === 401) return;
     box.textContent = "⚠ " + e.message;
     box.className = "muted";
   }
@@ -1438,57 +1496,163 @@ function liveCard(label, value, sub) {
     el("div", { class: "sub" }, sub || ""));
 }
 
-/* Connected drivers — the server writes who is connected into its live
-   entry list snapshot (cfg/current/entrylist.txt); the online count comes
-   from the server log. One row per driver, grouped by car slot. */
-function renderClients(live) {
+/* ---------- who is online: Connected drivers, Clients Online and the two status lines ----------
+   All four are drawn from one answer of /api/live/drivers, so they cannot contradict each other.
+   The names come from the output of the game container. The entry list has no part in it: it says
+   who has a reserved place, not who is there. */
+const WHO_EVERY = 5000;     // ms between requests while the Dashboard is on screen
+const WHO_GOOD_FOR = 15000; // an answer older than this is not shown
+const WHO_GIVE_UP = 12000;  // then the next request does not wait for this one
+const who = {
+  good: null, goodAt: 0,  // the last answer that says who is online, or that the server is off or needs the setting
+  bad: null,              // a later answer that does not, or that there was none
+  signedOut: false,
+  since: Date.now(),      // when the Dashboard came on screen
+  asked: 0, waiting: null,
+  stepsOpen: false,
+  drawn: {}, button: null,
+};
+const whoCard = liveCard("Clients Online", "…", "checking");
+/* Not Date.now() - t alone: a clock that is set back must not keep an old answer alive. */
+const within = (t, ms) => Math.abs(Date.now() - t) < ms;
+const dashboardShown = () => !document.hidden && $("#tab-dashboard").classList.contains("active");
+
+const WHO_TEXTS = {
+  checking: ["Checking who is online…", "…", "checking"],
+  "signed-out": ["You are signed out. Sign in again and this page carries on, with your unsaved changes.", "—", "unknown"],
+  "no-answer": ["ACC Manager does not answer, so this page cannot tell who is online. Trying again…", "—", "unknown"],
+  unreachable: ["The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above.", "—", "unknown"],
+  stopped: ["The server is not running.", "0", "server not running"],
+  "no-tty": ["The app cannot show who is online yet. The game server reports joins and leaves minutes late until its container gets one extra setting.", "—", "setup needed, see Connected drivers"],
+  unreadable: ["The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager.", "—", "unknown"],
+};
+
+/* What is true now. The first rule that applies counts. */
+function whoNow() {
+  // While nobody can see the page, it holds no list and no number, so none can flash up on return.
+  if (document.hidden && who.good && who.good.state !== "no-tty") return { state: "checking" };
+  if (who.signedOut) return { state: "signed-out" };
+  if (who.good && within(who.goodAt, WHO_GOOD_FOR)) return who.good;
+  if (who.bad) return who.bad;
+  return { state: within(who.since, WHO_GOOD_FOR) ? "checking" : "no-answer" };
+}
+
+async function askWho() {
+  if (who.waiting && within(who.asked, WHO_GIVE_UP)) return;
+  const mine = who.waiting = {};
+  who.asked = Date.now();
+  let answer;
+  try {
+    answer = await api("/api/live/drivers", { stay: true });
+    if (answer?.state !== "online" && !WHO_TEXTS[answer?.state]) throw new Error("The server's reply could not be read");
+  } catch (e) {
+    answer = { state: e.status === 401 ? "signed-out" : "no-answer", error: e.message };
+  }
+  if (who.waiting !== mine) return; // a newer request has taken over
+  who.waiting = null;
+  if (!within(who.asked, WHO_GIVE_UP)) return askWho(); // the computer slept: the answer can be hours old
+  who.signedOut = answer.state === "signed-out";
+  if (["online", "stopped", "no-tty"].includes(answer.state)) {
+    Object.assign(who, { good: answer, goodAt: Date.now(), bad: null });
+    if (answer.state === "online") who.stepsOpen = false; // the setting is there
+  } else if (who.signedOut) Object.assign(who, { good: null, bad: null });
+  else who.bad = answer;
+  drawWho();
+}
+
+/* The Dashboard, or the browser tab with it, comes on screen. */
+function resumeWho() {
+  who.since = Date.now();
+  if (who.good?.state === "no-tty") who.goodAt = who.since; // no list, and the steps may be open
+  if (!within(who.goodAt, WHO_GOOD_FOR)) who.good = null;
+  if (!within(who.asked, WHO_GOOD_FOR)) Object.assign(who, { bad: null, signedOut: false });
+  drawWho();
+  askWho();
+}
+
+function whoTick() {
+  if (!dashboardShown()) return;
+  if (!within(who.asked, WHO_EVERY)) askWho();
+  drawWho(); // an old answer goes, also when no new one comes
+}
+
+/* Changes only what differs from what is there, so that marked text stays marked. */
+function drawWho() {
+  const now = whoNow();
+  const draw = (part, key, how) => {
+    if (who.drawn[part] === (key = JSON.stringify(key))) return;
+    who.drawn[part] = key;
+    how();
+  };
+  const [, number, below] = WHO_TEXTS[now.state] || ["", String(now.clients), "live"];
+  draw("card", [number, below], () => {
+    whoCard.querySelector(".value").textContent = number;
+    whoCard.querySelector(".sub").textContent = below;
+  });
+  draw("panel", [now.state, now.clients, now.drivers], () => drawWhoPanel(now));
+  if (dashboardShown()) draw("lines", [now.state, now.docker, now.error], () => drawDockerStatus(now));
+}
+
+function drawWhoPanel(now) {
   const box = $("#clients-list");
-  const note = $("#clients-note");
-  if (!box) return;
-  const entries = live.current?.entrylist?.entries || [];
-  const online = live.clients_online;
-  if (note) note.textContent = online != null ? `${online} client(s) online per server log` : "";
+  const hadFocus = who.button && document.activeElement === who.button;
+  who.button = null;
+  const text = WHO_TEXTS[now.state]?.[0];
+  if (now.state === "no-tty") box.replaceChildren(el("p", { class: "setup-text muted" }, text), ...setupSteps());
+  else if (now.state === "signed-out") {
+    who.button = el("button", { class: "setup-btn", onclick: () => window.open("/login", "_blank", "noopener") }, "Sign In");
+    box.replaceChildren(el("p", { class: "setup-text muted" }, text), who.button);
+  } else if (text || !now.clients) box.replaceChildren(el("div", { class: "muted" }, text || "Nobody is on the server."));
+  else box.replaceChildren(...driverRows(now));
+  if (hadFocus) $("#clients-title").focus({ preventScroll: true });
+}
 
-  const rows = [];
-  for (const e of entries) {
-    const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [null];
-    for (const d of drivers) rows.push({ entry: e, driver: d });
-  }
+function driverRows({ clients, drivers }) {
+  // role: Safari does not take a list without bullets as a list
+  const list = el("ul", { class: "clients", role: "list" }, ...drivers.map((d) => {
+    const car = (CARS.find(([v]) => v === d.carModel) || [])[1] || `Car model ${d.carModel}`;
+    return el("li", { class: "client-row" },
+      el("span", { class: "client-name" }, d.name || "Unnamed driver"),
+      d.raceNumber > 0 ? el("span", { class: "chip" }, `#${d.raceNumber}`) : null,
+      d.carModel >= 0 && d.carModel != null ? el("span", { class: "chip" }, car) : null);
+  }));
+  const rest = clients - drivers.length;
+  const line = `${rest}${drivers.length ? " more" : ""} connection${rest === 1 ? "" : "s"} without a driver name`;
+  return [drivers.length ? list : null, rest > 0 ? el("div", { class: "client-row muted" }, line) : null].filter(Boolean);
+}
 
-  box.innerHTML = "";
-  if (!rows.length) {
-    box.className = "muted";
-    box.textContent = online
-      ? `${online} client(s) online, but the server hasn't written driver details to its live entry list yet.`
-      : "No drivers connected yet — they appear here as clients join (live entry list).";
-    return;
-  }
-  box.className = "";
-  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => v === listValue(DRIVER_CATEGORIES, n)) || [])[1];
-  const carName = (n) => (CARS.find(([v]) => v === listValue(CARS, n)) || [])[1] || `Car ${notInList(n, true)}`;
-  for (const { entry, driver } of rows) {
-    const row = el("div", { class: "client-row" });
-    if (driver) {
-      const name = [driver.firstName, driver.lastName].filter(Boolean).join(" ")
-        || driver.shortName
-        || (driver.playerID ? `Driver ${driver.playerID}` : "Unnamed driver");
-      row.appendChild(el("span", { class: "client-name" }, name));
-      const cat = catName(driver.driverCategory);
-      if (cat) row.appendChild(el("span", { class: "chip cat-" + cat.toLowerCase() }, cat));
-    } else {
-      row.appendChild(el("span", { class: "client-name muted" }, "Open car slot"));
-    }
-    if (entry.raceNumber != null && Number(entry.raceNumber) > 0) {
-      row.appendChild(el("span", { class: "chip" }, `#${entry.raceNumber}`));
-    }
-    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0) {
-      row.appendChild(el("span", { class: "chip" }, carName(entry.forcedCarModel)));
-    }
-    if (entry.isServerAdmin === 1) {
-      row.appendChild(el("span", { class: "chip cat-platinum" }, "admin"));
-    }
-    box.appendChild(row);
-  }
+/* The README has the same steps in the same words. */
+const SETUP_STEPS = [
+  ["Unraid", [
+    "On the Docker tab, click the icon of the game container and choose Edit.",
+    "Switch on Advanced View at the top right.",
+    "In Extra Parameters, add `--tty`. Keep what is already there, with a space in between.",
+    "Click Apply."]],
+  ["Docker Compose", [
+    "Add `tty: true` to the service of the game server.",
+    "Run `docker compose up -d`."]],
+  ["docker run", [
+    "Remove the game container. The folder it shares with this app stays.",
+    "Create it again with the same command plus `--tty`."]],
+  ["Another tool", "Switch on the container option called TTY, then let the tool create the container again."],
+];
+
+function setupSteps() {
+  const withCode = (tag, text, attrs = {}) => el(tag, attrs, ...text.split("`").map((t, i) => (i % 2 ? el("code", {}, t) : t)));
+  const steps = el("div", { class: "setup-steps", id: "setup-steps" },
+    el("p", { class: "dialog-warning" }, "⚠ Do this while nobody is racing. It disconnects everyone who is on the server."),
+    ...SETUP_STEPS.flatMap(([title, todo]) => [el("h3", {}, title),
+      Array.isArray(todo) ? el("ol", {}, ...todo.map((t) => withCode("li", t))) : withCode("p", todo)]),
+    el("p", { class: "muted" }, "Restart Server in this app is not enough, because a restart keeps the old container settings. Once the game server runs with the new setting, this panel shows the drivers by itself."));
+  const button = who.button = el("button", { class: "setup-btn", "aria-controls": "setup-steps", onclick: () => show(!who.stepsOpen) });
+  const show = (open) => {
+    who.stepsOpen = open;
+    steps.classList.toggle("hidden", !open);
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = open ? "Hide Setup Steps" : "Show Setup Steps";
+  };
+  show(who.stepsOpen);
+  return [button, steps];
 }
 
 function fmtAge(ms) {
@@ -1525,21 +1689,39 @@ function renderActivity(events, health) {
   }
 }
 
+/* The line under Game container and the one in the sidebar. On the Dashboard they are drawn with the
+   panel, from the same answer. */
 async function loadDockerStatus() {
-  const box = $("#docker-status");
-  const side = $("#sidebar-docker-status");
+  if (dashboardShown()) return askWho();
+  let now;
   try {
-    const s = await api("/api/docker/status");
-    if (s.ok) {
-      box.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>${s.container}: <strong>${s.status}</strong>`;
-      if (side) side.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>server ${s.running ? "running" : "stopped"}`;
-    } else {
-      box.replaceChildren(el("span", { class: "dot warn" }), `${s.error}${s.hint ? " — " + s.hint : ""}`);
-      if (side) side.innerHTML = `<span class="dot warn"></span>status unknown`;
-    }
+    now = { docker: await api("/api/docker/status", { stay: true }) };
   } catch (e) {
-    box.textContent = "⚠ " + e.message;
-    if (side) side.textContent = "⚠ status unavailable";
+    now = e.status === 401 ? { state: "signed-out" } : { state: "no-answer", error: e.message };
+  }
+  if (dashboardShown()) return; // meanwhile the panel has taken over
+  who.drawn.lines = null;
+  drawDockerStatus(now);
+}
+
+function drawDockerStatus({ state, docker, error }) {
+  const box = $("#docker-status"), side = $("#sidebar-docker-status");
+  const dot = (kind) => el("span", { class: "dot " + kind });
+  if (docker?.ok) {
+    // Docker counts a paused or restarting container as running. Nobody can play on it.
+    const up = docker.status === "running";
+    box.replaceChildren(dot(up ? "ok" : "bad"), `${docker.container}: `, el("strong", {}, docker.status));
+    side.replaceChildren(dot(up ? "ok" : "bad"), `server ${up ? "running" : "stopped"}`);
+  } else if (docker?.error) {
+    box.replaceChildren(dot("warn"), `${docker.error}${docker.hint ? " — " + docker.hint : ""}`);
+    side.replaceChildren(dot("warn"), "status unknown");
+  } else if (state === "checking") {
+    box.textContent = side.textContent = "checking…";
+  } else if (error) {
+    box.textContent = "⚠ " + error;
+    side.textContent = "⚠ status unavailable";
+  } else {
+    for (const line of [box, side]) line.replaceChildren(dot("warn"), "status unknown");
   }
 }
 
@@ -1687,11 +1869,19 @@ async function loadAccount() {
       await api("/api/auth/password", {
         method: "POST",
         body: JSON.stringify({ current_password: cur.value, new_password: np.value, confirm_password: cp.value }),
+        confirmed: (r) => r.ok === true && typeof r.user === "string",
       });
       buttonNote(state, "Password Updated ✓");
       toast("Password changed", "ok");
       cur.value = np.value = cp.value = "";
     } catch (e) {
+      if (e.unconfirmed) {
+        buttonNote(state, "⚠ Change Not Confirmed");
+        showMessage("Password change not confirmed", [notKnown("your password was changed"),
+          "Select Change Password again. If it then says “Current password is incorrect”, the new password is probably already in place.",
+          "Do not sign out before you know which password works. You can test it by signing in in a private window."], saveBtn);
+        return;
+      }
       // Without an answer, or with one that a proxy made up, there is no message for the user.
       const known = e.status < 500 && e.message !== `HTTP ${e.status}`;
       const msg = known ? e.message : "Something went wrong. Please try again, or check the container log.";
@@ -1746,17 +1936,30 @@ window.addEventListener("hashchange", () => {
   if (TAB_IDS.includes(h)) showTab(h);
 });
 
+const DOCKER_DONE = { start: ["Start", "started"], stop: ["Stop", "stopped"], restart: ["Restart", "restarted"] };
 document.addEventListener("click", async (ev) => {
-  const t = ev.target;
-  if (t.dataset.docker) {
+  const t = ev.target, action = t.dataset.docker;
+  if (action) {
     try {
-      const res = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: t.dataset.docker }) });
-      toast(res.ok ? `${t.dataset.docker} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
+      const res = await dockerAction(action);
+      toast(res.ok ? `${action} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
       setTimeout(loadDockerStatus, 1500);
-    } catch (e) { toast("Docker action failed: " + e.message, "err"); }
+    } catch (e) {
+      if (e.unconfirmed) {
+        const [label, done] = DOCKER_DONE[action];
+        showMessage(`${label} not confirmed`, [notKnown(`the game server was ${done}`),
+          "Check the server status on the Dashboard before you try again."
+          + (action === "restart" ? " Another restart disconnects anyone connected." : "")], t);
+        setTimeout(loadDockerStatus, 1500);
+      } else toast("Docker action failed: " + e.message, "err");
+    }
   }
   if (t.id === "btn-results-go") showTab("results");
 });
+
+setInterval(whoTick, 1000);
+// Before the page is hidden its list goes, and it comes back only if it is still new enough.
+document.addEventListener("visibilitychange", () => (dashboardShown() ? resumeWho() : drawWho()));
 
 $("#log-auto").onchange = (ev) => {
   clearInterval(liveTimer);

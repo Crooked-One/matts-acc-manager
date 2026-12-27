@@ -34,14 +34,31 @@ function sectionLabel(file) {
   return configLabel(file);
 }
 
+/* The saved presets as { list }. When the server did not send a list, `error` says why. */
+async function readPresets() {
+  try {
+    const list = (await api("/api/presets"))?.presets;
+    if (!Array.isArray(list) || !list.every(isRow)) throw new Error(UNREADABLE);
+    return { list };
+  } catch (e) { return { list: [], error: e.message }; }
+}
+
+let presetsTab = null; // { reload, heading } once the tab is drawn
+let presetLoads = 0; // only the newest load may draw: an older answer can lack the last change
+
+/* Load the list again and leave the rest of the tab, with what is typed in it, as it is. */
+const reloadPresetList = () => (presetsTab ? presetsTab.reload() : loadPresets());
+
+/* Draw the whole tab. This empties the fields. */
 async function loadPresets() {
   const body = $("#body-presets");
   body.innerHTML = '<p class="muted">loading…</p>';
+  presetsTab = null;
+  const load = ++presetLoads;
+  const first = await readPresets();
+  if (load !== presetLoads) return;
 
-  let existing = [];
-  try { existing = (await api("/api/presets")).presets || []; } catch (e) { /* hints still work without the list */ }
-  const existingSlugs = new Set(existing.map((p) => p.file)); // the files that saving may replace
-
+  let existingSlugs, listLoaded; // the files that saving may replace, and whether they are known
   body.innerHTML = "";
 
   /* ---- save panel ---- */
@@ -75,9 +92,10 @@ async function loadPresets() {
     const raw = nameInput.value.trim();
     const slug = presetSlug(raw);
     nameHint.textContent = raw ? `Saved as presets/${slug}.json` : "";
-    const clash = Boolean(raw) && existingSlugs.has(slug);
-    overwriteHint.textContent = clash ? `⚠ Preset “${slug}” exists — saving asks first` : "";
-    overwriteHint.classList.toggle("hidden", !clash);
+    const warning = !raw ? "" : !listLoaded ? "⚠ List not loaded — saving asks if it exists"
+      : existingSlugs.has(slug) ? `⚠ Preset “${slug}” exists — saving asks first` : "";
+    overwriteHint.textContent = warning;
+    overwriteHint.classList.toggle("hidden", !warning);
   };
   nameInput.addEventListener("input", refreshHints);
 
@@ -88,7 +106,8 @@ async function loadPresets() {
     try {
       const all = await api("/api/config");
       const preset = { name, label: labelInput.value.trim() || titleCase(name), configs: all };
-      const send = (overwrite) => api("/api/presets", { method: "POST", body: JSON.stringify({ ...preset, overwrite }) });
+      const send = (overwrite) => api("/api/presets", { method: "POST", body: JSON.stringify({ ...preset, overwrite }),
+        confirmed: (r) => typeof r.saved === "string" });
       let res;
       try {
         res = await send(false);
@@ -107,9 +126,16 @@ async function loadPresets() {
       refreshHints();
       loadPresets();
     } catch (e) {
-      if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
+      if (e.unconfirmed) {
+        // Opening the tab draws the fields again, empty. If another tab is open, that is still to come.
+        const kept = presetsTab?.heading === heading && $("#tab-presets").classList.contains("active");
+        reloadPresetList();
+        showMessage("Preset save not confirmed", [notKnown(`the preset “${name}” was saved`),
+          `Look for it under Saved presets, and at the time it was updated, before you save again.${kept ? " What you typed is still there." : ""}`],
+          kept ? saveBtn : () => presetsTab?.heading);
+      } else if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
       else if (e.disk?.unchanged) {
-        showDiskError("Preset not saved", [
+        showMessage("Preset not saved", [
           `${e.message} Nothing was saved${e.disk.existed ? ", and the old preset is unchanged" : ""}.`,
           `${e.disk.advice}, then save again.`], saveBtn);
       }
@@ -126,60 +152,88 @@ async function loadPresets() {
   body.appendChild(savePanel);
 
   /* ---- saved presets ---- */
-  const listPanel = el("div", { class: "panel" });
-  listPanel.appendChild(el("div", { class: "panel-head" },
-    el("h2", {}, "Saved presets"),
-    el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import Preset")));
-  if (!existing.length) {
-    listPanel.appendChild(el("p", { class: "muted" }, "No presets yet — save your first one above."));
+  const heading = el("h2", { tabindex: "-1" }, "Saved presets");
+  const listBox = el("div");
+  body.appendChild(el("div", { class: "panel" },
+    el("div", { class: "panel-head" }, heading,
+      el("button", { onclick: () => openImportDialog(existingSlugs) }, "Import Preset")),
+    listBox));
+
+  const reload = async (tryAgain = false) => {
+    const load = ++presetLoads;
+    const waiting = el("p", { class: "muted", tabindex: "-1" }, "loading…");
+    listBox.replaceChildren(waiting);
+    if (tryAgain) waiting.focus({ preventScroll: true }); // the button that had the focus is gone
+    const answer = await readPresets();
+    if (load !== presetLoads) return;
+    const stayed = document.activeElement === waiting; // the user has not moved on meanwhile
+    showList(answer);
+    if (stayed) (listLoaded ? heading : listBox.querySelector("button")).focus({ preventScroll: true });
+  };
+
+  const showList = ({ list, error }) => {
+    existingSlugs = new Set(list.map((p) => p.file));
+    listLoaded = error === undefined;
+    refreshHints();
+    if (!listLoaded) {
+      listBox.replaceChildren(
+        el("div", { class: "repair-warning", role: "alert" },
+          el("p", {}, "Could not load the presets"), el("p", {}, error)),
+        el("button", { class: "primary", onclick: () => reload(true) }, "Try Again"));
+    } else if (!list.length) {
+      listBox.replaceChildren(el("p", { class: "muted" }, "No presets yet — save your first one above."));
+    } else listBox.replaceChildren(...list.map(presetCard));
+  };
+  showList(first);
+  presetsTab = { reload, heading };
+}
+
+/* One saved preset with its buttons. */
+function presetCard(p) {
+  const card = el("div", { class: "preset-card" });
+  const info = el("div");
+  info.appendChild(el("strong", {}, presetTitle(p)));
+  const sections = p.configs ? Object.keys(p.configs) : [];
+  const bits = [];
+  if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
+  else if (!p._error) bits.push("no race settings");
+  const stamp = fmtStamp(p.updated_at || p.created_at);
+  if (stamp) bits.push(`updated ${stamp}`);
+  if (bits.length || p.problems || p._error) {
+    const meta = el("div", { class: "preset-meta" }, bits.join(" · "));
+    if (p._error) {
+      if (bits.length) meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(el("span", {
+        class: "needs-fixing",
+        title: "Delete the preset, or save it again under the same name.",
+      }, "⚠ this preset file is damaged"));
+    }
+    if (p.problems) {
+      // Counted by the server with the same check Apply and Export use.
+      if (bits.length) meta.appendChild(document.createTextNode(" · "));
+      meta.appendChild(el("span", {
+        class: "needs-fixing",
+        title: "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings.",
+      }, `⚠ needs fixing (${p.problems} problem${p.problems === 1 ? "" : "s"})`));
+    }
+    info.appendChild(meta);
   }
-  for (const p of existing) {
-    const card = el("div", { class: "preset-card" });
-    const info = el("div");
-    info.appendChild(el("strong", {}, presetTitle(p)));
-    const sections = p.configs ? Object.keys(p.configs) : [];
-    const bits = [];
-    if (sections.length) bits.push(`${sections.length} section${sections.length === 1 ? "" : "s"}`);
-    else if (!p._error) bits.push("no race settings");
-    const stamp = fmtStamp(p.updated_at || p.created_at);
-    if (stamp) bits.push(`updated ${stamp}`);
-    if (bits.length || p.problems || p._error) {
-      const meta = el("div", { class: "preset-meta" }, bits.join(" · "));
-      if (p._error) {
-        if (bits.length) meta.appendChild(document.createTextNode(" · "));
-        meta.appendChild(el("span", {
-          class: "needs-fixing",
-          title: "Delete the preset, or save it again under the same name.",
-        }, "⚠ this preset file is damaged"));
-      }
-      if (p.problems) {
-        // Counted by the server with the same check Apply and Export use.
-        if (bits.length) meta.appendChild(document.createTextNode(" · "));
-        meta.appendChild(el("span", {
-          class: "needs-fixing",
-          title: "Apply and Export will list the problems. Delete the preset, or save it again from corrected settings.",
-        }, `⚠ needs fixing (${p.problems} problem${p.problems === 1 ? "" : "s"})`));
-      }
-      info.appendChild(meta);
-    }
-    if (sections.length) {
-      info.appendChild(el("div", { class: "chips" }, ...sections.map((s) => el("span", { class: "chip" }, sectionLabel(s)))));
-    }
-    const actions = el("div", { class: "preset-actions" });
-    actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
-    if (sections.length && !p._error) {
-      actions.appendChild(el("button", {
-        class: "small",
-        title: "Downloads race settings only. Includes driver names, nationalities and Steam IDs from the entry list.",
-        onclick: () => exportPreset(p),
-      }, "Export"));
-    }
-    actions.appendChild(el("button", { class: "small primary", onclick: (ev) => applyPreset(p, ev.target) }, "Apply"));
-    actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
-    card.append(info, actions);
-    listPanel.appendChild(card);
+  if (sections.length) {
+    info.appendChild(el("div", { class: "chips" }, ...sections.map((s) => el("span", { class: "chip" }, sectionLabel(s)))));
   }
-  body.appendChild(listPanel);
+  const actions = el("div", { class: "preset-actions" });
+  actions.appendChild(el("button", { class: "small", onclick: (ev) => togglePreview(p, card, ev.target) }, "Preview"));
+  if (sections.length && !p._error) {
+    actions.appendChild(el("button", {
+      class: "small",
+      title: "Downloads race settings only. Includes driver names, nationalities and Steam IDs from the entry list.",
+      onclick: () => exportPreset(p),
+    }, "Export"));
+  }
+  actions.appendChild(el("button", { class: "small primary", onclick: (ev) => applyPreset(p, ev.target) }, "Apply"));
+  actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
+  card.append(info, actions);
+  return card;
 }
 
 /* Forget cached config tabs after the live config changed, and refresh the open one. */
@@ -334,8 +388,16 @@ async function usePreset(job, apply, restart, stopped) {
 
   let res;
   try {
-    res = await api(`${job.url}/apply`, { method: "POST" });
+    res = await api(`${job.url}/apply`, { method: "POST", confirmed: (r) => Array.isArray(r.applied) });
   } catch (e) {
+    if (e.unconfirmed) { // applied or not, so the tabs load their files again
+      reloadConfigTabs();
+      $$(".preset-card").forEach(closePreview); // the user is told to check with Preview, so it must compare again
+      return { title: "Apply not confirmed",
+        text: `${job.save ? "The preset was imported. " : ""}${notKnown(`“${job.label}” was applied`)} The server was not restarted.`,
+        more: [el("p", {}, "To check, select Preview on the preset. If it shows no changes, the preset was applied."),
+          el("p", {}, "Check before you apply it again or restart the server.")] };
+    }
     const reason = e.status === 404 ? "The preset no longer exists" : e.message;
     // Every answer below 500 means that no file changed, so the tabs keep their edits.
     if (e.status < 500) {
@@ -364,15 +426,15 @@ async function usePreset(job, apply, restart, stopped) {
   }
   reloadConfigTabs();
   if (!restart) {
-    const updated = res.applied ? ` — updated: ${res.applied.join(", ") || "nothing"}` : "";
-    const next = res.applied?.length === 0 ? ""
+    const updated = ` — updated: ${res.applied.join(", ") || "nothing"}`;
+    const next = !res.applied.length ? ""
       : stopped ? " The new settings take effect when the server is started." : " Restart the server to use the new settings.";
     return { done: `${job.save ? "Imported and applied" : "Applied"} “${job.label}”${updated}.${next}` };
   }
 
   let problem = "";
   try {
-    const r = await api("/api/docker", { method: "POST", body: JSON.stringify({ action: "restart" }) });
+    const r = await dockerAction("restart");
     if (!r.ok) problem = r.error || "no response from Docker";
   } catch (e) { problem = e.message; }
   setTimeout(loadDockerStatus, 1500);
@@ -527,11 +589,11 @@ function openImportDialog(existingSlugs) {
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); importBtn.click(); } });
   }
 
-  const failed = (e, more = "") => {
+  const failed = (e, more = "", what = "Import failed") => {
     uploading = false;
     if (e.status === 409) { existingSlugs.add(presetSlug(nameInput.value.trim())); replaceBox.checked = false; }
     refresh();
-    showError(`Import failed: ${more ? sentence(e.message) + more : e.message}`, e);
+    showError(`${what}: ${more ? sentence(e.message) + more : e.message}`, e);
   };
 
   importBtn.onclick = async () => {
@@ -540,11 +602,8 @@ function openImportDialog(existingSlugs) {
     const fd = new FormData(); // sent twice, so that what is saved is what was checked
     // Empty headers: the browser must set the multipart boundary itself. A reply without a slug
     // must stop the import: applying could then use an older preset with this name.
-    const send = async (path) => {
-      const res = await api(path, { method: "POST", body: fd, headers: {} });
-      if (!res.slug) throw new Error("The server's reply could not be read");
-      return res;
-    };
+    const send = (path) => api(path, { method: "POST", body: fd, headers: {},
+      confirmed: (r) => [r.slug, r.label].every((v) => v && typeof v === "string") });
     uploading = true;
     showError("");
     refresh();
@@ -563,6 +622,12 @@ function openImportDialog(existingSlugs) {
         back: (e) => {
           dialog.classList.remove("apply-dialog");
           dialog.replaceChildren(...form);
+          if (e.unconfirmed) {
+            failed(e, " The preset may have been saved. Nothing was applied and the server was not restarted."
+              + " Select Cancel and look for it in the list before you import again.", "Import not confirmed");
+            reloadPresetList();
+            return;
+          }
           const refused = e.status < 500;
           failed(e, refused && e.disk ? ` Nothing was saved or applied, and the server was not restarted. ${e.disk.advice}, then import again.`
             : refused ? " Nothing was saved or applied."
@@ -587,10 +652,16 @@ function openImportDialog(existingSlugs) {
 async function deletePreset(p) {
   if (!confirm(`Delete preset “${presetTitle(p)}”? This cannot be undone.`)) return;
   try {
-    await api(presetUrl(p), { method: "DELETE" });
+    await api(presetUrl(p), { method: "DELETE", confirmed: (r) => typeof r.deleted === "string" });
     toast("Preset deleted", "ok");
     loadPresets();
   } catch (e) {
+    if (e.unconfirmed) {
+      reloadPresetList();
+      showMessage("Delete not confirmed", [notKnown(`the preset “${presetTitle(p)}” was deleted`),
+        "Look for it under Saved presets before you delete it again."], presetsTab?.heading);
+      return;
+    }
     if (e.status !== 404) { toast("Delete failed: " + e.message, "err"); return; }
     toast(`“${presetTitle(p)}” no longer exists. It was removed from the list.`, "err");
     loadPresets();
@@ -670,11 +741,19 @@ function changesIn(fields, key, before, after, same = sameJson, prefix = "") {
 }
 const MAX_PREVIEW_ROWS = 50; // per section
 
+/* Close the preview of a card. False if there is none. An answer that it still waits for is not shown. */
+function closePreview(card) {
+  const box = card.querySelector(".preview");
+  if (!box) return false;
+  box.remove();
+  card.querySelector(".preset-actions button").textContent = "Preview"; // the first one, "Hide" until now
+  return true;
+}
+
 async function togglePreview(p, card, btn) {
-  let box = card.querySelector(".preview");
-  if (box) { box.remove(); btn.textContent = "Preview"; return; }
+  if (closePreview(card)) return;
   btn.textContent = "Hide";
-  box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
+  const box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
   card.appendChild(box);
   if (p._error) { // the server could not read the preset file, so there is nothing to compare
     box.replaceChildren(el("div", { class: "dialog-warning" },
@@ -704,6 +783,9 @@ async function togglePreview(p, card, btn) {
       if (!rows.length) continue;
       changes += rows.length;
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
+      if (!(section in current)) { // the answer leaves out the files that do not exist
+        box.appendChild(el("div", { class: "muted" }, `The file ${section}.json does not exist. Applying will create it.`));
+      }
       for (const r of rows.slice(0, MAX_PREVIEW_ROWS)) box.appendChild(diffRow(r));
       if (rows.length > MAX_PREVIEW_ROWS) box.appendChild(el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`));
     }

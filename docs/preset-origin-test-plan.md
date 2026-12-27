@@ -30,11 +30,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/preset-origin-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 `OtherOriginTest` in `test_preset_transfer.py` covers which headers are refused and allowed (§4.1), all routes that change presets, reading, requests without a session, and the preflight.
 

@@ -42,7 +42,8 @@ MODES = {"event": 0o640, "eventRules": 0o664, "bop": 0o600, "settings": 0o600}
 
 PRESET, SLUG = "Spa Race Night", "spa-race-night"
 THREE = ("event", "eventRules", "bop")  # in the order in which an apply writes them
-CONFIGS = {"event": {"track": "spa", "metaData": "n" * 60}, "eventRules": {"mandatoryPitstopCount": 2},
+# The sessions are those of the live file: without them, an apply that creates event.json is refused.
+CONFIGS = {"event": {"track": "spa", "metaData": "n" * 60, "sessions": EVENT["sessions"]}, "eventRules": {"mandatoryPitstopCount": 2},
            "bop": {"entries": [{"track": "spa", "carModel": 3, "ballastKg": 5, "restrictor": 1}]}}
 CREATED = "2026-01-02T03:04:05"
 

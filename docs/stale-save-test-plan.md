@@ -30,11 +30,7 @@ python3 docs/qa_server.py stop
 python3 docs/qa_run.py checks docs/stale-save-test-plan.md
 ```
 
-Then the Python tests and every plan, side by side. All must pass:
-
-```bash
-python3 docs/qa_run.py all
-```
+Then run the tests of the other areas the change impacts, if any.
 
 [stale_save.js](qa_fixtures/stale_save.js) holds the helpers and the texts. A comparison is written as lines: `Track: Monza → Spa`, with `new`, `removed`, `elsewhere` and `yours` for the tags.
 
@@ -647,13 +643,18 @@ loseAnswer("PUT", SAVE, dropped); await pressSave("event"); fetch = realFetch;
 t("F2 the answer is lost: reported as failed, and written", ["⚠ Connection lost", 30], [beside("event"), cfg("event").ambientTemp]);
 type("event", "rain", "0.5"); await pressSave("event");
 t("F2 saving again, with another edit: no question", ["Saved ✓", "no dialog", 0.5], [beside("event"), title(), cfg("event").rain]);
-type("event", "ambientTemp", "31"); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
-t("F3 an unreadable good answer counts as saved", ["Saved ✓", 31], [beside("event"), cfg("event").ambientTemp]);
+type("event", "ambientTemp", "31"); toast(""); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
+t("F3 an unreadable good answer: not known, although it was written", ["⚠ Save Not Confirmed", "Save not confirmed", "", 31], [beside("event"), title(), toastText(), cfg("event").ambientTemp]);
+if (asked()) dialog();
+await pressSave("event");
+t("F3 saving again, without an edit, asks nothing", ["Saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "32"); await pressSave("event");
-t("F3 the next save asks nothing", ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
+t("F3 nor does the next save, with an edit", ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "33"); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
+if (asked()) dialog();
 elsewhere("event", (v) => { v.track = "spa"; }); type("event", "ambientTemp", "34"); await pressSave("event");
-t("F3 unless something newer would be undone", [THEIRS, "Track: Monza → Spa", YOURS, "Ambient Temperature (°C): 33 → 34"], compared());
+t("F3 unless something newer would be undone. The own value counts as newer too, once it is typed over (the known cost)",
+  [CONFLICTS, "Ambient Temperature (°C): 32 → 33 elsewhere / 32 → 34 yours", THEIRS, "Track: Monza → Spa"], compared());
 await fresh("event", EVENT); type("event", "ambientTemp", "30");
 answerWith("PUT", SAVE, reply(404, { detail: "Not Found" })); await pressSave("event"); fetch = realFetch;
 t("F4 a server without the check: not saved", ["⚠ Not Found", 24, "30"], [beside("event"), cfg("event").ambientTemp, field("event", "ambientTemp").value]);
@@ -682,7 +683,8 @@ t("F7 saving again can ask again, and your saved change is no longer listed", [C
 await choose(LOAD);
 t("F7 choosing again does no harm", [[], ["18", ""]], [diff({ ...NEWER, metaData: "" }, cfg("event")), edits()]);
 await example(); loseAnswer("PUT", SAVE, garbled); await choose(UNCONFLICTED); fetch = realFetch;
-t("F7 an unreadable good answer counts as carried out", ["⚠ Partly Saved", ["18", ""]], [beside("event"), edits()]);
+t("F7 an unreadable good answer: not known, although it was written, and the edits are kept", ["⚠ Save Not Confirmed", "Save not confirmed", ["30", ""], []], [beside("event"), title(), edits(), diff({ ...NEWER, metaData: "" }, cfg("event"))]);
+if (asked()) dialog();
 
 // Saved, but the tab cannot be read afterwards.
 for (const [what, act, said] of [["with a conflict", example, "Some of your changes were not saved"],
@@ -1072,67 +1074,26 @@ JS
 
 ## 4. Browser tests
 
-Only what the command line cannot show. Run `reset ""` first. For the widths use `resize_window`, then reload.
+Only what the command line cannot show. A script does the steps W1 to W22 in a real browser, in about a minute. They are in [stale_save.py](qa_steps/stale_save.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py stale_save W3`) and look at `.qa/shots/FAIL-W3.png`.
 
-**A change from elsewhere:** a second tab of the browser, or this in the console, which writes past the check as an old page would. `null` removes a setting:
+### M. In a real browser
 
-```js
-const elsewhere = async (name, change) => {
-  const data = { ...(await (await fetch("/api/config/" + name)).json()), ...change };
-  for (const k of Object.keys(data)) if (data[k] === null) delete data[k];
-  return (await fetch("/api/config/" + name, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data }) })).status;
-};
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py stale_save
 ```
 
-**The example:** run `await elsewhere("event", { track: "monza", ambientTemp: 24, metaData: "League", postRaceSeconds: null })`, reload, open Race Weekend, type 30 as the temperature and empty Meta Data. Then `await elsewhere("event", { track: "spa", ambientTemp: 18, postRaceSeconds: 60 })`, and Save.
+What only eyes can judge is left. Look at these pictures in `.qa/shots/`, and at no others unless a check failed:
 
-**Snippet 1**, with the dialog open, for the layout:
+| Picture | Expected |
+| --- | --- |
+| `W2-desktop.png` | Like the mock-up in UX 3.1: conflicts first, clear headings, tags easy to tell apart |
+| `W3-320.png` | The same content on a narrow screen, easy to read, nothing cut off at the sides |
+| `W17-1280.png` | Preview of a preset looks tidy, in columns |
+| `W18-event.png`, `W18-entrylist.png`, `W18-bop.png` | Only when the change touches forms: heads and labels are in line, and the open hint is readable. On Race Weekend its left side is cut off, which is #29 |
 
-```js
-(() => {
-  const d = document.querySelector("dialog"), r = (e) => e.getBoundingClientRect(), page = document.documentElement;
-  const buttons = [...d.querySelectorAll(".dialog-actions button")], rows = d.querySelector(".newer-changes");
-  return { focus: document.activeElement.textContent, top: d.scrollTop, sideways: [d, rows, page].map((e) => e && e.scrollWidth - e.clientWidth),
-    buttons: buttons.map((b) => [b.textContent, Math.round(r(b).left), Math.round(r(b).top), Math.round(r(b).width), Math.round(r(b).height)]),
-    rows: rows && [rows.clientHeight, rows.scrollHeight] };
-})()
-```
+Then the older plans that this change touches. Scripts do all the steps it touches, in group M of each plan:
 
-| ID | Do this | Expected |
-| --- | --- | --- |
-| W1 | Two browser tabs on Race Weekend, both showing Monza. In the first choose Spa and save. In the second type another temperature and save, then **Save Unconflicted Changes** | The second tab shows the dialog, and the first tab's Spa is still in the file. Afterwards it shows Spa and the new temperature, "Saved ✓", a green toast and nothing new above Form and Advanced JSON |
-| W2 | The example at desktop width. Snippet 1 | The dialog looks like the mock-up in UX 3.1: conflicts first, headings, tags in different colours, old values crossed out. The four buttons are in one row, in the order Save Unconflicted Changes (red), Load Newer Settings, Save Anyway, Cancel. `focus` is Cancel, `top` is 0, `sideways` is 0 everywhere |
-| W3 | The example at 760, 375 and 320 px, each after a reload. Snippet 1, and scroll the dialog to its end | The buttons are stacked in the same order, full width, at least 44 px high. Names are above their values, and closer to them than to the next name. In the conflict both values with their tags are below one name. `sideways` is 0. `top` is 0 |
-| W4 | The example. Press Enter at once. Save again, press Escape | Both close it. Nothing is saved, "⚠ Not Saved", and 30 is still typed. The focus is on Save |
-| W5 | The example, but with a real double click on Save | The dialog stays open, and no button was pressed. The file has 18 |
-| W6 | The dialog of the example, keyboard only: press Tab from Cancel through the whole dialog | Comparison, then Save Unconflicted Changes, Load Newer Settings, Save Anyway, Cancel, each with a visible focus |
-| W7 | Save an entry list of 60 cars, reload, change every race number with `elsewhere`, save. Focus the comparison and press the down arrow. Also at 375 px | At most 50 rows, then "…and 10 more". Only the comparison scrolls, with the arrow keys too, and the texts and the buttons stay close. Snippet 1: the first number of `rows` is smaller than the second |
-| W8 | Slow the answers: `const f = window.fetch; window.fetch = async (...a) => { await new Promise((r) => setTimeout(r, 4000)); return f(...a); }`. Open the dialog, choose Save Anyway, press Escape five times. Repeat with Load Newer Settings. Reload afterwards | "Saving…" and "Loading…" appear, the buttons look disabled, and the dialog stays or comes straight back until it is done |
-| W9 | The example, Save Unconflicted Changes | "⚠ Partly Saved" and the red toast "Some of your changes were not saved". The focus is on Save: `document.activeElement.textContent`. The tab shows 18. Nothing is above Form and Advanced JSON |
-| W10 | The example, and look at the texts. Load Newer Settings. Then once without any edit of your own | "⚠ Load Newer Settings discards your changes and shows the newer settings." is yellow, like the text about Save Anyway. The text about Save Unconflicted Changes is not, and ends with "Conflicts keep the newer value, and yours is discarded." Without edits the Load text is not yellow. Both times: the toast "Newer settings loaded", nothing beside Save, nothing above Form and Advanced JSON, and the focus is on Form |
-| W11 | As W10, saved from Advanced JSON. Then Save Unconflicted Changes there, without a conflict | You stay in Advanced JSON, with the newer text. The focus is on Advanced JSON, then in the second case on Save |
-| W13 | Type 300 letters without a space as Meta Data, against a newer Meta Data, and save. At 320 px too | The dialog cuts the text after 57 letters and wraps it inside the frame. Nothing scrolls sideways |
-| W14 | The example, with a screen reader or the accessibility tree (`read_page`) | The dialog has the title as its name and the first text as its description. A row reads "from Monza to Spa". The words for screen readers are not visible, also at 320 px |
-| W15 | Server: type a new Admin Password against a newer one, save. Search the dialog: `document.querySelector("dialog").outerHTML`. Then Load Newer Settings | "Admin Password: changed (not shown)" twice, once as "elsewhere" and once as "yours". No password. Nothing above Form and Advanced JSON afterwards |
-| W16 | `python3 -c "open('.qa/data/cfg/event.json','w').write('{ broken')"` with an edited tab open, save, Load Newer Settings. Repair the text, but break the file differently first, and save | The texts of UX 3.4, and the one about Load Newer Settings is yellow in both dialogs. After loading, only the message about the broken file is above Form and Advanced JSON, the focus is on Advanced JSON, and Form is greyed out. In the second dialog there is no comparison, and the warning about your text is yellow |
-| W17 | Presets, Preview of Source Preset at desktop width and at 375 px | Friendly names and values, such as "Track", "Monza → Spa", in the layout of before. No tags but "new" |
-| W18 | Race Weekend, Entry List and Balance of Performance: look at all heads and labels and open three of their hints | Nothing differs from before |
-| W19 | Read the console messages | No errors, apart from the 409 answers themselves |
-| W20 | The example, Save Unconflicted Changes. Type 0.4 as Rain, `await elsewhere("event", { cloudLevel: 0.6 })`, Save, Load Newer Settings. Switch to another tab and back | The first dialog says that yours is discarded, the second that your changes are. Afterwards 18 and the old Rain, the toast "Newer settings loaded", and nothing above Form and Advanced JSON, also after coming back |
-| W21 | Race Weekend: click Save and watch the text beside it. Then Save again, and while the text is fading (about 3.5 seconds later) click Save once more. Then Save and change a setting at once. The same in Advanced JSON | "Saved ✓" stays about 3.5 seconds, fades smoothly over about half a second and is gone. Saved during the fade, it is fully visible at once and stays for the full time. A change of a number, a list or a tick box, or typing in the text, removes it at once |
-| W22 | At desktop width and at 375 px (reload after resizing): click Save, note `JSON.stringify([...document.querySelectorAll("#body-event .save-bar, #body-event .save-bar button")].map((e) => e.getBoundingClientRect()))` while the text shows, and again when it is gone. The same for Change Password on the Account tab, after changing the password | Both are the same: neither the bar nor the button moves or changes its size, and nothing below them moves. "Password Updated ✓" fades like "Saved ✓" |
-
-Then the browser steps of the older plans that this change touches:
-
-| Plan | IDs | Why |
-| --- | --- | --- |
-| `failed-load-test-plan.md` | W1 to W4 | Loading a tab is split up |
-| `config-validation-test-plan.md` | F1 to F4, F9 to F13, F15 | Saving, the problem list, repair mode, "Save anyway?", Preview of an unreadable file |
-| `track-car-lists-test-plan.md` | W1 to W3, W5, W6, W8, W10, W11 | Saving, the lock, focus after a save, widths of the tables |
-| `value-ranges-test-plan.md` | W1 to W5, W9 | Warnings, refused and repeated saves |
-| `entry-list-settings-test-plan.md` | W4, W6 to W10 | Heads and labels of the cards, saving, Preview |
-| `apply-dialog-test-plan.md` | W1, W3, W9, W11 | Shared styles, unsaved changes |
-| `preset-import-export-test-plan.md` | F18, F22 | Preview |
+`for p in failed-load config-validation track-car-lists value-ranges entry-list-settings apply-dialog preset-import-export; do python3 docs/qa_run.py checks docs/$p-test-plan.md M; done`
 
 ## 5. What this plan cannot cover
 

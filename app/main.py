@@ -35,12 +35,13 @@ from .auth import (
     COOKIE_NAME, DEFAULT_PASSWORD, DEFAULT_USER, SESSION_TTL_SECONDS, AuthFileDamaged, AuthManager,
 )
 from .config_rules import ConfigProblems, check_all, problem, read_as_off
-from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
+from .config_store import CONFIG_FILES, NO_FILE, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
+from .online import WhoIsOnline
 from .preset_store import PresetStore, slugify
 from .preset_transfer import (
-    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN,
+    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN, PORTABLE_SETTINGS,
     build_export, clean_text, parse_import,
 )
 from .safe_files import CHANGED, UNKNOWN, WriteFailed
@@ -68,6 +69,7 @@ store = ConfigStore(CFG_DIR)
 live = LiveStore(DATA_DIR)
 presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
+online = WhoIsOnline(docker)
 api = AccApi()  # optional HTTP extension point
 auth = AuthManager(DATA_DIR)
 activity = ActivityLog(DATA_DIR)
@@ -429,6 +431,12 @@ def live_state():
     return live.state()
 
 
+@app.get("/api/live/drivers")
+async def live_drivers():
+    """Who is online, from the output of the game container. See WhoIsOnline.look()."""
+    return await online.look()
+
+
 @app.get("/api/live/log")
 def live_log(lines: int = 50):
     return {"lines": live.log_tail(lines), "clients_online": live.clients_online()}
@@ -579,7 +587,8 @@ def presets_delete(name: str, request: Request):
         result = presets.delete(name)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
-    activity.record("deleted preset", detail=name, user=_user(request))
+    # The file's name, not the one in the address, which can hold a line break.
+    activity.record("deleted preset", detail=Path(result["deleted"]).stem, user=_user(request))
     return result
 
 
@@ -616,13 +625,16 @@ def presets_apply(name: str, request: Request):
     with store.lock:
         for section, values in configs.items():
             try:
-                current = store.read(section)
+                current, version = store.read_with_version(section)
             except ConfigUnreadable as e:
                 problems.append(problem(section, "", str(e)))
                 continue
             if not isinstance(current, dict):
                 problems.append(problem(section, "", "must be a JSON object"))
                 continue
+            if version == NO_FILE:  # no starting race settings; a new settings.json still needs the server's
+                current = ({k: v for k, v in current.items() if k not in PORTABLE_SETTINGS}
+                           if section == "settings" else {})
             merged[section] = {**current, **values}
         problems += [p for section, values in merged.items() for p in store.validate(section, values)]
         if problems:
