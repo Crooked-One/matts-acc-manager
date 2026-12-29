@@ -77,7 +77,7 @@ The user's decisions are in the UX document. Everything here is by design.
 | Edited outside the app | Listed with old and new values within 5 seconds, or 15 on the page. Two edits in a row, or a kept old date, make no difference |
 | Saved or edited between the start and the moment the server has read its files | Unknown until the next start, also if it was the server that wrote the file. Other sections are not affected |
 | No `cfg/current/` is ever written, for example because the folder is not mounted | Files that do not change after the start: live. Files that do: unknown |
-| Clock set back or forward while the app runs | No effect |
+| Clock set back or forward while the app runs | No effect, with one rare exception: see 6.6 |
 | `StartedAt` in the future, for example because the clock was set back while the app was off | All unknown until the next start |
 | `StartedAt` or the container changes between two looks | That is a new start. An older answer that arrives late is ignored |
 | Backups missing or deleted | No effect |
@@ -1581,7 +1581,7 @@ function reloadConfigTabs(files = CONFIG_TABS.map((t) => t.file).filter(Boolean)
     delete awaited[file]; // answers on their way can be older than the change
   }
   const tab = CONFIG_TABS.find((t) => files.includes(t.file) && $("#tab-" + t.id).classList.contains("active"));
-  if (tab) loadConfig(tab.file, tab.id);
+  if (tab) loadConfig(tab.file, tab.id, after);
   askWho(true); // the settings that are not live are others now
 >>>>>>>
 <<<<<<<
@@ -1949,7 +1949,7 @@ The sentence about the drivers is drawn again with every new answer, so it is ne
 | Restore Running Settings, with a file that is new | Not restored: *tabs*. These files did not exist when the server started. |
 | Restore, no answer from the app | *Reason.* It is not known whether the running settings were restored. |
 
-**One difference:** "Edited outside the app." stands before "Previous values unknown, so this section can't be restored." only if it was edited outside. A file that was broken at the start can also have been repaired in the app.
+**Two differences.** In the question before a restore, the note about a file that is not valid JSON is only its first sentence, because the rest tells the user to do what they are just doing. And "Edited outside the app." stands before "Previous values unknown, so this section can't be restored." only if it was edited outside. A file that was broken at the start can also have been repaired in the app.
 
 **Traps**
 
@@ -2124,6 +2124,7 @@ Plans: `stale-save`, `safe-config-writes`, `connected-drivers`, `apply-dialog`, 
 - What the real server does with a missing or invalid file, and whether it writes files of `cfg/` at its start. If it does, these sections are "cannot tell" after every start, not wrong.
 - Whether it writes `configuration.txt` or `settings.txt` of `cfg/current/` again while it runs. Then a waiting change would turn into "cannot tell".
 - **One wrong answer is possible:** a file is replaced and then put back with its old content and its old date, both while ACC Manager is off or within one look, and the server starts in between. Then the app says "live", and it is not. Nothing on the disk would show it.
+- **A clock that is set just around a start** can, very rarely, make the app list a change as not live although the server had not read its files yet and may be using it. One of 2,500 random sequences in the prototype did this. The next start corrects it.
 - The rule about the clock assumes that Docker runs on the same computer. With a Docker on another one, behind a proxy, clocks that differ make starts unclear, or an edit in the last seconds before a start can be judged wrongly by that difference.
 
 ## 7. Existing issues nearby
