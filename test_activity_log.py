@@ -1,4 +1,5 @@
-"""Automated tests for the manager log: shortening, one line for each entry, entries at once.
+"""Automated tests for the manager log: shortening, one line for each entry, a log without a line
+break at its end, text that cannot be encoded, entries at once.
 
 Run:  .venv/bin/python test_activity_log.py
 
@@ -11,6 +12,7 @@ import builtins
 import errno
 import json
 import os
+import re
 import threading
 import unittest
 from contextlib import contextmanager
@@ -146,6 +148,54 @@ class OneLineEach(ManagerLog):
                 self.assertEqual(r.status_code, 422, r.text)
                 self.assertEqual(self.added(before),
                                  [f"tester | could not apply preset — {name} (disk full, nothing changed)"])
+
+
+class HowTheLogEnds(ManagerLog):
+    OLD = b"2026-01-01 00:00 | tester | old\n"
+
+    def record_after(self, content):
+        """What record() adds to a log that holds `content`; None is no log. The rest must stay."""
+        self.empty_folder()
+        if content is not None:
+            LOG.parent.mkdir(parents=True, exist_ok=True)
+            LOG.write_bytes(content)
+        main.activity.record("newest", user="tester")
+        raw = LOG.read_bytes()
+        self.assertEqual(raw[:len(content or b"")], content or b"")
+        return raw[len(content or b""):]
+
+    def assert_added(self, content, start):
+        added = self.record_after(content)
+        entry = rb"\d{4}-\d\d-\d\d \d\d:\d\d \| tester \| newest\n"
+        self.assertTrue(re.fullmatch(re.escape(start) + entry, added), added)
+
+    def test_a_last_line_without_a_line_break_is_ended_first(self):
+        for case, content in (("whole line", self.OLD[:-1]), ("after other lines", self.OLD + b"2026-01-0"),
+                              ("cut in a character", self.OLD + "saved \u2014".encode()[:-1])):
+            with self.subTest(case):
+                self.assert_added(content, b"\n")
+                self.assertTrue(self.log_lines_as_read()[-1].endswith(" | tester | newest"))
+
+    def test_no_empty_line_otherwise(self):
+        for case, content in (("no log", None), ("empty", b""), ("ends with a line break", self.OLD)):
+            with self.subTest(case):
+                self.assert_added(content, b"")
+
+    def log_lines_as_read(self):
+        """As the Dashboard gets them: a cut character does not stop the reading."""
+        return main.activity.tail()
+
+
+class TextThatCannotBeEncoded(ManagerLog):
+    def test_it_is_written_with_question_marks(self):
+        for part, args in (("action", ("did\ud800", "that", "one")), ("detail", ("did", "that\udfff", "one")),
+                           ("user", ("did", "that", "one\ud800"))):
+            with self.subTest(part):
+                self.empty_folder()
+                main.activity.record(*args)
+                action, detail, user = (a.encode("utf-8", "replace").decode() for a in args)
+                self.assertEqual(self.added([]), [f"{user} | {action} \u2014 {detail}"])
+                self.assertEqual(LOG.read_bytes().count(b"?"), 1)
 
 
 class AtOnce(ManagerLog):
