@@ -245,7 +245,7 @@ A page that was open before the app was updated, or a script, does not know abou
 
 - #52: a restart question after a save.
 - #36: nothing says whether the game server already uses the settings.
-- #42, #50: typing lost when switching tabs. Edits kept by Cancel are as safe as other unsaved edits, no more.
+- #42, #50, done since: typing lost when switching tabs. Edits kept by Cancel are as safe as other unsaved edits, no more.
 - #9: a login that expires before Save still loses the edits.
 - #22, done since: sessions, cars, drivers and BoP entries removed in Advanced JSON are asked about before this dialog ([nested-removals-ux.md](nested-removals-ux.md)). If the dialog opens, Your Changes shows them again.
 - #23: a preset applied only in part counts as a newer change like any other.

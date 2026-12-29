@@ -93,7 +93,7 @@ The import and apply routes answered as before; #23 added the answers for a file
 | Only an empty driver row added | No. Saving leaves it out |
 | Being saved when the dialog opens | Yes. The save could still fail |
 | A save was refused | Yes |
-| In repair mode (the file is not valid JSON) | No. That text is lost anyway as soon as the tab is opened again (section 7), so Cancel could not keep it |
+| In repair mode (the file is not valid JSON) | Yes, if the text was changed (since #50, [tab-switch-typing-design.md](tab-switch-typing-design.md)) |
 | Never opened, or could not be loaded | No |
 
 ### 5.4 What the user is told
@@ -162,7 +162,7 @@ Already in the code. Do not fix them as part of this feature.
 
 - **#36:** after "No, Apply Only", nothing but the message says that the settings are not live.
 - **#41, done since:** an unreadable answer to the *apply* no longer counts as done. The dialog says "Apply not confirmed", and nothing restarts ([untrue-replies-ux.md](untrue-replies-ux.md) 5.2).
-- Text typed in repair mode is lost as soon as the user leaves the tab and comes back, with or without a preset.
+- **#50, done since:** text typed in repair mode was lost as soon as the user left the tab and came back. Now only an apply discards it, after the question has named the tab.
 - An expired login sends the page to the login form at the next request that a click asked for, and all unsaved edits are lost.
 - The card's preset data is as old as the page. If another window replaced the preset since, the entry list warning can be wrong. Preview has the same limit.
 - Docker's restart also starts a container that is stopped ([source](https://github.com/moby/moby/blob/master/daemon/restart.go)). The sidebar's Restart button therefore still starts a stopped server, and so does Yes when the state is not known.

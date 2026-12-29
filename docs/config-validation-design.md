@@ -162,7 +162,7 @@ function removedKeys(before, after) {
 - A warning box (`role="alert"`, class `repair-warning`) sits above the editor and stays until the tab is reloaded: "<message>. Fix the text below and save. Saving keeps a copy of the current file in cfg-backups." When `text` is `null`: "<message>. The file is too large to show here. Saving replaces it; a copy is kept in cfg-backups."
 - Advanced JSON is shown with `text`. The Form button is disabled, with the title "Fix the JSON first".
 - After the editor is in the page and visible, `selectLine(ta, line)` selects the bad line and scrolls it into view.
-- `loadedData[name]` is not set, so opening the tab again reads the file again.
+- `loadedData[name]` is `null`. Opening the tab again reads the file again, unless the text was changed: then it stays (since #50, [tab-switch-typing-design.md](tab-switch-typing-design.md)).
 - After a successful save, the tab reloads with `loadConfig()`, which shows the normal form.
 
 On Save in Advanced JSON, or on switching to Form (issue #43), when the user's own text does not parse, the toast stays as it is, and if the browser's message contains `line N column M` (Chrome, Firefox) or `position N`, `selectLine()` selects that line. Safari gives no position, so only the toast shows.

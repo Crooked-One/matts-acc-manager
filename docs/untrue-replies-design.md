@@ -110,7 +110,7 @@ This was calculated from the styles. W11 of the test plan measures it.
 
 - **`e.unconfirmed` is tested first** in every `catch`. Without a status, the error would otherwise land in "Save failed", "Apply failed" or "Something went wrong".
 - The import **check** throws the same error. There "Import failed" is right, because it saves nothing, so its `catch` must not look at `unconfirmed`.
-- `loadedData[name] ??= saved` is needed for a preset that is applied while the save is still under way. Without it, opening the tab again would discard the edits. Not in repair mode: such a file is never kept there.
+- `loadedData[name] ??= saved` is needed for a preset that is applied while the save is still under way. Without it, opening the tab again would discard the edits. In repair mode `saved` is `null`, which keeps the text in the same way (since #50).
 - Redirects are followed by the browser. A proxy that redirects to its sign-in page on the same address arrives as a good reply with a page.
 - In repair mode a confirmed save opens the normal form, so the text beside Save is empty afterwards and only the toast says "saved". This is so today.
 
@@ -118,7 +118,7 @@ This was calculated from the styles. W11 of the test plan measures it.
 
 Not fixed here.
 
-- UX section 11, and the open issues #9, #42, #47, #50, #59, #106, #112, #113, #114 and #119.
+- UX section 11, and the open issues #9, #47, #59, #106, #112, #113, #114 and #119.
 - A preset applied while a save is under way, and that save then **fails** without an answer: opening the tab again discards the edits ([#124](https://github.com/Crooked-One/matts-acc-manager/issues/124)). After an unconfirmed save they are kept (5.4). Read in `saveFailed()`, not tried.
 - A double click on Restart, Stop or Change Password sends the request twice ([#123](https://github.com/Crooked-One/matts-acc-manager/issues/123)).
 - An error status whose reply is the JSON value `null` shows a JavaScript error text as the reason ([#125](https://github.com/Crooked-One/matts-acc-manager/issues/125)). Read in `apiError()`, not tried.

@@ -205,7 +205,7 @@ Since [issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43), s
 - `inert` on the tab's body blocks clicks, typing and focus for the view buttons, both views and Save together. Disabling only the buttons would leave the view on screen open to typing, and "Form" is already disabled for an unreadable file, so its state would have to be kept and restored.
 - The lock covers the request. The check for invalid JSON comes before it. Since #22 the question about what the save removes has a lock of its own, because the browser's Back button could otherwise load the tab again behind the dialog. It ends with any answer. `finally` ends the lock of the request after a success, a refusal and a network error alike, before the views are updated or the "Not saved" dialog opens.
 - The browser takes the focus away from Save when the tab is locked, so it is given back. Keyboard users can go on from there, also after closing the dialog.
-- An unreadable file is not in `loadedData`, so opening its tab again would build an unlocked copy during the save. `showTab()` leaves a locked tab as it is. Other tabs can be used normally.
+- A preset that is applied during the save takes the tab out of `loadedData`, so opening it again would build an unlocked copy. `showTab()` leaves a locked tab as it is. Other tabs can be used normally.
 - A preset can be applied in another tab during the save. That clears `loadedData`, so the saved tab is then read from the file again instead of showing what this save sent.
 - Nothing is dimmed: most saves take a moment only, and "Saving…" is shown beside the button.
 

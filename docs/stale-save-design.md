@@ -20,7 +20,7 @@ What never happens:
 - A password is sent, shown or logged because of a conflict.
 - A new page saves without the check, not even against an older server.
 
-**Out of scope:** the restart question (#52), live or not live (#36), typing lost on a tab change (#42, #50), an expired login (#9), removed nested items (#22, done since), a preset applied in part (#23), unreadable replies in general (#41), text conversion by the form (#46), file names in "Not saved" and in the question about removed settings, and the version number.
+**Out of scope:** the restart question (#52), live or not live (#36), typing lost on a tab change (#42, #50, done since), an expired login (#9), removed nested items (#22, done since), a preset applied in part (#23), unreadable replies in general (#41), text conversion by the form (#46), file names in "Not saved" and in the question about removed settings, and the version number.
 
 ## 2. Decisions
 

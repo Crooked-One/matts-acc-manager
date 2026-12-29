@@ -245,13 +245,13 @@ Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Con
 
 | # | Requirement |
 | --- | --- |
-| UX-6 | After an unknown config save the tab keeps its edits, its view and its mark as unsaved, also when the user opens another tab and comes back. Exception: repair mode, see #50 |
+| UX-6 | After an unknown config save the tab keeps its edits, its view and its mark as unsaved, also when the user opens another tab and comes back. Since #50 also in repair mode |
 
 ## 11. Out of scope
 
 - **No reply at all, or an error status from a proxy.** The app says "Save failed: Failed to fetch" or "HTTP 502", although the change may have been made. This is untrue in the other direction, and older checks expect it.
 - **Export.** If a proxy answers with a page, the app downloads that page as the preset file and says "Exported". An export changes nothing on the server, so it is not part of #41.
 - **Opening the Presets tab again empties a typed name**, as today.
-- **#42, #50:** text lost on switching tabs. In repair mode the text kept after an unknown save is still lost when the user opens another tab.
+- **#42, #50, done since:** text lost on switching tabs ([tab-switch-typing-design.md](tab-switch-typing-design.md)).
 - **#9:** a login that has expired on Save. **#113:** the toast after a successful save.
 - Looking up the result (option B), and finding out why a reply could not be read.
