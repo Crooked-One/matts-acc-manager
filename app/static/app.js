@@ -337,6 +337,41 @@ function showMessage(title, texts, back) {
   closeBtn.focus();
 }
 
+/* Keep the rest of a double click from pressing what is there now, after `first`, its first click,
+   opened or closed a dialog. Not every phone counts taps, so time and place decide too. */
+function ignoreDoubleClick(first) {
+  if (!first?.detail) return; // pressed with a key
+  const types = ["mousedown", "click", "keydown"];
+  const next = (ev) => {
+    const same = ev.timeStamp - first.timeStamp < 500 && Math.hypot(ev.clientX - first.clientX, ev.clientY - first.clientY) < 20;
+    if (ev.detail > 1 || (ev.detail && same)) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    for (const type of types) window.removeEventListener(type, next, true);
+  };
+  for (const type of types) window.addEventListener(type, next, true);
+}
+
+/* Ask before something is done, instead of confirm(). `about`: the elements below the heading. `yes`:
+   the button that goes on. `click`: the event that led here. Resolves to true, or to false after
+   Cancel, Escape or the back gesture of a phone. */
+function askFirst(title, about, yes, click) {
+  return new Promise((resolve) => {
+    const answer = (value) => (ev) => { ignoreDoubleClick(ev); resolve(value); dialog.close(); dialog.remove(); };
+    const cancelBtn = el("button", { type: "button", onclick: answer(false) }, "Cancel");
+    const dialog = el("dialog", { class: "import-dialog ask-dialog", "aria-labelledby": "ask-title", "aria-describedby": "ask-about" },
+      el("h2", { id: "ask-title" }, title),
+      el("div", { id: "ask-about" }, ...about),
+      el("div", { class: "dialog-actions" },
+        el("button", { type: "button", class: "primary", onclick: answer(true) }, yes),
+        cancelBtn)); // last, and with the focus, so that pressing Enter by accident changes nothing
+    dialog.addEventListener("close", () => { dialog.remove(); resolve(false); }); // counts only if no button did
+    document.body.appendChild(dialog);
+    dialog.showModal();
+    cancelBtn.focus({ preventScroll: true }); // on a small screen the text must be read first
+    dialog.scrollTop = 0;
+    ignoreDoubleClick(click);
+  });
+}
+
 /* Select one line (from 1) of a textarea and scroll to it. The textarea must be visible. */
 function selectLine(ta, line) {
   const lines = ta.value.split("\n");
@@ -361,6 +396,23 @@ function removedKeys(before, after) {
   if (!before || typeof before !== "object" || !after || typeof after !== "object" || Array.isArray(after)) return [];
   return Object.keys(before).filter((k) => !(k in after));
 }
+
+/* The items in the lists of the config files: the setting that holds the list, the words for one and
+   for several, and how many `data` has. Anything can be in a damaged file, and counts as none. */
+const listLength = (list) => (Array.isArray(list) ? list.length : 0);
+const ITEM_KINDS = {
+  event: [{ key: "sessions", one: "session", many: "sessions", count: (data) => listLength(data.sessions) }],
+  entrylist: [
+    { key: "entries", one: "car entry", many: "car entries", count: (data) => listLength(data.entries) },
+    { key: "entries", one: "driver", many: "drivers",
+      count: (data) => (Array.isArray(data.entries) ? data.entries : []).reduce((sum, e) => sum + listLength(e?.drivers), 0) },
+  ],
+  bop: [{ key: "entries", one: "BoP entry", many: "BoP entries", count: (data) => listLength(data.entries) }],
+};
+const itemKinds = (name) => ITEM_KINDS[name] || [];
+
+/* How many items fewer `after` has than `before`, for each of itemKinds(name). Below 0: more. */
+const fewerItems = (name, before, after) => itemKinds(name).map((kind) => kind.count(before) - kind.count(after));
 
 /* Pretty display name for list values: "mount_panorama" -> "Mount Panorama".
    Values already in human form (e.g. "FreeForAll") pass through unchanged. */
@@ -611,6 +663,9 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     return out;
   };
   const deleted = new Map();
+  // Items removed in the text and not put back there, a number for each of itemKinds(). In doubt it is
+  // too high, never too low: it only decides whether to ask, and the question counts for itself.
+  let itemsGone = [];
   const setAgain = (k, now) => k in now && JSON.stringify(now[k]) !== deleted.get(k);
   const forgetSetAgain = (now) => { for (const k of [...deleted.keys()]) if (setAgain(k, now)) deleted.delete(k); };
   const formValues = () => JSON.stringify(collectForm(name, data, base));
@@ -639,16 +694,16 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "Save");
   const state = el("span", { class: "muted" });
-  // The question about removed settings, with what was to be saved, that the user said yes to: `asked`
+  // The question about what a save removes, with what was to be saved, that the user said yes to: `asked`
   // for the save under way, `agreed` after one that was not confirmed. The same save asks it only once.
   let asked = null, agreed = null;
-  saveBtn.onclick = async () => {
+  saveBtn.onclick = async (ev) => {
     const inJson = jsonShown();
     if (!inJson && !numbersReadable("Not saved")) { buttonNote(state, "⚠ Not Saved"); return; }
     const out = inJson ? readText() : collectForm(name, data, base);
     if (out === undefined) return;
     // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
-    // only for settings removed in the text: one emptied in the form was meant to go.
+    // only for what was removed in the text: what was emptied or removed in the form was meant to go.
     const before = unreadable ? {} : loadedData[name] || saved;
     let gone = removedKeys(before, out);
     if (!inJson) gone = gone.filter((k) => deleted.has(k));
@@ -656,16 +711,27 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     const plain = (v) => JSON.stringify(typeof v === "boolean" ? Number(v) : v);
     const reset = !isRow(out) ? [] : [...deleted.keys()].filter((k) =>
       k in before && k in out && !setAgain(k, out) && plain(out[k]) !== plain(before[k]));
+    // Text that is no object has no items to compare. The server refuses it.
+    const fewer = isRow(out) ? fewerItems(name, before, out) : [];
+    const byText = inJson || fewer.some((n, i) => n > 0 && itemsGone[i]);
+    const items = itemKinds(name).flatMap(({ key, one, many }, i) => (
+      byText && fewer[i] > 0 && !gone.includes(key) && !reset.includes(key) ? [`${fewer[i]} ${fewer[i] === 1 ? one : many}`] : []));
     asked = null;
-    if (gone.length || reset.length) {
-      const count = (keys) => `${keys.length} setting${keys.length === 1 ? "" : "s"}`;
-      const names = (keys) => keys.slice(0, 10).join(", ") + (keys.length > 10 ? ` and ${keys.length - 10} more` : "");
-      const parts = [];
-      if (gone.length) parts.push(`Saving removes ${count(gone)} from this file: ${names(gone)}.`);
-      if (reset.length) parts.push(`Saving resets ${count(reset)} that you deleted in Advanced JSON: ${names(reset)}.`);
-      const question = `${parts.join(" ")} Save anyway?`;
-      asked = JSON.stringify([question, out]);
-      if (asked !== agreed && !confirm(question)) return;
+    if (gone.length || reset.length || items.length) {
+      const settings = (keys) => (keys.length ? [`${keys.length} setting${keys.length === 1 ? "" : "s"}: ${keys.slice(0, 10).join(", ")}`
+        + (keys.length > 10 ? ` and ${keys.length - 10} more` : "")] : []);
+      const removes = [...settings(gone), ...items];
+      const resets = settings(reset);
+      asked = JSON.stringify([removes, resets, out]);
+      if (asked !== agreed) {
+        const part = (text, lines) => (lines.length ? [el("p", { class: "dialog-warning" }, `⚠ ${text}`),
+          el("ul", { class: "problem-list" }, ...lines.map((line) => el("li", {}, line)))] : []);
+        const unlock = lock(); // the browser's Back button could otherwise load the tab again meanwhile
+        const yes = await askFirst(`Save ${configLabel(name)}?`, [...part("Saving removes from this file:", removes),
+          ...part("Saving resets what you deleted in Advanced JSON:", resets)], "Save", ev).finally(unlock);
+        saveBtn.focus({ preventScroll: true });
+        if (!yes) return;
+      }
     }
     agreed = null;
     // The user's changes. Without a file to compare with, in repair mode, there are none to name.
@@ -714,6 +780,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     version = reply.version;
     carried = false;
     deleted.clear();
+    itemsGone = [];
     if (inJson) buildForm();
     else ta.value = JSON.stringify(out, null, 2);
     inLine();
@@ -811,7 +878,13 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       if (next === undefined) return;
       if (!isRow(next)) { toast("The text must be a JSON object, with { and } around the settings.", "err"); return; }
       edits = editsIn(next, true);
-      const removed = removedKeys(JSON.parse(text), next);
+      const before = JSON.parse(text);
+      const removed = removedKeys(before, next);
+      const fewer = fewerItems(name, before, next);
+      itemsGone = itemKinds(name).map(({ key }, i) => (sameSetting(next[key], base[key]) ? 0
+        : Math.max(0, (itemsGone[i] || 0) + fewer[i])));
+      // The form puts its first session in place of an emptied list, as it does for a deleted one.
+      if (name === "event" && "sessions" in next && !listLength(next.sessions) && itemsGone[0]) removed.push("sessions");
       forgetSetAgain(next);
       data = next;
       buildForm();

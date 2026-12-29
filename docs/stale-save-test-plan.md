@@ -179,10 +179,10 @@ const cases = [
   ["a missing setting typed into the text", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["the same, saved from the form", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); toForm(); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["a number emptied in the form", () => slots(""), ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
-  ["emptied in the form, saved from the text", () => { slots(""); toJson(); }, ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
-  ["deleted in the text", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
-  ["deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); toForm(); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
-  ["a text setting deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: undefined }],
+  ["emptied in the form, saved from the text", () => { slots(""); toJson(); }, ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }, "1 setting: maxCarSlots"],
+  ["deleted in the text", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }, "2 settings: maxCarSlots, future"],
+  ["deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); toForm(); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }, "2 settings: maxCarSlots, future"],
+  ["a text setting deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: undefined }, "1 setting: centralEntryListPath"],
   ["deleted in the text, typed again in the form", () => { toJson(); text((v) => { delete v.maxCarSlots; }); toForm(); slots("20"); }, [], {}],
   ["a setting that is not there deleted in the text, beside an edit", () => { slots("9"); toJson(); text((v) => { delete v.allowAutoDQ; }); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
   ["null in the text is a deleted setting", () => { toJson(); text((v) => { v.latencyStrategy = null; v.notThere = null; }); toForm(); }, ["Latency Strategy: 1 → — removed"], { latencyStrategy: undefined }],
@@ -190,12 +190,14 @@ const cases = [
   ["a group is one setting", () => { toJson(); text((v) => { v.nested.b[1] = 3; }); toForm(); }, ['nested: {"a":1,"b":[1,2]} → {"a":1,"b":[1,3]}'], { nested: { a: 1, b: [1, 3] } }],
 ];
 let n = 0;
-for (const [what, act, lines, change] of cases) {
+// `goes`: what the save removes because of the text. It is asked about before the dialog about newer settings.
+for (const [what, act, lines, change, goes] of cases) {
   const id = `C${++n} ${what}`;
   await fresh("settings", FILE);
   act();
   elsewhere("settings", (v) => { v.carGroup = "GT4"; });
   await pressSave("settings");
+  if (goes) { t(`${id}: asked first`, ["Save Server?", GOES, goes], dialogTexts()); await choose("Save"); }
   t(`${id}: the comparison`, [THEIRS, "Car Group: GT3 → GT4", YOURS, ...(lines.length ? lines : [NONE])], compared());
   t(`${id}: offered`, [lines.length > 0, SAYS[lines.length ? "load" : "loadOnly"]], [choices().includes(UNCONFLICTED + "*"), says().find((s) => s.includes(LOAD))]);
   if (!lines.length) continue;
@@ -263,6 +265,7 @@ for (const [id, act, lines, want] of [
   act();
   elsewhere("entrylist", (v) => { v.forceEntryList = 1; });
   await pressSave("entrylist");
+  if (id.startsWith("C56")) { t(`${id}: asked first`, ["Save Entry List?", GOES, "1 setting: entries"], dialogTexts()); await choose("Save"); }
   t(`${id}: the comparison`, [...OTHER, ...lines], compared());
   if (!want) continue;
   await choose(UNCONFLICTED);
@@ -305,8 +308,8 @@ const FILE = { serverName: "x", maxCarSlots: "20", dumpEntryList: 1, centralEntr
 const VALUES = { serverName: ["x", "y", ""], maxCarSlots: [20, 21, ""], latencyStrategy: [0, 1, ""], dumpEntryList: [0, 1, null], allowAutoDQ: [0, 1, null], centralEntryListPath: ["list", "l2", ""], metaKey: ["m", "n"], future: ["f", "g"] };
 const TEXT_ONLY = ["metaKey", "future"], KEYS = Object.keys(VALUES);
 let sentBody = null;
-const missing = [], extra = [], wrong = [];
-let untouched, listed = 0;
+const missing = [], extra = [], wrong = [], unsent = [];
+let untouched, listed = 0, questions = 0;
 for (let n = 0; n <= 400; n++) {
   await fresh("settings", FILE);
   fetch = async (to, opts = {}) => { if (opts.method !== "PUT") return realFetch(to, opts); sentBody = JSON.parse(opts.body); return reply(500, { detail: "not sent" })(); };
@@ -325,7 +328,10 @@ for (let n = 0; n <= 400; n++) {
     else type("settings", key, String(v));
     touched.set(key, v); log.push(`${key}=${JSON.stringify(v)}`);
   }
+  sentBody = null;
   await pressSave("settings");
+  if (title() === "Save Server?") { questions++; await choose("Save"); } // about what the text removed
+  if (!sentBody) { unsent.push(`${title()} after ${log.join(", ")}`); continue; }
   const { data, changed } = sentBody;
   if (!n) { untouched = data; t("C60 an untouched tab names nothing", [], changed ?? "no names sent"); continue; }
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -341,6 +347,7 @@ for (let n = 0; n <= 400; n++) {
 t("C61 no edit is left out", [], missing.slice(0, 3));
 t("C61 nothing else is named", [], extra.slice(0, 3));
 t("C61 the last value typed is the one that is sent", [], wrong.slice(0, 3));
+t("C61 every series was sent, some after the question about removed settings", [[], true], [unsent.slice(0, 3), questions > 0]);
 t("C61 the series did make changes", true, listed > 400);
 JS
 ```
@@ -721,12 +728,19 @@ done = watch("event"); await choose(ANYWAY);
 t("F11 then the problem list, with the edits kept", ["Not saved", "⚠ Not Saved", "5", "spa", [0, 0]], [title(), beside("event"), field("event", "rain").value, cfg("event").track, done()]);
 if (asked()) dialog();
 
-// "Save anyway?" about removed settings comes before the dialog, and is not repeated.
+// The question about removed settings comes before this dialog, and is not repeated.
 await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; }); elsewhere("event", (v) => { v.track = "spa"; });
-confirms.length = 0; confirmAnswer = false; await pressSave("event");
-t("F12 Save anyway?, answered with no: nothing else", [1, "no dialog"], [confirms.length, title()]);
-confirmAnswer = true; await pressSave("event"); await choose(UNCONFLICTED);
-t("F12 answered with yes: once, then the dialog", [2, "Saved ✓", "spa", false], [confirms.length, beside("event"), cfg("event").track, "rain" in cfg("event")]);
+const GOES_RAIN = ["Save Race Weekend?", GOES, "1 setting: rain"], from12 = requests.length;
+await pressSave("event");
+t("F12 the question about removed settings comes first", GOES_RAIN, dialogTexts());
+await choose(CANCEL);
+t("F12 answered with Cancel: nothing else, nothing sent", ["no dialog", []], [title(), requests.slice(from12)]);
+await pressSave("event");
+t("F12 asked again", GOES_RAIN, dialogTexts());
+await choose("Save");
+t("F12 answered with Save: once, then only the dialog", ["Not saved: Race Weekend has changed", 1], [title(), document.querySelectorAll("dialog").length]);
+await choose(UNCONFLICTED);
+t("F12 and it does not come back", ["no dialog", "Saved ✓", "spa", false], [title(), beside("event"), cfg("event").track, "rain" in cfg("event")]);
 
 // A preset is applied in this page while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); elsewhere("event", (v) => { v.track = "spa"; });

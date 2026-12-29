@@ -379,8 +379,10 @@ for (const [tab, [change, pickInForm, changed]] of Object.entries(CASES)) {
 await open("event");
 view("event", "Advanced JSON");
 const less = cfg("event"); delete less.cloudLevel; delete less.futureKey;
-text("event").value = JSON.stringify(less); confirms.length = 0; await save("event");
-t("F3 removing settings asks first", [1, true], [confirms.length, /cloudLevel, futureKey|futureKey, cloudLevel/.test(confirms[0] || "")]);
+text("event").value = JSON.stringify(less); await save("event");
+t("F3 removing settings asks first", ["Save Race Weekend?", "⚠ Saving removes from this file:", "2 settings: cloudLevel, futureKey"], dialogTexts());
+await answerDialog("Save");
+t("F3 answered with Save: saved, and no other dialog", [[], []], [dialogTexts(), diff(less, cfg("event"))]);
 view("event", "Form");
 t("F3 the form shows (not set)", "(not set)", shown(lists("event", "cloudLevel")[0]));
 await save("event");
@@ -512,7 +514,7 @@ const view = (name) => button(body(), name).click();
 const area = () => body().querySelector("textarea");
 const retype = (change) => { const d = JSON.parse(area().value); change(d); area().value = JSON.stringify(d); };
 const puts = () => requests.filter((r) => r.startsWith("PUT")).length;
-const names = () => confirms.map((q) => (/: (.*)\. Save anyway\?$/.exec(q)?.[1] || q).split(", ").sort().join(" "));
+const asksAbout = (settings) => ["Save Race Weekend?", "⚠ Saving removes from this file:", settings];
 const field = (k) => body().querySelector(`[data-key="${k}"]`);
 const without = (...keys) => (d) => { for (const k of keys) delete d[k]; };
 
@@ -521,40 +523,40 @@ const file = cfg("event"), n = puts();
 t("F14 the test data has the settings used here", [true, true, true], ["cloudLevel", "futureKey", "ambientTemp"].map((k) => k in file));
 view("Advanced JSON"); retype(without("cloudLevel", "futureKey")); view("Form");
 view("Advanced JSON"); view("Form"); // there and back again, with nothing changed
-window.confirmAnswer = false; confirms.length = 0; await save("event");
-t("F14 a form save asks about settings deleted in the text", ["cloudLevel futureKey"], names());
-t("F14 answering no sends nothing", [n, []], [puts(), diff(file, cfg("event"))]);
+await save("event");
+t("F14 a form save asks about settings deleted in the text", asksAbout("2 settings: cloudLevel, futureKey"), dialogTexts());
+await answerDialog("Cancel");
+t("F14 Cancel sends nothing", [[], n, []], [dialogTexts(), puts(), diff(file, cfg("event"))]);
 field("ambientTemp").value = "21"; view("Advanced JSON");
-retype((d) => { d.rain = 0.1; }); view("Form"); confirms.length = 0; await save("event");
-t("F14 still asked after more switching with changes", ["cloudLevel futureKey"], names());
-window.confirmAnswer = true; confirms.length = 0;
-const state = await save("event");
-t("F14 answering yes saves without them", [1, "Saved ✓", false, false, 21], [confirms.length, state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
-confirms.length = 0; await save("event");
-t("F14 not asked again after the save", [], confirms);
+retype((d) => { d.rain = 0.1; }); view("Form"); await save("event");
+t("F14 still asked after more switching with changes", asksAbout("2 settings: cloudLevel, futureKey"), dialogTexts());
+await answerDialog("Save");
+const state = body().querySelector(".save-bar .muted").textContent;
+t("F14 Save saves without them", [[], "Saved ✓", false, false, 21], [dialogTexts(), state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
+/* Press Save and return every question: a dialog, or the browser's own pop-up, which no save uses. */
+const asked = async () => { confirms.length = 0; await save("event"); return [...confirms, ...dialogTexts()]; };
+t("F14 not asked again after the save", [], await asked());
 
 setCfg("event", file); await open("event");
-field("ambientTemp").value = ""; confirms.length = 0; await save("event");
-t("F14 a field emptied in the form: no question", [[], false], [confirms, "ambientTemp" in cfg("event")]);
+field("ambientTemp").value = "";
+t("F14 a field emptied in the form: no question", [[], false], [await asked(), "ambientTemp" in cfg("event")]);
 
 setCfg("event", file); await open("event");
 field("ambientTemp").value = ""; view("Advanced JSON"); retype((d) => { d.rain = 0.1; }); view("Form");
-confirms.length = 0; await save("event");
-t("F14 emptied in the form, then switched both ways: no question", [[], false, 0.1], [confirms, "ambientTemp" in cfg("event"), cfg("event").rain]);
+t("F14 emptied in the form, then switched both ways: no question", [[], false, 0.1], [await asked(), "ambientTemp" in cfg("event"), cfg("event").rain]);
 
 setCfg("event", file); await open("event");
 field("ambientTemp").value = ""; view("Advanced JSON"); retype(without("futureKey")); view("Form");
-window.confirmAnswer = false; confirms.length = 0; await save("event");
-t("F14 one emptied, one deleted in the text: asks about the deleted one only", ["futureKey"], names());
+await save("event");
+t("F14 one emptied, one deleted in the text: asks about the deleted one only", asksAbout("1 setting: futureKey"), dialogTexts());
+await answerDialog("Cancel");
 view("Advanced JSON"); retype((d) => { d.futureKey = file.futureKey; }); view("Form");
-window.confirmAnswer = true; confirms.length = 0; await save("event");
-t("F14 put back in the text: no question", [[], file.futureKey], [confirms, cfg("event").futureKey]);
+t("F14 put back in the text: no question", [[], file.futureKey], [await asked(), cfg("event").futureKey]);
 
 setCfg("event", file); await open("event");
 view("Advanced JSON"); retype(without("cloudLevel")); view("Form");
 pick(lists("event", "cloudLevel")[0], lists("event", "cloudLevel")[0].options[1].textContent);
-confirms.length = 0; await save("event");
-t("F14 deleted in the text, then set in the form: no question", [[], true], [confirms, "cloudLevel" in cfg("event")]);
+t("F14 deleted in the text, then set in the form: no question", [[], true], [await asked(), "cloudLevel" in cfg("event")]);
 JS
 ```
 
@@ -634,34 +636,42 @@ t("F17 race number of an entry", [true, []], [dialog().includes("Entry 2 › rac
 const without = (...keys) => (d) => { for (const k of keys) delete d[k]; };
 await fresh("entrylist", (d) => { d.forceEntryList = 1; });
 view("entrylist", "Advanced JSON"); retype("entrylist", without("entries", "forceEntryList")); view("entrylist", "Form");
-n = puts(); window.confirmAnswer = false; await save("entrylist");
-t("F18 entries and an on/off setting: asks, and no sends nothing", [1, true, true, n], [confirms.length, /\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0]), puts()]);
-pick(document.querySelector("#forceEntryList"), "On"); confirms.length = 0; await save("entrylist");
-t("F18 set again in the form: no longer named", [true, false], [/\bentries\b/.test(confirms[0]), /forceEntryList/.test(confirms[0])]);
-view("entrylist", "Advanced JSON"); confirms.length = 0; await save("entrylist");
-t("F18 the text asks as well", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
-retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); confirms.length = 0; await save("entrylist");
-t("F18 still asked after more switching with changes", [1, true], [confirms.length, /\bentries\b/.test(confirms[0])]);
-window.confirmAnswer = true; confirms.length = 0;
-t("F18 yes saves, and entries are gone", ["Saved ✓", false], [await save("entrylist"), "entries" in cfg("entrylist")]);
+const removes = (tab, ...lines) => [`Save ${tab}?`, "⚠ Saving removes from this file:", ...lines];
+n = puts(); await save("entrylist");
+t("F18 entries and an on/off setting: asks", removes("Entry List", "2 settings: forceEntryList, entries"), dialogTexts());
+await answerDialog("Cancel");
+t("F18 Cancel sends nothing", [[], n], [dialogTexts(), puts()]);
+pick(document.querySelector("#forceEntryList"), "On"); await save("entrylist");
+t("F18 set again in the form: no longer named", removes("Entry List", "1 setting: entries"), dialogTexts());
+await answerDialog("Cancel");
+view("entrylist", "Advanced JSON"); await save("entrylist");
+t("F18 the text asks as well", removes("Entry List", "1 setting: entries"), dialogTexts());
+await answerDialog("Cancel");
+retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); await save("entrylist");
+t("F18 still asked after more switching with changes", removes("Entry List", "1 setting: entries"), dialogTexts());
+await answerDialog("Save");
+t("F18 Save saves, and entries are gone", [[], "Saved ✓", false], [dialogTexts(), body("entrylist").querySelector(".save-bar .muted").textContent, "entries" in cfg("entrylist")]);
 confirms.length = 0; await save("entrylist");
-t("F18 not asked again after the save", [], confirms);
+t("F18 not asked again after the save", [], [...confirms, ...dialogTexts()]);
 
 await fresh("entrylist");
 view("entrylist", "Advanced JSON"); retype("entrylist", without("entries")); view("entrylist", "Form");
 view("entrylist", "Advanced JSON"); retype("entrylist", (d) => { d.entries = files.entrylist.entries; }); view("entrylist", "Form"); await save("entrylist");
-t("F18 put back in the text: no question", [[], []], [confirms, diff(files.entrylist.entries, cfg("entrylist").entries)]);
+t("F18 put back in the text: no question", [[], []], [[...confirms, ...dialogTexts()], diff(files.entrylist.entries, cfg("entrylist").entries)]);
 
-window.confirmAnswer = false;
 await fresh("configuration", (d) => { d.registerToLobby = 1; });
 view("configuration", "Advanced JSON"); retype("configuration", without("registerToLobby", "udpPort")); view("configuration", "Form"); await save("configuration");
-t("F18 a number and an on/off setting: one question names both", [1, true, true], [confirms.length, /udpPort/.test(confirms[0]), /registerToLobby/.test(confirms[0])]);
+t("F18 a number and an on/off setting: one question names both", removes("Network", "2 settings: udpPort, registerToLobby"), dialogTexts());
+await answerDialog("Cancel");
 await fresh("event");
 view("event", "Advanced JSON"); retype("event", without("sessions", "metaData")); view("event", "Form"); await save("event");
-t("F18 sessions", [1, true], [confirms.length, /sessions/.test(confirms[0])]);
+t("F18 sessions", [...removes("Race Weekend", "1 setting: metaData"), "⚠ Saving resets what you deleted in Advanced JSON:", "1 setting: sessions"], dialogTexts());
+await answerDialog("Cancel");
 await fresh("eventRules", (d) => { d.isRefuellingTimeFixed = false; });
 view("eventRules", "Advanced JSON"); retype("eventRules", without("isRefuellingTimeFixed")); view("eventRules", "Form"); await save("eventRules");
-t("F18 one that was off: asks that it is removed, and after No the file still has it", [["Saving removes 1 setting from this file: isRefuellingTimeFixed. Save anyway?"], false], [confirms, cfg("eventRules").isRefuellingTimeFixed]);
+t("F18 one that was off: asks that it is removed", removes("Race Rules", "1 setting: isRefuellingTimeFixed"), dialogTexts());
+await answerDialog("Cancel");
+t("F18 after Cancel the file still has it", false, cfg("eventRules").isRefuellingTimeFixed);
 JS
 ```
 
@@ -714,10 +724,11 @@ for (const tab of ["configuration", "assistRules"]) {
 }
 const network = cfg("configuration");
 await open("configuration"); button(body("configuration"), "Advanced JSON").click();
-confirmAnswer = false;
 body("configuration").querySelector("textarea").value = JSON.stringify({ udpPort: 9500 });
 await save("configuration");
-t("H4 Cancel on the question saves nothing", [true, []], [confirms.at(-1).includes("maxConnections"), diff(network, cfg("configuration"))]);
+t("H4 the question names every setting that goes", ["Save Network?", "⚠ Saving removes from this file:", "5 settings: tcpPort, maxConnections, registerToLobby, lanDiscovery, configVersion"], dialogTexts());
+await answerDialog("Cancel");
+t("H4 Cancel on the question saves nothing", [[], []], [dialogTexts(), diff(network, cfg("configuration"))]);
 JS
 ```
 
@@ -791,8 +802,10 @@ t("I5 refused", ["⚠ Not Saved", true], [await save("event"), dialog().includes
 await start(); offline = true; const failed = await save("event"); offline = false;
 t("I5 network error", "⚠ Failed to fetch", failed); await usable("network error");
 await start(); view("Advanced JSON"); const less = { ...spa }; delete less.rain; area().value = JSON.stringify(less);
-confirmAnswer = false; n = puts(); await save("event"); confirmAnswer = true;
-t("I5 Cancel on the question", [0, true, JSON.stringify(less)], [puts() - n, (confirms.at(-1) || "").includes("rain"), area().value]); await usable("Cancel");
+n = puts(); await save("event");
+t("I5 the question", ["Save Race Weekend?", "⚠ Saving removes from this file:", "1 setting: rain"], dialogTexts());
+await answerDialog("Cancel");
+t("I5 Cancel on the question", [[], 0, JSON.stringify(less)], [dialogTexts(), puts() - n, area().value]); await usable("Cancel");
 await start(); view("Advanced JSON"); area().value = "{"; await save("event");
 t("I5 invalid JSON: the text can be repaired", true, edit(area(), JSON.stringify(spa))); // Form stays off until then (F13)
 await usable("invalid JSON");

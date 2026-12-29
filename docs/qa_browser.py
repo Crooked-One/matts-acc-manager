@@ -190,9 +190,10 @@ class Browser:
         self.settled(page)
 
     def settled(self, page=None) -> None:
+        """Until the answer to a save is in, or the question before it is open: the tab is then locked without saying "Saving…"."""
         (page or self.page).wait_for_function(
             "(tab) => { const b = document.getElementById('body-' + tab), n = b?.querySelector('.save-bar .muted');"
-            " return n && !b.inert && !/…$/.test(n.textContent) && !document.querySelector('dialog button:disabled'); }", arg=self.tab)
+            " return n && (!b.inert || document.querySelector('dialog[open]')) && !/…$/.test(n.textContent) && !document.querySelector('dialog button:disabled'); }", arg=self.tab)
 
     def beside(self, page=None) -> str:
         return self.body(".save-bar .muted", page).text_content()
@@ -215,6 +216,18 @@ class Browser:
 
     def title(self) -> str:
         return self.dialog().locator("h2").text_content()
+
+    def texts(self) -> list:
+        """The heading, paragraphs and list lines of the open dialog, from top to bottom; [] when there is none."""
+        return self.dialog().locator("h2, p, li").all_text_contents()
+
+    def agree(self) -> None:
+        """Press Save in the question about what a save removes, and wait for the answer to the save. That can be another dialog."""
+        yes = self.dialog().get_by_role("button", name="Save", exact=True)
+        if not yes.count():
+            raise AssertionError(f"no question with Save is open, but {self.texts()[:1] or 'no dialog'}")
+        yes.click()
+        self.settled()
 
     def choose(self, label: str, page=None) -> None:
         """Press a button of the dialog and wait until the dialog is gone and its work is done."""

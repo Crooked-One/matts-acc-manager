@@ -16,7 +16,7 @@ Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The code, the tests 
 
 **Worth knowing: whether the real game accepts -1 is not confirmed.** The handbook names only 0 and 1. The user knows this and approved accepting -1, because entry lists in use hold it (section 3.1). Without that, this change would make a list with -1 impossible to save in the form: today the form deletes the -1 without a word, and from now on it keeps it.
 
-**Out of scope:** #8, #17, #18, #20, #22, #29, #35 and #36. Section 7 says how #22 and #29 touch this; #8, #17, #18 and #20 are fixed since.
+**Out of scope:** #8, #17, #18, #20, #22, #29, #35 and #36. Section 7 says how #22 and #29 touch this; #8, #17, #18, #20 and #22 are fixed since.
 
 ## 2. Decisions
 
@@ -203,4 +203,4 @@ Lists are compared by position, because Apply replaces them whole. An entry remo
 ## 7. Existing issues nearby
 
 - **#29:** the other hints can still be cut off at phone width, including the new ones on the car fields. In the driver table, a column hint at the edge of the scrolling box is cut off at the side until the table is scrolled, at any width where it scrolls.
-- **#22:** Advanced JSON still does not ask before nested settings are removed.
+- **#22, done since:** Advanced JSON asks before a save removes sessions, cars, drivers or BoP entries ([nested-removals-ux.md](nested-removals-ux.md)).
