@@ -1,6 +1,6 @@
 # Items removed in Advanced JSON: user experience
 
-Status: proposal, 2026-12-28, second version. The user accepted the contents and asked for a dialog in the app's own style. That dialog (sections 2 and 5) is still to be approved. Written against commit `6e79b28`. Covers [#22](https://github.com/Crooked-One/matts-acc-manager/issues/22).
+Status: approved by the user on 2026-12-28 (second version, with a dialog in the app's own style). Written against commit `6e79b28`. Covers [#22](https://github.com/Crooked-One/matts-acc-manager/issues/22).
 
 **In short:** if you delete a session, a car entry, a driver or a BoP entry in Advanced JSON, Save asks first and says how many go. The question is a dialog of the app, like those of the preset import. Deleted settings, which the browser's own pop-up asks about today, move into the same dialog. The form's own ✕ and Remove This Car still ask nothing when you save from the form.
 
@@ -217,7 +217,7 @@ Three of the seven config files have lists of items: Race Weekend (sessions), En
 | Topic | Decision | Decided by |
 | --- | --- | --- |
 | Q1 to Q3 | a) each time, see section 4 | User, 2026-12-28 |
-| The question is a dialog of the app, with the preset import as the style guide | Yes. The first version kept the browser's pop-up; the user did not want that change of style | User, 2026-12-28 |
+| The question is a dialog of the app, with the preset import as the style guide | Yes, approved as in sections 2 and 5. The first version kept the browser's pop-up; the user did not want that change of style | User, 2026-12-28 |
 | One dialog for settings and items | Yes. Two kinds of question for one save would be confusing | Lead |
 | Lists instead of sentences, and the heading "Save Race Weekend?" | Quicker to read, and the heading is built like "Apply “…”?" | UX |
 | "Save" instead of "Save Anyway" | Section 5.1 | UX |
