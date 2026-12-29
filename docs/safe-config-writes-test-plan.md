@@ -117,7 +117,7 @@ t("B6 the backup is refused", ["Not saved", [`${NO_BACKUP("event.json")} ${UNCHA
 // Refused after an answer to the question about newer settings.
 for (const label of ["Save Anyway", "Save Unconflicted Changes"]) {
   await clear(); await type33(); setCfg("event", { ...LIVE, track: "spa" }); await press("event");
-  t(`B7 ${label}: the question`, true, title().startsWith("Not saved: Race Weekend has changed"));
+  t(`B7 ${label}: the question`, true, title().startsWith("Not saved: Race Weekend changed elsewhere"));
   protect("cfg/event.json"); await choose(label);
   t(`B7 ${label}: that dialog has closed, this one is open`, ["Not saved", [`${DENIED("event.json")} ${UNCHANGED}`, `${FORM} ${RIGHTS}, then save again.`], ["Close"], 1],
     [...shows(), document.querySelectorAll("dialog").length]);
@@ -125,7 +125,7 @@ for (const label of ["Save Anyway", "Save Unconflicted Changes"]) {
   t(`B7 ${label}: nothing combined or discarded, the focus is on Save`, ["⚠ Not Saved", "33", "monza", "spa", 24, "Save"],
     [beside("event"), temp().value, body("event").querySelector('[data-key="track"]').value, cfg("event").track, cfg("event").ambientTemp, focus()]);
   await clear(); await press("event");
-  t(`B7 ${label}: the next save asks again`, true, title().startsWith("Not saved: Race Weekend has changed"));
+  t(`B7 ${label}: the next save asks again`, true, title().startsWith("Not saved: Race Weekend changed elsewhere"));
 }
 
 // The old file could not be put back. The file is damaged for real, the answer is imitated.

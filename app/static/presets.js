@@ -679,8 +679,27 @@ function fmtVal(v, { field, exact = false } = {}) {
     const option = options.find(([o]) => o === value);
     if (option) return option[1];
   }
-  const s = typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
-  return s.length > 60 ? s.slice(0, 57) + "…" : s;
+  return typeof v === "string" && !exact ? prettyName(v) : JSON.stringify(v);
+}
+const cutText = (s) => (s.length > 60 ? s.slice(0, 57) + "…" : s);
+
+/* The texts [old, new] of each change of one row. They are chosen together, so that values which
+   differ do not look alike: texts that differ only in spaces, line breaks and the like are quoted,
+   and long values are not cut if that would hide where they differ. */
+function rowTexts(changes) {
+  const strings = new Set(changes.filter((c) => !c.secret).flatMap((c) => [c.before, c.after]).filter((v) => typeof v === "string"));
+  const quoted = new Set([...strings].map((s) => s.replace(/\s/g, ""))).size < strings.size;
+  // In quotes, a space is the only white space that stands for itself.
+  const quote = (s) => JSON.stringify(s).replace(/[^\S ]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  const full = changes.map(({ field, before, after, inList, secret }) => {
+    if (secret) return [];
+    let texts = [before, after].map((v) => (quoted && typeof v === "string" ? quote(v) : fmtVal(v, { field, exact: inList })));
+    // Different in the file but alike in the form, such as true and 1: say what the file has.
+    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true })));
+    return texts;
+  });
+  const all = new Set(full.flat());
+  return new Set([...all].map(cutText)).size < all.size ? full : full.map((texts) => texts.map(cutText));
 }
 
 /* One change as a row: name, then old → new (or just new + a "new" tag). `change` comes from
@@ -688,24 +707,24 @@ function fmtVal(v, { field, exact = false } = {}) {
    and a tag for a setting that is gone. `second`: another change of the same setting, as [change, how]. */
 function diffRow(change, how = {}, second = null) {
   const row = el("div", { class: "diff-row" }, el("span", { class: "diff-key" }, change.name));
-  const vals = [diffVals(change, how), ...(second ? [diffVals(...second)] : [])];
+  const sides = [[change, how], ...(second ? [second] : [])];
+  const texts = rowTexts(sides.map(([c]) => c));
+  const vals = sides.map(([c, h], i) => diffVals(c, texts[i], h));
   row.appendChild(second ? el("div", { class: "diff-sides" }, ...vals) : vals[0]);
   return row;
 }
 
-function diffVals({ field, before, after, inList, secret }, { tag, words } = {}) {
+function diffVals({ before, secret }, texts, { tag, words } = {}) {
   const vals = el("span", { class: "diff-vals" });
   const add = (cls, text) => vals.append(el("span", { class: cls }, text));
   const say = (text) => { if (words) add("sr-only", text); };
   if (secret) add("diff-new", "changed (not shown)");
   else {
-    let texts = [before, after].map((v) => fmtVal(v, { field, exact: inList }));
-    // Different in the file but alike in the form, such as true and 1: say what the file has.
-    if (texts[0] === texts[1]) texts = [before, after].map((v) => (v == null ? "—" : fmtVal(v, { exact: true })));
     if (before != null) {
       say("from ");
       add("diff-old", texts[0]);
-      add("diff-arrow", "→");
+      // With the words that are read instead, the arrow is for the eye only.
+      vals.append(el("span", { class: "diff-arrow", ...(words ? { "aria-hidden": "true" } : {}) }, "→"));
       say(" to ");
     }
     add("diff-new", texts[1]);

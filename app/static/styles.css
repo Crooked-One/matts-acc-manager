@@ -181,6 +181,7 @@ textarea.editor {
 .diff-old { color: var(--muted); text-decoration: line-through; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
 .diff-arrow { color: var(--muted); }
 .diff-new { color: var(--ok); font-weight: 600; font-family: Consolas, monospace; font-size: .8rem; word-break: break-word; }
+.diff-old, .diff-new { white-space: break-spaces; } /* a difference in spaces must show */
 .diff-tag {
   font-size: .64rem; text-transform: uppercase; letter-spacing: .5px; font-weight: 700;
   background: #1f6f43; border-radius: 4px; padding: 1px 6px; color: #d7f0e2;
