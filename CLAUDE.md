@@ -20,7 +20,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 | `app/preset_store.py` | Presets in `<data>/presets/<slug>.json` |
 | `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |
 | `app/live_store.py` | Dashboard data from the server's log, results and `cfg/current/` |
-| `app/acc_api.py` | Client for the game server's own HTTP API: live monitoring and race control |
+| `app/acc_api.py` | Optional HTTP API client, not used by the page. Dashboard data comes from `live_store.py` and `online.py` |
 | `app/docker_ctl.py` | Start, stop and restart the game container; its state and its output |
 | `app/online.py` | Who is online, read from the output of the game container |
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
@@ -35,10 +35,10 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 - Groups of a test plan: `python3 docs/qa_run.py checks docs/<name>-test-plan.md [A B ...]`. It prints only problems.
 - Browser steps are scripts too, in `docs/qa_steps/`, run by the plan's group M. One step alone: `python3 docs/qa_browser.py <name> W3`. Do not click through them.
 - Everything, only when the user asks for it: `python3 docs/qa_run.py all`.
-- One Python test file: `.venv/bin/python test_config_rules.py`. They share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
+- One Python test file: `.venv/bin/python test_config_rules.py`. Most share `test_helpers.py`. Name a new file in `.github/workflows/docker.yml` too.
 - Disposable copy with test data and a fake Docker: `python3 docs/qa_server.py start`, `stop`, `reset`. It runs at `http://127.0.0.1:8390`; sign in with admin / admin, which its `auth.json` holds. Use this for testing. Delete `.qa/data/auth.json` to see the first sign-in.
 - `node docs/qa_page.js` runs the page's real scripts against that copy from the command line, for checks of forms and lists. No packages needed.
-- Use `.venv/bin/python` for the app. The system `python3` is 3.9 and has no packages. Starting the `docs/qa_*.py` scripts with it is fine: they switch to `.venv` themselves.
+- Use `.venv/bin/python` for the app, not the system `python3`. The `docs/qa_*.py` scripts switch to `.venv` themselves.
 - Do not run `test_auth_flow.py` casually: it changes the password of the dev server on port 8383.
 
 ## UI text
@@ -49,12 +49,12 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 
 - Files in `cfg/` and `presets/` are UTF-16LE with a BOM. Go through `ConfigStore` or `PresetStore`.
 - A failed Docker action returns HTTP 200 with `ok: false`.
-- While `<data>/auth.json` is missing, all a session can do is open `/new-password`, change the password and sign out. Other API requests get 401, other pages lead to `/new-password`. A test with a data folder of its own needs `set_password()` first.
+- A test with a data folder of its own needs `set_password()` first: without `<data>/auth.json`, a session can only choose a password and other API requests get 401.
 - A 401 from the API sends the page to `/login`. Use another status for anything but "not signed in".
-- Send requests from the page with `api()`. It adds `X-ACC-Manager`, without which a change to presets can get 403 behind a proxy. A request that changes something needs `confirmed`, which recognises the app's own answer; without it every good reply counts as "not confirmed".
-- `loadedData` in `app.js` caches the config tabs. Clear it when live config changes elsewhere.
+- Send requests from the page with `api()`, never `fetch()`. One that changes something needs `confirmed`, which recognises the app's own answer; without it every good reply counts as "not confirmed".
+- `loadedData` in `app.js` caches the config tabs. Call `reloadConfigTabs()` (`presets.js`) when live config changes elsewhere.
 - Show user or file text with `el()` or `textContent`, never `innerHTML`.
-- The version number appears in five files; do not bump it unless asked.
+- The version number appears in `README.md`, `app/main.py`, `app/static/app.js` and `unraid/acc-server-manager.xml`; do not bump it unless asked.
 
 ## GitHub
 
@@ -69,8 +69,8 @@ These files belong to the fork. They go no further than the fork's `main` and mu
 - `CLAUDE.md`, `.claude/` and the fork's `.gitignore` changes
 - `.github/workflows/docker.yml`: its `test` job runs test files the parent does not have, so it would fail there and block the image
 
-So never open a parent PR from `main` or `development`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout development -- app README.md`. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
+So never open a parent PR from `main` or `development`. Branch from `upstream/main` and bring over only the app changes, for example `git checkout development -- app README.md`. Check `unraid/` and `test_auth_flow.py` too. App code and comments must not refer to the fork's files. Before pushing, check the list from `git diff --name-only upstream/main...HEAD`.
 
 ## Larger changes
 
-For a design document, test plan or QA run, use the `plan-feature` skill. Documents live in `docs/`. A `Reviewed:` line near the top says when one was last checked against the code. To list those without it: `grep -L '^Reviewed:' docs/*.md`
+Documents live in `docs/`. In a design or UX document, a `Reviewed:` line near the top says when it was last checked against the code. To list those without it: `grep -L '^Reviewed:' docs/*-design.md docs/*-ux.md`

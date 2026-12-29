@@ -758,6 +758,73 @@ PAGE = {"X-ACC-Manager": "1"}  # what the app's own page adds
 NOT_FROM_THIS_PAGE = "The app could not tell that this request came from its own page. Reload the page and try again."
 
 
+class UnsendablePresetTest(AppTest):
+    """A preset file that reads as JSON but cannot be sent as such counts as damaged (#131)."""
+
+    BROKEN = "bad\ud800"  # half of a character pair; json.dumps writes it as an escape
+    EVENT = {"ambientTemp": 19}
+
+    def setUp(self):
+        super().setUp()
+        for section, values in LIVE.items():
+            main.store.write(section, values)
+        main.store.write("event", {**LIVE["event"], "ambientTemp": 22})  # leaves a backup
+        self.write_preset("good", {"event": self.EVENT})
+
+    def listed(self):
+        r = self.client.get("/api/presets")
+        self.assertEqual(r.status_code, 200, r.text)
+        return {p["file"]: p for p in r.json()["presets"]}
+
+    def test_it_is_shown_as_damaged_and_can_only_be_deleted(self):
+        bad, event = self.BROKEN, self.EVENT
+        driver = {"entries": [{"raceNumber": 2, "drivers": [{"firstName": bad}]}]}
+        cases = {
+            "name": {"name": bad, "configs": {"event": event}},
+            "label": {"name": "x", "label": bad, "configs": {"event": event}},
+            "other-field": {"name": "x", "created_at": bad, "configs": {"event": event}},
+            "setting": {"name": "x", "configs": {"event": event, "entrylist": driver}},
+            "setting-name": {"name": "x", "configs": {"event": {**event, bad: 1}}},
+            "nan": {"name": "x", "configs": {"event": {**event, "note": float("nan")}}},
+            "infinity": {"name": "x", "extra": float("inf"), "configs": {"event": event}},
+        }
+        good = self.listed()["good"]
+        for stem, preset in cases.items():
+            with self.subTest(stem):
+                for left in (DATA / "presets").glob("*.json"):  # by a case that failed
+                    if left.stem != "good":
+                        left.unlink()
+                path = self.write_preset(stem, json.dumps(preset))
+                before = self.live(), self.backups()
+                listed = self.listed()
+                self.assertEqual(listed["good"], good)
+                self.assertEqual(listed[stem], {"name": stem, "label": stem, "file": stem,
+                                                "_error": "unparseable preset file"})
+                for r in (self.apply(stem), self.export(stem)):
+                    self.assertEqual(r.status_code, 422, r.text)
+                    self.assertIn("the preset file is damaged", r.json()["detail"])
+                self.assertEqual((self.live(), self.backups()), before)
+                r = self.client.delete(f"/api/presets/{stem}")
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertFalse(path.exists())
+                self.assertEqual(self.listed(), {"good": good})
+
+    def test_a_whole_character_pair_still_works(self):
+        name = "Night \U0001F3C1"
+        for stem, ensure_ascii in (("escaped", True), ("as-it-is", False)):
+            with self.subTest(stem):
+                preset = {"name": name, "label": name, "configs": {"event": self.EVENT}}
+                self.write_preset(stem, json.dumps(preset, ensure_ascii=ensure_ascii))
+                listed = self.listed()[stem]
+                self.assertNotIn("_error", listed)
+                self.assertEqual((listed["name"], listed["label"]), (name, name))
+                r = self.apply(stem)
+                self.assertEqual(r.status_code, 200, r.text)
+                self.assertEqual(r.json()["preset"], name)
+                self.assertEqual(main.store.read("event")["ambientTemp"], 19)
+                self.assertTrue(self.log_lines()[-1].endswith(f"applied preset \u2014 {name} (event)"))
+
+
 class OtherOriginTest(AppTest):
     """A page of another origin makes the browser of someone who is signed in send a request.
     The session cookie comes with it, so only the other headers tell the two apart."""

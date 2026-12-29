@@ -4,7 +4,7 @@ Status: approved by the user on 2026-12-26, with the recommended answer to all f
 
 **In short:** if the preset list cannot be loaded, the Presets tab says so and offers Try Again, instead of "No presets yet". If the reply to a change cannot be read, the app says that the result is not known and how to find out, instead of "Saved ✓". What the user typed stays.
 
-**Sections 1 to 4 are for the decision.** The rest is reference for the technical design and the tests. This document does not choose how it is built, and it is written with the recommended answers in section 4, which the user accepted.
+Reviewed: 2026-12-28, trimmed. Sections keep their numbers. "Today" means the app before this change. Section 2, the older checks in section 7 and the other requirements of section 10 are in git: `git show 883fbd9:docs/untrue-replies-ux.md`.
 
 ## 1. The problem
 
@@ -35,18 +35,6 @@ In two places the app states something it does not know.
 - The app says "No presets yet" only when the server said that there are none.
 - The app says that a change was made only when the server confirmed it. Otherwise it says neither "saved" nor "failed".
 - After an unknown result nothing the user typed is thrown away, and no further step, such as a restart, follows by itself. The exception is an apply, whose question has already said that unsaved changes in the tabs will be lost.
-
-## 2. Today and in future
-
-| Situation | Today | In future |
-| --- | --- | --- |
-| The preset list cannot be loaded | "No presets yet" | "Could not load the presets", the reason, and Try Again. Saving and importing still work and still ask before replacing |
-| Then Try Again works | There is no such button | The list appears. A name already typed is still there |
-| A config save with an unknown result | "Saved ✓" | A dialog, "Save not confirmed". The edits stay. Save again settles it: if the first save had worked, there is no question and no harm |
-| A preset save or delete with an unknown result | Reported as done | A dialog says to look in the list, which has been loaded again |
-| "Yes, Apply and Restart", and the apply is unknown | The server restarts | No restart. The dialog says how to check: Preview on the preset shows no changes if it was applied |
-| Password change with an unknown result | "Password Updated ✓" | A dialog says how to find out which password counts. The fields keep their text |
-| Everything works, or the server says no | As it is | The same |
 
 ## 3. What the user sees
 
@@ -230,8 +218,6 @@ Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Con
 | R16 | Damaged presets and presets that need fixing are listed with their marks | `loadPresets()`; `config-validation-design.md` 5.4 |
 | R17 | Text from users and files is shown as text, never as HTML. No password appears in a message | `el()`; `stale-save-ux.md` 6 |
 
-**Older checks that expect today's behaviour** and have to change with it: A11, A12 and A13 of `failed-load-test-plan.md` with its introduction, F3 and "F7 an unreadable good answer" of `stale-save-test-plan.md`, and F3 "save, unreadable" of `apply-dialog-test-plan.md`. They were written on purpose: the earlier designs kept "a good reply counts as done" and left the question to #41.
-
 ## 8. Options considered
 
 | Option | What it is like | What it costs the user | Verdict |
@@ -259,25 +245,13 @@ Beside the button: "⚠ Save Not Confirmed" in a config tab, "⚠ Change Not Con
 
 | # | Requirement |
 | --- | --- |
-| UX-1 | The app must be able to tell a list that the server sent, also an empty one, from every other outcome. "No presets yet" appears only for an empty list that was sent |
-| UX-2 | While the list is not known, the tab shows the state in 3.1, with the reason. Saving and importing work, and nothing is replaced without a question |
-| UX-3 | Try Again keeps Preset Name and Display Label, and a success shows the list and the right hint |
-| UX-4 | For every change in 5.2 the app must be able to tell the server's own confirmation from a good status with anything else: a web page, a cut-off or empty reply, or readable data that is not the app's answer |
-| UX-5 | Without a confirmation no text says that the change was made, and none says that it failed. "undefined" never appears |
-| UX-6 | After an unknown config save the tab keeps its edits, its view and its mark as unsaved, also when the user opens another tab and comes back. Exception: repair mode, see #50 |
-| UX-7 | Pressing Save again after that, without another edit, ends in "Saved ✓" without a question, whether the first save was made or not, if nobody else changed the file. The file then holds the edits |
-| UX-8 | If somebody else changed the file meanwhile, the dialog about newer settings opens and still counts the user's edits as theirs |
-| UX-9 | An unknown apply is never followed by a restart, and all config tabs load their files again |
-| UX-10 | After an unknown preset save, delete or import the list is loaded again, and typed text stays as in 5.2 |
-| UX-11 | After an unknown password change the three fields keep their text, and pressing the button again gives the result described in 5.2 |
-| UX-12 | Texts, focus, keyboard, screen reader and phone as in section 5 |
-| UX-13 | Everything in section 7 still holds |
+| UX-6 | After an unknown config save the tab keeps its edits, its view and its mark as unsaved, also when the user opens another tab and comes back. Since #50 also in repair mode |
 
 ## 11. Out of scope
 
 - **No reply at all, or an error status from a proxy.** The app says "Save failed: Failed to fetch" or "HTTP 502", although the change may have been made. This is untrue in the other direction, and older checks expect it.
 - **Export.** If a proxy answers with a page, the app downloads that page as the preset file and says "Exported". An export changes nothing on the server, so it is not part of #41.
 - **Opening the Presets tab again empties a typed name**, as today.
-- **#42, #50:** text lost on switching tabs. In repair mode the text kept after an unknown save is still lost when the user opens another tab.
+- **#42, #50, done since:** text lost on switching tabs ([tab-switch-typing-design.md](tab-switch-typing-design.md)).
 - **#9:** a login that has expired on Save. **#113:** the toast after a successful save.
 - Looking up the result (option B), and finding out why a reply could not be read.

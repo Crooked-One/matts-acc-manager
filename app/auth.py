@@ -50,7 +50,14 @@ class AuthManager:
     def __init__(self, data_dir: str | Path):
         self.auth_file = Path(data_dir) / "auth.json"
         self.sessions_file = Path(data_dir) / "sessions.json"
+        # Tokens whose sessions were lost because sessions.json was damaged; None means all of them
+        self._lost: set[str] | None = set()
         self._sessions: dict[str, dict] = self._load_sessions()
+        if self._lost != set():
+            self._save_sessions()  # without the damage
+            log.error("The file %s, which remembers who is signed in, was damaged. Sessions ended: %s. Their "
+                      "users have to sign in again. The password and the server settings are not affected.",
+                      self.sessions_file, "all" if self._lost is None else len(self._lost))
         self._damage_logged = 0.0
         # Held while a session starts or ends and during the first password change, so that
         # nobody gets in with the default password while it is being replaced
@@ -64,18 +71,32 @@ class AuthManager:
 
     # ---------- session persistence ----------
     def _load_sessions(self) -> dict[str, dict]:
-        """Load stored sessions, dropping any that have already expired."""
+        """Load stored sessions, dropping any that have expired or are damaged. Damage only
+        means signing in again: it must never stop the app from starting. _lost gets what it cost."""
         try:
             data = json.loads(self.sessions_file.read_text())
-        except (OSError, json.JSONDecodeError):
+        except OSError:  # mostly no file yet
             return {}
+        except (ValueError, RecursionError):  # ValueError: not JSON, or not even text
+            data = None
         if not isinstance(data, dict):
+            self._lost = None
             return {}
-        now = time.time()
-        return {
+        whole = {
             tok: s for tok, s in data.items()
-            if isinstance(s, dict) and s.get("user") and s.get("expires", 0) > now
+            if isinstance(s, dict) and s.get("user") and isinstance(s["user"], str)
+            and isinstance(s.get("expires"), (int, float))
         }
+        self._lost = data.keys() - whole.keys()
+        now = time.time()
+        return {tok: s for tok, s in whole.items() if s["expires"] > now}
+
+    def lost_to_damage(self, token: str | None) -> bool:
+        """Did this session end because sessions.json was damaged? After damage to the whole file
+        nobody knows which sessions it held, so then it is any token that is not signed in."""
+        if not token or token in self._sessions:
+            return False
+        return self._lost is None or token in self._lost
 
     def _save_sessions(self) -> None:
         try:
@@ -213,6 +234,7 @@ class AuthManager:
                 self._write((self.sessions_file, json.dumps(only)),
                             (self.auth_file, self._record(DEFAULT_USER, new_password)))
                 self._sessions = only
+                self._lost = set()  # from here on, sessions have ended for another reason
             except BaseException:
                 self._save_sessions()  # the others, in case their file was already replaced
                 raise

@@ -43,7 +43,7 @@ UTF-8 files without a BOM, as most text editors save them, are read correctly. T
 | Values the game cannot read | NaN, Infinity and text that cannot be encoded as UTF-16 are refused anywhere in a section, including unknown keys. | Design |
 | Nesting | A section may be nested as deeply as an imported file allows (31 levels counting the section), so that every saved value can be exported and imported again. | Design |
 | Files without a BOM | Read as UTF-16LE when the second byte is 0, otherwise as UTF-8. Applies to live files, `cfg/current/` and presets, which all use `_decode()`. | User (review) |
-| Removing settings in Advanced JSON | The page lists the top-level settings that the save would remove from the current file and asks "Save anyway?". The server then checks the whole file, required settings included, so agreeing cannot produce a file the server cannot start with. | User (review) |
+| Removing settings in Advanced JSON | The page lists the top-level settings that the save would remove from the current file and asks before it saves. The server then checks the whole file, required settings included, so agreeing cannot produce a file the server cannot start with. | User (review) |
 | Required settings | Only for a whole file (`ConfigStore.validate()`, so tab saves and Apply's merged result). Network: `udpPort`, `tcpPort`, `maxConnections`. Server: `serverName`. Race Weekend: `track`, and `sessions` with at least one session. The other files have none. Presets never need them. | User (review) |
 | Old presets that fail the check | Marked "⚠ needs fixing" with the number of problems on their card. Apply and Export stay and refuse with the list; Preview and Delete work. | User (review) |
 | Race-only weekends | Refused. No official Kunos text was found; forum users and hosting providers report that the server does not start without a practice or qualifying session, and the app's help text already says so. The message explains why and how to fix it (section 5.2). | User (review) |
@@ -139,11 +139,11 @@ On the config tab, the state text next to Save becomes "⚠ Not Saved" and nothi
 
 The problem messages come from the server and are written to stand alone. The race-only one reads: "Race Weekend — sessions: has only race sessions. The ACC server does not start a race weekend without a practice or qualifying session. Add one; it can be 1 minute long". A missing required setting reads "Network — maxConnections: is missing. The server needs this setting, so it cannot be removed".
 
-**Removing settings from Advanced JSON.** In the Save handler, after `JSON.parse()` succeeds: take the current values, `loadedData[name] || saved`, and list the top-level keys they have and the new object lacks. If there are any, `confirm()` asks:
+**Removing settings from Advanced JSON.** In the Save handler, after `JSON.parse()` succeeds: take the current values, `loadedData[name] || saved`, and list the top-level keys they have and the new object lacks. If there are any, a dialog asks, since [issue #22](https://github.com/Crooked-One/matts-acc-manager/issues/22) one of the app and not the browser's `confirm()`. It also names sessions, cars, drivers and BoP entries that go ([nested-removals-ux.md](nested-removals-ux.md) 5.1):
 
-> Saving removes 3 settings from this file: maxConnections, registerToLobby, lanDiscovery. Save anyway?
+> **Save Network?** ⚠ Saving removes from this file: 3 settings: maxConnections, registerToLobby, lanDiscovery
 
-Cancel leaves the editor as it is and sends nothing. OK sends the save, and the server still checks the whole file, so removing a required setting ends in the "Not saved" dialog. Show at most 10 names, then "and N more". Skip the question when the new value is not an object (the server refuses it anyway), and in repair mode, where there are no current values. A form save asks only about settings that were removed in the text and then carried over by switching to Form ([issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43)). It does not ask about a setting emptied in the form. The same question names settings that were deleted in the text and that the form filled in again with another value than the file has ("Saving resets …").
+Cancel leaves the editor as it is and sends nothing. Save sends the save, and the server still checks the whole file, so removing a required setting ends in the "Not saved" dialog. Show at most 10 names, then "and N more". Skip the question when the new value is not an object (the server refuses it anyway), and in repair mode, where there are no current values. A form save asks only about settings that were removed in the text and then carried over by switching to Form ([issue #43](https://github.com/Crooked-One/matts-acc-manager/issues/43)). It does not ask about a setting emptied in the form. The same dialog names settings that were deleted in the text and that the form filled in again with another value than the file has ("Saving resets what you deleted in Advanced JSON").
 
 ```js
 /* Top-level keys of `before` that `after` no longer has. */
@@ -162,7 +162,7 @@ function removedKeys(before, after) {
 - A warning box (`role="alert"`, class `repair-warning`) sits above the editor and stays until the tab is reloaded: "<message>. Fix the text below and save. Saving keeps a copy of the current file in cfg-backups." When `text` is `null`: "<message>. The file is too large to show here. Saving replaces it; a copy is kept in cfg-backups."
 - Advanced JSON is shown with `text`. The Form button is disabled, with the title "Fix the JSON first".
 - After the editor is in the page and visible, `selectLine(ta, line)` selects the bad line and scrolls it into view.
-- `loadedData[name]` is not set, so opening the tab again reads the file again.
+- `loadedData[name]` is `null`. Opening the tab again reads the file again, unless the text was changed: then it stays (since #50, [tab-switch-typing-design.md](tab-switch-typing-design.md)).
 - After a successful save, the tab reloads with `loadConfig()`, which shows the normal form.
 
 On Save in Advanced JSON, or on switching to Form (issue #43), when the user's own text does not parse, the toast stays as it is, and if the browser's message contains `line N column M` (Chrome, Firefox) or `position N`, `selectLine()` selects that line. Safari gives no position, so only the toast shows.
@@ -217,7 +217,7 @@ function jsonErrorLine(text, message) {
 Already in the code. Do not fix them as part of this change.
 
 - **Names without letters or digits** (see section 10 of the preset import/export design).
-- **Removing a nested item in Advanced JSON**, such as one session or one entry, is not asked about. Only top-level settings are compared (section 5.2).
+- **Removing a nested item in Advanced JSON**, done since (#22): a save asks before sessions, cars, drivers or BoP entries go (section 5.2). A setting deleted inside an item that stays is still not asked about.
 
 Two issues that were listed here are now part of this design: files without a BOM (section 4.2) and Advanced JSON dropping settings (sections 2 and 5.2).
 

@@ -17,6 +17,37 @@ def restarts() -> int:
     return log.read_text().count("/restart") if log.is_file() else 0
 
 
+@step("F11", "Import, apply and restart, with Race Weekend open before")
+def f11(b):
+    seeded(b)
+    b.go("event")
+    b.field("track").wait_for()
+    b.t("before", "Monza", b.shown("track"))
+    b.page.evaluate("() => { window.samePage = true; }")
+    b.go("presets")
+    b.pick({"format": "acc-manager-preset", "formatVersion": 1, "preset": {"name": "league-night", "label": "League Night"}, "configs": {
+        "settings": {"carGroup": "GT2"}, "event": {"track": "suzuka", "sessions": [{"sessionType": "Q"}, {"sessionType": "R"}]}}})
+    b.dialog().get_by_role("button", name="Import", exact=True).click()  # waits until it is enabled
+    yes = b.dialog().get_by_role("button", name=YES, exact=True)
+    yes.wait_for()
+    before, held, sent = restarts(), [], []
+    b.page.on("request", lambda r: r.method == "POST" and sent.append(r.url.removeprefix(URL)))
+    b.page.route("**/api/presets/league-night/apply", held.append)
+    yes.click()
+    b.dialog().get_by_text("Applying and restarting…").wait_for()
+    b.t("while it works all buttons are disabled", [True] * 4, [x.is_disabled() for x in b.dialog().locator("button").all()])
+    while not held:
+        b.page.wait_for_timeout(25)
+    held[0].continue_()
+    b.dialog().wait_for(state="detached")
+    b.t("the toast", ["“League Night” is now active. The server is restarting.", "ok"], b.toast())
+    b.t("applied before the restart", ["/api/presets/league-night/apply", "/api/docker"], sent[-2:])
+    b.t("one restart", 1, restarts() - before)
+    b.go("event")
+    b.field("track").wait_for()
+    b.t("Race Weekend shows the preset without a page reload", ["Suzuka", True], [b.shown("track"), b.page.evaluate("() => window.samePage === true")])
+
+
 @step("F18", "Markup in the name, the label and the track")
 def f18(b):
     # Counts every element made from the text, also one that is gone again.

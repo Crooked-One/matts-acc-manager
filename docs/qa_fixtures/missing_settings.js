@@ -39,7 +39,10 @@ const write = (tab, key, value) => edit(control(tab, key), value);
 const raw = (name) => { try { return readFile(`.qa/data/cfg/${name}.json`); } catch { return "no file"; } };
 /* The lines above the settings that explain "(not set)". */
 const notes = (tab) => body(tab).querySelectorAll("p").map((p) => p.textContent).filter((s) => s.includes(NOT_SET));
-const saveNow = async (tab) => { await pressSave(tab); return beside(tab); };
+/* Everything that was asked since start(): by a dialog after saveNow(), or by the browser's own pop-up, which no save uses. */
+const questions = [];
+const askedSince = () => [...confirms, ...questions];
+const saveNow = async (tab) => { await pressSave(tab); if (asked()) questions.push(title()); return beside(tab); };
 const sent = () => requests.filter((r) => r.startsWith("PUT")).length;
-/* Show a tab with this file, with no questions asked yet and Yes as the answer. */
-async function start(tab, value) { await fresh(tab, value); confirms.length = 0; window.confirmAnswer = true; }
+/* Show a tab with this file, with no questions asked yet. */
+async function start(tab, value) { await fresh(tab, value); confirms.length = questions.length = 0; }

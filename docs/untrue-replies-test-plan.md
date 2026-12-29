@@ -142,7 +142,7 @@ Somebody else changes the file after the unconfirmed save. The dialog about newe
 
 ```sh
 page <<'JS'
-const CHANGED = "Not saved: Race Weekend has changed", TRACK = "Track: Monza → Spa", TEMP = "Ambient Temperature (°C): 24 → 30";
+const CHANGED = "Not saved: Race Weekend changed elsewhere", TRACK = "Track: Monza → Spa", TEMP = "Ambient Temperature (°C): 24 → 30";
 for (const label of ["Form", "Advanced JSON"]) for (const [how, written] of HOW) {
   const id = `${label}, ${how}`;
   const start = async () => {
@@ -222,19 +222,25 @@ for (const [how, written] of HOW) for (const label of ["Form", "Advanced JSON"])
   t(`A11 ${label}, ${how}: saved from the other view, with both edits`, ["no dialog", 0, "Saved ✓", 30, 0.5, []], [title(), confirms.length, beside("event"), cfg("event").ambientTemp, cfg("event").rain, unsavedTabs()]);
 }
 
-// "Save anyway?" is asked once for the same content.
+// The question about removed settings is asked once for the same content.
 const removed = () => ["rain", "cloudLevel"].filter((k) => !(k in cfg("event")));
 for (const [how, written] of HOW) {
-  const start = async () => { await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; }); confirmAnswer = true; await unconfirmed("event", written); };
+  const start = async () => { await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; });
+    await pressSave("event");
+    t(`A12 a setting removed, ${how}: asked, nothing saved yet`, [["Save Race Weekend?", GOES, "1 setting: rain"], []], [dialogTexts(), removed()]);
+    spoil("PUT", "/api/config/event/save", written); await choose("Save"); honest();
+    t(`A12 ${how}: then not confirmed`, ["Save not confirmed", 1, 1, written ? ["rain"] : []], [message()[0], dialogs().length, spoiled, removed()]);
+  };
   await start();
-  t(`A12 a setting removed, ${how}: asked, then not confirmed`, [1, true, "Save not confirmed", written ? ["rain"] : []], [confirms.length, Boolean(confirms[0]?.includes("rain")), message()[0], removed()]);
   await saveAgain("event");
-  t(`A12 ${how}: Save again does not repeat the question`, [1, "no dialog", "Saved ✓", ["rain"]], [confirms.length, title(), beside("event"), removed()]);
+  t(`A12 ${how}: Save again does not repeat the question`, ["no dialog", "Saved ✓", ["rain"]], [title(), beside("event"), removed()]);
   await start(); await closeMessage(); rewrite("event", (v) => { delete v.cloudLevel; });
-  confirmAnswer = false; await pressSave("event");
-  t(`A12 ${how}: another setting removed as well: asked again, and no saves nothing`, [2, true, written ? ["rain"] : []], [confirms.length, Boolean(confirms[1]?.includes("cloudLevel")), removed()]);
-  confirmAnswer = true; await pressSave("event");
-  t(`A12 ${how}: yes saves both`, [3, "no dialog", ["rain", "cloudLevel"]], [confirms.length, title(), removed()]);
+  await pressSave("event");
+  t(`A12 ${how}: another setting removed as well: asked again`, ["Save Race Weekend?", GOES, "2 settings: cloudLevel, rain"], dialogTexts());
+  await choose(CANCEL);
+  t(`A12 ${how}: Cancel saves nothing`, ["no dialog", written ? ["rain"] : []], [title(), removed()]);
+  await agree("event");
+  t(`A12 ${how}: Save saves both`, ["no dialog", ["rain", "cloudLevel"]], [title(), removed()]);
 }
 
 // A preset is applied in this page while the save is under way.
@@ -249,7 +255,7 @@ for (const [how, written] of HOW) {
   await closeMessage(); showTab("event"); await settle();
   t(`A13 preset applied meanwhile, ${how}: the edit is there when the tab is opened`, ["30", "⚠ Save Not Confirmed", ["Race Weekend"]], [field("event", "ambientTemp")?.value, beside("event"), unsavedTabs()]);
   await saveAgain("event");
-  t(`A13 preset applied meanwhile, ${how}: Save asks and keeps the preset until then`, ["Not saved: Race Weekend has changed", "spa"], [title(), cfg("event").track]);
+  t(`A13 preset applied meanwhile, ${how}: Save asks and keeps the preset until then`, ["Not saved: Race Weekend changed elsewhere", "spa"], [title(), cfg("event").track]);
 }
 JS
 ```
@@ -875,7 +881,7 @@ Then the browser steps of older plans that this change touches:
 
 - A real proxy. Its page, and a reply that is cut off, are imitated in the page. So is a redirect to a sign-in page, which the browser follows by itself.
 - A real Docker and a real game server.
-- Known, and not to be reported (UX 11, §8): Export saves a proxy's page as the preset file. A lost connection or an error status is still reported as "failed". A double click on Restart, Stop or Change Password sends the request twice. A preset applied during a save that then fails *without an answer* discards the edit. An error status with the JSON value `null` shows a technical text. Text in repair mode is lost when another tab is opened (#50).
+- Known, and not to be reported (UX 11, §8): Export saves a proxy's page as the preset file. A lost connection or an error status is still reported as "failed". A double click on Restart, Stop or Change Password sends the request twice. A preset applied during a save that then fails *without an answer* discards the edit. An error status with the JSON value `null` shows a technical text.
 - A real screen reader, a real phone, and browsers other than the one used.
 
 ## 8. Report

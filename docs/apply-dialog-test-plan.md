@@ -342,7 +342,7 @@ t("E3 while it is being saved", E, await named("event", async () => { edit(temp(
 release(); await done();
 await apply("One"); t("E3 and not after that save", false, says().some((s) => s.includes("Unsaved"))); await tidy();
 const bop = cfg("bop"); setCfg("bop", "{bad");
-t("E4 repair mode does not count", "", await named("bop", () => edit(area("bop"), '{"entries": []}')));
+t("E4 repair mode counts once text is typed", ["", "Balance of Performance"], [await named("bop", () => {}), await named("bop", () => edit(area("bop"), '{"entries": []}'))]);
 setCfg("bop", bop);
 await tidy(); await open("event"); offline = true; await open("event"); offline = false;
 await apply("One"); t("E4 a tab that could not be loaded does not count", ["Apply “One”?", false], [title(), says().some((s) => s.includes("Unsaved"))]);

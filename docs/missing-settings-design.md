@@ -51,7 +51,7 @@ The data and the file differ only after a switch from Advanced JSON to the form.
 
 **Why untouched settings are never "changes":** the check for unsaved changes and `editsIn()` compare what `collectForm()` gives with what it gave before anyone touched the form. A missing setting is in neither.
 
-**Why "Save anyway?" now tells the truth:** a setting deleted in Advanced JSON is no longer filled in by the form, so it is in the group "removes" by the existing code. This holds also when the setting was off: today there is no question then, because the form writes the same value back.
+**Why the question before a save now tells the truth:** a setting deleted in Advanced JSON is no longer filled in by the form, so it is in the group "removes" by the existing code. This holds also when the setting was off: today there is no question then, because the form writes the same value back.
 
 ## 4. Backend
 

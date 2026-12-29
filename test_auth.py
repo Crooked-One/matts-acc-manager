@@ -327,20 +327,71 @@ class AuthTest(AuthTestCase):
         later = time.time() + 1000
         (self.dir / "sessions.json").write_text(json.dumps({
             "good": {"user": USER, "expires": later}, "no-user": {"expires": later},
-            "no-time": {"user": USER}, "text": "x"}))
-        self.restart()
-        found = {t: main.auth.session_user(t) for t in ("good", "no-user", "no-time", "text")}
-        self.assertEqual(found, {"good": USER, "no-user": None, "no-time": None, "text": None})
+            "no-time": {"user": USER}, "text": "x",
+            "time-is-text": {"user": USER, "expires": "soon"}, "time-is-null": {"user": USER, "expires": None},
+            "time-is-list": {"user": USER, "expires": [later]}, "user-is-list": {"user": [USER], "expires": later}}))
+        damaged = set(self.stored()) - {"good"}
+        with self.assertLogs("uvicorn.error", "ERROR") as logged:
+            self.restart()
+        self.assertIn(f"Sessions ended: {len(damaged)}.", logged.output[0])
+        self.assertNotIn("no-user", logged.output[0])  # tokens are secret
+        self.assertEqual(list(self.stored()), ["good"])
+        self.assertEqual(main.auth.session_user("good"), USER)
+        self.assertEqual({t for t in damaged if main.auth.lost_to_damage(t)}, damaged)
+        self.assertFalse(main.auth.lost_to_damage("good") or main.auth.lost_to_damage("other"))
+        with self.assertNoLogs("uvicorn.error"):
+            self.restart()  # nothing is damaged any more
+
+    def test_an_expired_session_is_not_damage(self):
+        (self.dir / "sessions.json").write_text(json.dumps({"old": {"user": USER, "expires": 1}}))
+        with self.assertNoLogs("uvicorn.error"):
+            self.restart()
+        self.assertFalse(main.auth.lost_to_damage("old"))
+
+    def test_only_a_browser_that_damage_signed_out_is_told_and_only_once(self):
+        told, other, kept = "/?sessions-damaged", self.new_client(), self.new_client()
+        self.assert_signed_in(self.sign_in())
+        self.assert_signed_in(self.sign_in(client=kept))
+        sessions = self.stored()
+        sessions[self.client.cookies[COOKIE_NAME]]["expires"] = "soon"
+        (self.dir / "sessions.json").write_text(json.dumps(sessions))
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            self.restart()
+        self.assertEqual((self.me(), self.me(kept)), (None, USER))
+        self.assert_refused(self.sign_in("wrong"))
+        self.assert_signed_in(self.sign_in(client=other))
+        self.assert_signed_in(self.sign_in(), told)
+        self.assert_signed_in(self.sign_in())
+
+    def test_a_first_password_comes_before_the_message(self):
+        self.sign_in()
+        (self.dir / "sessions.json").write_text("{")
+        (self.dir / "auth.json").unlink()
+        with self.assertLogs("uvicorn.error", "ERROR"):
+            self.restart()
+        self.assert_signed_in(self.sign_in("admin", "admin"), "/new-password")
 
     def test_a_damaged_sessions_file_means_signing_in_again(self):
-        for text in ("", "{", "[]", "null"):
-            with self.subTest(text):
+        for content in (b"", b"{", b'{"t":', b"[]", b"null", b"\xff\xfe{}", b"[" * 200_000):
+            with self.subTest(content[:10]):
                 self.client = self.new_client()
                 self.sign_in()
-                (self.dir / "sessions.json").write_text(text)
-                self.restart()
+                (self.dir / "sessions.json").write_bytes(content)
+                with self.assertLogs("uvicorn.error", "ERROR") as logged:
+                    self.restart()
+                self.assertIn("Sessions ended: all.", logged.output[0])
+                self.assertEqual(self.stored(), {})
                 self.assertIsNone(self.me())
+                self.assert_signed_in(self.sign_in(client=self.new_client()))
+                self.assert_signed_in(self.sign_in(), "/?sessions-damaged")
                 self.assert_signed_in(self.sign_in())
+
+    def test_a_damaged_sessions_file_that_cannot_be_replaced_does_not_stop_the_app(self):
+        (self.dir / "sessions.json").write_text("{")
+        with mock.patch.object(AuthManager, "_write", side_effect=OSError("read-only")):
+            with self.assertLogs("uvicorn.error", "ERROR"):
+                self.restart()
+            self.assert_signed_in(self.sign_in())
 
     def test_a_damaged_password_file_refuses_every_sign_in(self):
         path = self.dir / "auth.json"

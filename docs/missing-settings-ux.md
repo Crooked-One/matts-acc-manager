@@ -113,7 +113,7 @@ Source: Kunos *ACC Server Admin Handbook* 1.10.2, [a hosting company's copy](htt
 | Advanced JSON | Shows the file as it is: a missing setting is not there. The explaining line belongs to the form and is not shown |
 | From Form to Advanced JSON | On or Off appears in the text. "(not set)" does not. Without a change in the form the text stays as it is |
 | From Advanced JSON to Form | A setting deleted in the text says "(not set)" in the form, and the line appears. One that was added shows as a tick box |
-| Saving the form after deleting a setting in Advanced JSON | The existing question, now with the true answer: "Saving removes 1 setting from this file: registerToLobby. Save anyway?" |
+| Saving the form after deleting a setting in Advanced JSON | The existing question, now with the true answer: "Saving removes from this file: 1 setting: registerToLobby". Since #22 it is a dialog of the app ([nested-removals-ux.md](nested-removals-ux.md) 5.1) |
 | Choosing "(not set)" after On was saved | Removes the setting without that question, as emptying a number does today. The user has just chosen it |
 | Check for unsaved changes | Choosing On or Off is an unsaved change. Going back to "(not set)" is none, if the file does not have the setting |
 | The dialog about newer settings | No new texts. A setting that was missing appears as "On [new]", one that was removed as "Off → — [removed]". Missing settings that the user did not touch are in no group |
@@ -140,7 +140,7 @@ Source: Kunos *ACC Server Admin Handbook* 1.10.2, [a hosting company's copy](htt
 | R10 | The old name of Lock Preparation Phase is dropped, and its value is not taken over | `without_old_names()` in `config_store.py` (#67) |
 | R11 | Several saves in a row work, in both views, and afterwards both views show the same settings | `stale-save-ux.md` R2, R3 |
 | R12 | Switching views carries changes over, and an unchanged view leaves the other as it is | `stale-save-ux.md` R4 |
-| R13 | "Save anyway?" comes before settings deleted in Advanced JSON are removed | `stale-save-ux.md` R7 |
+| R13 | A question comes before settings deleted in Advanced JSON are removed | `stale-save-ux.md` R7 |
 | R14 | The dialog about newer settings opens only if a save would undo something, and its groups hold only real changes | `stale-save-ux.md` UX-3, UX-6 |
 | R17 | The yellow warning, repair mode and Try Again | `config-validation-design.md` 5.3, `failed-load-test-plan.md` |
 | R18 | Each save makes one backup and one line in the manager log, also when nothing was changed | `ConfigStore.write()`; `save_config()` in `main.py` |

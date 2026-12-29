@@ -86,7 +86,7 @@ if (wrote[0]) t(`B2 ${label}: the backup is the first page's file`, ["spa", 24],
 const tab = { [LOAD]: ["Spa", "24"], [ANYWAY]: ["Monza", "30"], [CANCEL]: ["Monza", "30"] }[label] ?? ["Spa", "30"];
 t(`B2 ${label}: what the tab shows`, tab, [shown(field("event", "track")), field("event", "ambientTemp").value]);
 await pressSave("event");
-t(`B3 ${label}: the next save ${label === CANCEL ? "asks again" : "asks nothing"}`, label === CANCEL ? "Not saved: Race Weekend has changed" : "no dialog", title());
+t(`B3 ${label}: the next save ${label === CANCEL ? "asks again" : "asks nothing"}`, label === CANCEL ? "Not saved: Race Weekend changed elsewhere" : "no dialog", title());
 JS
 } | node docs/qa_page.js > .qa/second.txt 2>&1 &
 second=$!
@@ -108,7 +108,7 @@ The example of UX 3.1, with a conflict:
 ```sh
 cat docs/qa_fixtures/stale_save.js - <<'JS' | node docs/qa_page.js
 await example();
-t("B4 the dialog", ["Not saved: Race Weekend has changed", [SAYS.intro, SAYS.conflicts, SAYS.load, SAYS.anyway]], [title(), says()]);
+t("B4 the dialog", ["Not saved: Race Weekend changed elsewhere", [SAYS.intro, SAYS.conflicts, SAYS.load, SAYS.anyway]], [title(), says()]);
 t("B4 the comparison", [CONFLICTS, "Ambient Temperature (°C): 24 → 18 elsewhere / 24 → 30 yours", THEIRS, "Track: Monza → Spa", "Post-Race (s): 60 new",
   YOURS, "Meta Data: League → — removed"], compared());
 t("B4 the buttons, Cancel last", [UNCONFLICTED + "*", LOAD, ANYWAY, CANCEL], choices());
@@ -179,10 +179,10 @@ const cases = [
   ["a missing setting typed into the text", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["the same, saved from the form", () => { toJson(); text((v) => { v.allowAutoDQ = 1; }); toForm(); }, ["Auto Disqualify: On new"], { allowAutoDQ: 1 }],
   ["a number emptied in the form", () => slots(""), ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
-  ["emptied in the form, saved from the text", () => { slots(""); toJson(); }, ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }],
-  ["deleted in the text", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
-  ["deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); toForm(); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }],
-  ["a text setting deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: undefined }],
+  ["emptied in the form, saved from the text", () => { slots(""); toJson(); }, ["Max Car Slots: 20 → — removed"], { maxCarSlots: undefined }, "1 setting: maxCarSlots"],
+  ["deleted in the text", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }, "2 settings: maxCarSlots, future"],
+  ["deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.maxCarSlots; delete v.future; }); toForm(); }, ["Max Car Slots: 20 → — removed", "future: F → — removed"], { maxCarSlots: undefined, future: undefined }, "2 settings: maxCarSlots, future"],
+  ["a text setting deleted in the text, saved from the form", () => { toJson(); text((v) => { delete v.centralEntryListPath; }); toForm(); }, ["Central Entry List Path: List → — removed"], { centralEntryListPath: undefined }, "1 setting: centralEntryListPath"],
   ["deleted in the text, typed again in the form", () => { toJson(); text((v) => { delete v.maxCarSlots; }); toForm(); slots("20"); }, [], {}],
   ["a setting that is not there deleted in the text, beside an edit", () => { slots("9"); toJson(); text((v) => { delete v.allowAutoDQ; }); }, ["Max Car Slots: 20 → 9"], { maxCarSlots: 9 }],
   ["null in the text is a deleted setting", () => { toJson(); text((v) => { v.latencyStrategy = null; v.notThere = null; }); toForm(); }, ["Latency Strategy: 1 → — removed"], { latencyStrategy: undefined }],
@@ -190,12 +190,14 @@ const cases = [
   ["a group is one setting", () => { toJson(); text((v) => { v.nested.b[1] = 3; }); toForm(); }, ['nested: {"a":1,"b":[1,2]} → {"a":1,"b":[1,3]}'], { nested: { a: 1, b: [1, 3] } }],
 ];
 let n = 0;
-for (const [what, act, lines, change] of cases) {
+// `goes`: what the save removes because of the text. It is asked about before the dialog about newer settings.
+for (const [what, act, lines, change, goes] of cases) {
   const id = `C${++n} ${what}`;
   await fresh("settings", FILE);
   act();
   elsewhere("settings", (v) => { v.carGroup = "GT4"; });
   await pressSave("settings");
+  if (goes) { t(`${id}: asked first`, ["Save Server?", GOES, goes], dialogTexts()); await choose("Save"); }
   t(`${id}: the comparison`, [THEIRS, "Car Group: GT3 → GT4", YOURS, ...(lines.length ? lines : [NONE])], compared());
   t(`${id}: offered`, [lines.length > 0, SAYS[lines.length ? "load" : "loadOnly"]], [choices().includes(UNCONFLICTED + "*"), says().find((s) => s.includes(LOAD))]);
   if (!lines.length) continue;
@@ -257,12 +259,13 @@ for (const [id, act, lines, want] of [
   ["C54 an empty driver row is no change", () => button(cards()[1], "+ Add Driver").click(), [NONE], null],
   ["C55 a car removed", () => { button(cards()[1], "Remove This Car").click(); }, ['Entry 2: {"drivers":[{"playerID":"S2"}],"raceNumber":"7"} → — removed'], (e) => { e.pop(); }],
   ["C56 the list deleted in the text, saved from the form", () => { view("entrylist", "Advanced JSON"); rewrite("entrylist", (v) => { delete v.entries; }); view("entrylist", "Form"); },
-    [`entries: ${JSON.stringify(LIST.entries).slice(0, 57)}… → — removed`], (e, file) => { delete file.entries; }],
+    [`Cars: ${JSON.stringify(LIST.entries).slice(0, 57)}… → — removed`], (e, file) => { delete file.entries; }],
 ]) {
   await fresh("entrylist", LIST);
   act();
   elsewhere("entrylist", (v) => { v.forceEntryList = 1; });
   await pressSave("entrylist");
+  if (id.startsWith("C56")) { t(`${id}: asked first`, ["Save Entry List?", GOES, "1 setting: entries"], dialogTexts()); await choose("Save"); }
   t(`${id}: the comparison`, [...OTHER, ...lines], compared());
   if (!want) continue;
   await choose(UNCONFLICTED);
@@ -305,8 +308,8 @@ const FILE = { serverName: "x", maxCarSlots: "20", dumpEntryList: 1, centralEntr
 const VALUES = { serverName: ["x", "y", ""], maxCarSlots: [20, 21, ""], latencyStrategy: [0, 1, ""], dumpEntryList: [0, 1, null], allowAutoDQ: [0, 1, null], centralEntryListPath: ["list", "l2", ""], metaKey: ["m", "n"], future: ["f", "g"] };
 const TEXT_ONLY = ["metaKey", "future"], KEYS = Object.keys(VALUES);
 let sentBody = null;
-const missing = [], extra = [], wrong = [];
-let untouched, listed = 0;
+const missing = [], extra = [], wrong = [], unsent = [];
+let untouched, listed = 0, questions = 0;
 for (let n = 0; n <= 400; n++) {
   await fresh("settings", FILE);
   fetch = async (to, opts = {}) => { if (opts.method !== "PUT") return realFetch(to, opts); sentBody = JSON.parse(opts.body); return reply(500, { detail: "not sent" })(); };
@@ -325,7 +328,10 @@ for (let n = 0; n <= 400; n++) {
     else type("settings", key, String(v));
     touched.set(key, v); log.push(`${key}=${JSON.stringify(v)}`);
   }
+  sentBody = null;
   await pressSave("settings");
+  if (title() === "Save Server?") { questions++; await choose("Save"); } // about what the text removed
+  if (!sentBody) { unsent.push(`${title()} after ${log.join(", ")}`); continue; }
   const { data, changed } = sentBody;
   if (!n) { untouched = data; t("C60 an untouched tab names nothing", [], changed ?? "no names sent"); continue; }
   const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -341,6 +347,7 @@ for (let n = 0; n <= 400; n++) {
 t("C61 no edit is left out", [], missing.slice(0, 3));
 t("C61 nothing else is named", [], extra.slice(0, 3));
 t("C61 the last value typed is the one that is sent", [], wrong.slice(0, 3));
+t("C61 every series was sent, some after the question about removed settings", [[], true], [unsent.slice(0, 3), questions > 0]);
 t("C61 the series did make changes", true, listed > 400);
 JS
 ```
@@ -350,7 +357,7 @@ JS
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
 cat docs/qa_fixtures/stale_save.js - <<'JS' | node docs/qa_page.js
-const HAS_CHANGED = "Not saved: Race Weekend has changed", DELETED = "Not saved: Race Weekend was deleted";
+const HAS_CHANGED = "Not saved: Race Weekend changed elsewhere", DELETED = "Not saved: Race Weekend file was deleted";
 const NOT_OFFERED = [LOAD + "*", ANYWAY, CANCEL];
 const missing = () => { try { cfg("event"); return false; } catch { return true; } };
 const TEMP = "Ambient Temperature (°C): 24 → 30";
@@ -716,17 +723,24 @@ t("F10 only the request for the warnings fails: no matter", ["Saved ✓", "Spa",
 
 // Values that the server refuses: the dialog first, then the problem list.
 await fresh("event", EVENT); type("event", "rain", "5"); elsewhere("event", (v) => { v.track = "spa"; }); await pressSave("event");
-t("F11 refused values: the dialog comes first", "Not saved: Race Weekend has changed", title());
+t("F11 refused values: the dialog comes first", "Not saved: Race Weekend changed elsewhere", title());
 done = watch("event"); await choose(ANYWAY);
 t("F11 then the problem list, with the edits kept", ["Not saved", "⚠ Not Saved", "5", "spa", [0, 0]], [title(), beside("event"), field("event", "rain").value, cfg("event").track, done()]);
 if (asked()) dialog();
 
-// "Save anyway?" about removed settings comes before the dialog, and is not repeated.
+// The question about removed settings comes before this dialog, and is not repeated.
 await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; }); elsewhere("event", (v) => { v.track = "spa"; });
-confirms.length = 0; confirmAnswer = false; await pressSave("event");
-t("F12 Save anyway?, answered with no: nothing else", [1, "no dialog"], [confirms.length, title()]);
-confirmAnswer = true; await pressSave("event"); await choose(UNCONFLICTED);
-t("F12 answered with yes: once, then the dialog", [2, "Saved ✓", "spa", false], [confirms.length, beside("event"), cfg("event").track, "rain" in cfg("event")]);
+const GOES_RAIN = ["Save Race Weekend?", GOES, "1 setting: rain"], from12 = requests.length;
+await pressSave("event");
+t("F12 the question about removed settings comes first", GOES_RAIN, dialogTexts());
+await choose(CANCEL);
+t("F12 answered with Cancel: nothing else, nothing sent", ["no dialog", []], [title(), requests.slice(from12)]);
+await pressSave("event");
+t("F12 asked again", GOES_RAIN, dialogTexts());
+await choose("Save");
+t("F12 answered with Save: once, then only the dialog", ["Not saved: Race Weekend changed elsewhere", 1], [title(), document.querySelectorAll("dialog").length]);
+await choose(UNCONFLICTED);
+t("F12 and it does not come back", ["no dialog", "Saved ✓", "spa", false], [title(), beside("event"), cfg("event").track, "rain" in cfg("event")]);
 
 // A preset is applied in this page while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); elsewhere("event", (v) => { v.track = "spa"; });
@@ -1072,9 +1086,77 @@ t("L10 Advanced JSON: an edit removes it at once", [GONE], seen("eventRules"));
 JS
 ```
 
+### N. Values that look alike, the titles, the arrow and the names of lists
+
+Values which differ must not look alike in a row, whether they differ far into a long text or only in spaces. Both sides of a conflict count as one row.
+
+```sh
+python3 docs/qa_server.py reset "" && . .qa/env.sh
+cat docs/qa_fixtures/stale_save.js - <<'JS' | node docs/qa_page.js
+const send = (path, value) => realFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(value) });
+/* The dialog after `mine` was typed into the text and `theirs` saved elsewhere. */
+async function ask(old, mine, theirs, name = "event") {
+  await fresh(name, old); view(name, "Advanced JSON"); rewrite(name, (v) => Object.assign(v, mine)); setCfg(name, { ...old, ...theirs }); await pressSave(name);
+  return compared();
+}
+/* The rows of a preset's Preview, without heading and count. */
+async function preview(live, configs) {
+  for (const [name, value] of Object.entries(live)) setCfg(name, value);
+  const card = document.createElement("div");
+  await togglePreview({ configs }, card, document.createElement("button"));
+  return card.querySelector(".preview").children.filter((c) => c.classList.contains("diff-row"));
+}
+const rows = async (old, now) => (await preview({ event: old }, { event: now })).map(line);
+const q = JSON.stringify;
+
+// Long values.
+const L = "X".repeat(70), cut = (c) => c.repeat(57) + "…";
+t("N1 long values that differ at the end are shown in full, other long values are cut", [`a: ${L}1 → ${L}2`, `b: ${cut("Y")} → ${cut("Z")}`],
+  await rows({ a: L + "1", b: "Y".repeat(70) }, { a: L + "2", b: "Z".repeat(70) }));
+const N = "N".repeat(70), O = "O".repeat(70);
+t("N1 a conflict: newer and yours must differ, though each differs from the old value",
+  [CONFLICTS, `a: ${O} → ${N}1 elsewhere / ${O} → ${N}2 yours`], await ask({ a: O }, { a: N + "2" }, { a: N + "1" }));
+t("N1 a conflict: the same value twice in a row is no reason to show in full",
+  [CONFLICTS, `a: ${cut("O")} → ${cut("N")} elsewhere / ${cut("O")} → ${cut("P")} yours`], await ask({ a: O }, { a: "P".repeat(70) }, { a: N }));
+
+// Spaces.
+for (const [what, old, now] of [["at the end", "Abc", "Abc "], ["at the start", "Abc", " Abc"], ["their number inside", "A  b", "A b"], ["empty and only spaces", "", "   "]]) {
+  t(`N2 ${what}: in quotes`, [`metaData: ${q(old)} → ${q(now)}`], (await rows({ metaData: old }, { metaData: now })).map((l) => l.replace("Meta Data", "metaData")));
+}
+t("N2 another kind of space is written out", ['a: "A b" → "A\\u00a0b"', 'b: "A b" → "A\\tb"'], await rows({ a: "A b", b: "A b" }, { a: "A\u00a0b", b: "A\tb" }));
+t("N2 a conflict: newer against yours", [CONFLICTS, 'a: "Old" → "Abc" elsewhere / "Old" → "Abc " yours'], await ask({ a: "Old" }, { a: "Abc " }, { a: "Abc" }));
+t("N2 long and only spaces apart", [`a: "${L}" → "${L} "`], await rows({ a: L }, { a: L + " " }));
+const gone = await ask({ a: "Abc", b: 1 }, { a: "Abc " }, { a: null });
+t("N2 a missing value stays a dash", [CONFLICTS, 'a: "Abc" → — removed elsewhere / "Abc" → "Abc " yours'], gone);
+t("N2 true and 1 are still shown as in the file, and other rows are not quoted", ["a: 1 → true", "b: X → Y"], await rows({ a: 1, b: "x" }, { a: true, b: "y" }));
+
+// The titles.
+for (const [name, label] of [["assistRules", "Assists"], ["eventRules", "Race Rules"]]) {
+  await ask({ a: 1 }, { a: 2 }, { a: 3 }, name);
+  t(`N3 ${label}: changed`, `Not saved: ${label} changed elsewhere`, title());
+  await fresh(name, { a: 1 }); view(name, "Advanced JSON"); rewrite(name, (v) => { v.a = 2; }); removeCfg(name); await pressSave(name);
+  t(`N3 ${label}: deleted`, `Not saved: ${label} file was deleted`, title());
+}
+
+// The arrow is hidden from screen readers only where words are read instead.
+await ask({ a: 1 }, { a: 2 }, { a: 3 });
+t("N4 the dialog", ["true", "true"], asked().querySelectorAll(".diff-arrow").map((a) => a.getAttribute("aria-hidden")));
+const shownRows = await preview({ event: { a: 1 } }, { event: { a: 2 } });
+t("N4 Preview, which has no such words", [null], shownRows.flatMap((r) => r.querySelectorAll(".diff-arrow")).map((a) => a.getAttribute("aria-hidden")));
+
+// A whole list that one side does not have.
+const whole = await preview({ event: {}, entrylist: {}, bop: {} }, { event: { sessions: [] }, entrylist: { entries: [] }, bop: { entries: [] } });
+t("N5 Preview", ["Sessions", "Cars", "BoP Entries"], whole.map((r) => r.querySelector(".diff-key").textContent));
+for (const [name, key, label] of [["event", "sessions", "Sessions"], ["entrylist", "entries", "Cars"], ["bop", "entries", "BoP Entries"]]) {
+  await fresh(name, { [key]: [] }); view(name, "Advanced JSON"); rewrite(name, (v) => { v.other = 1; }); setCfg(name, {}); await pressSave(name);
+  t(`N5 ${label}: in the dialog`, `${label}: [] → — removed`, compared()?.[1]);
+}
+JS
+```
+
 ## 4. Browser tests
 
-Only what the command line cannot show. A script does the steps W1 to W22 in a real browser, in about a minute. They are in [stale_save.py](qa_steps/stale_save.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py stale_save W3`) and look at `.qa/shots/FAIL-W3.png`.
+Only what the command line cannot show. A script does the steps W1 to W23 in a real browser, in about a minute. They are in [stale_save.py](qa_steps/stale_save.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py stale_save W3`) and look at `.qa/shots/FAIL-W3.png`.
 
 ### M. In a real browser
 

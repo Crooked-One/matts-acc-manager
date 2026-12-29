@@ -7,6 +7,7 @@ BROKEN_LINE = '  {"track": "spa" "carModel": 3}'
 BROKEN = f'{{"entries": [\n{BROKEN_LINE}\n]}}'
 PORT = "must be a whole number from 1 to 65535"
 MISSING = "Network — maxConnections: is missing"
+GOES = "⚠ Saving removes from this file:"
 
 
 def on_disk() -> list:
@@ -52,9 +53,9 @@ def two_wrong_ports(b):
     b.seed()
     b.open("configuration")
     area = as_json(b, '{"udpPort": true, "tcpPort": "x"}')
-    b.answers = [True]
     b.save()
-    b.dialog().wait_for()
+    b.t("the question comes first", ["Save Network?", GOES, "4 settings: maxConnections, registerToLobby, lanDiscovery, configVersion"], b.texts())
+    b.agree()
     return area
 
 
@@ -197,28 +198,24 @@ def f12(b):
     area.fill(text)
     before, sent = on_disk(), writes(b)
 
-    def asked() -> list:
-        """The settings that the last question names, and its end."""
-        found = re.search(r": (.+)\. (Save anyway\?)$", b.questions[-1])
-        return [sorted(found[1].split(", ")), found[2]] if found else [b.questions[-1]]
-
-    b.answers = [False]
+    both = ["Save Network?", GOES, "2 settings: maxConnections, lanDiscovery"]
     b.save()
-    b.t("the question names both", [1, ["lanDiscovery", "maxConnections"], "Save anyway?"], [len(b.questions), *asked()])
+    b.t("the question names both", both, b.texts())
+    b.choose("Cancel")
     b.page.wait_for_timeout(300)  # for a request that should not come
     b.t("Cancel: nothing is sent, the text stays", [[], text, True], [sent, area.input_value(), on_disk() == before])
-    b.answers = [True]
     b.save()
-    b.dialog().wait_for()
+    b.t("the next Save asks again", both, b.texts())
+    b.agree()
     lines = problems(b)
-    b.t("OK: title and one line", ["Not saved", 1, True], [b.title(), len(lines), lines[0].startswith(MISSING)])
-    b.t("OK: refused, nothing written", True, on_disk() == before)
+    b.t("Save: title and one line", ["Not saved", 1, True], [b.title(), len(lines), bool(lines) and lines[0].startswith(MISSING)])
+    b.t("Save: refused, nothing written", True, on_disk() == before)
     b.choose("Close")
     area.fill(without_lan)
-    b.answers = [True]
     b.save()
-    b.t("with maxConnections: the question names only lanDiscovery", [3, ["lanDiscovery"], "Save anyway?"], [len(b.questions), *asked()])
-    b.t("saved", ["Saved ✓", ["configuration saved", "ok"]], [b.beside(), b.toast()])
+    b.t("with maxConnections: the question names only lanDiscovery", ["Save Network?", GOES, "1 setting: lanDiscovery"], b.texts())
+    b.agree()
+    b.t("saved", [0, "Saved ✓", ["configuration saved", "ok"]], [b.dialog().count(), b.beside(), b.toast()])
     b.t("the file", {k: v for k, v in LIVE["configuration"].items() if k != "lanDiscovery"}, b.read("configuration"))
 
 

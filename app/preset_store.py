@@ -60,6 +60,8 @@ class PresetStore:
     @staticmethod
     def _load(p: Path) -> Any:
         preset = json.loads(ConfigStore._decode(p.read_bytes()))
+        # Replies are UTF-8 JSON: a lone surrogate, NaN or Infinity raises ValueError here.
+        json.dumps(preset, ensure_ascii=False, allow_nan=False).encode("utf-8")
         if isinstance(preset, dict) and isinstance(preset.get("configs"), dict):
             preset["configs"] = race_configs(preset["configs"])
         return preset
@@ -86,13 +88,13 @@ class PresetStore:
         return out
 
     def get(self, name: str) -> dict[str, Any]:
-        """Raises FileNotFoundError, or ValueError for a file that is not a preset."""
+        """Raises FileNotFoundError, or ValueError for a damaged file."""
         p = self._find(name)
         if not p.is_file():
             raise FileNotFoundError(name)
         try:
             preset = self._load(p)
-        except ValueError:  # not JSON, or not text
+        except ValueError:  # not JSON, not text, or cannot be sent
             preset = None
         if not isinstance(preset, dict):
             raise ValueError("the preset file is damaged")

@@ -62,7 +62,7 @@ On a desktop screen the four buttons fit in one row. What each button gives in t
 
 The texts of the dialog in this example:
 
-- Title: "Not saved: Race Weekend has changed"
+- Title: "Not saved: Race Weekend changed elsewhere" (#57 changed this wording)
 - First text: "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet."
 - Groups: "Conflicts: Changed in Both Places", "Changed Elsewhere", "Your Changes". Tags: "elsewhere", "yours", "new", "removed"
 - "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together. Conflicts keep the newer value, and yours is discarded."
@@ -98,9 +98,10 @@ The dialog and Preview use the same names and values.
 | configVersion: 1 → 2 | The same. The form has no label for it |
 
 - Names are the exact labels of the form, also in lists. A setting without one keeps its file name.
+- Values that differ never look alike in a row, and both sides of a conflict are one row. If they differ only in spaces or line breaks, the texts are in quotes and every space shows. A long text is cut, unless that would hide the difference.
 - Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as Preview showed them before.
 - The names are the same when the user is in Advanced JSON, where the text has the file names. Switching to Form shows the labels.
-- The problem list ("Not saved"), the yellow warning in a tab and the question "Save anyway?" still use file names, such as `ambientTemp`. A user can therefore see both. Changing them is a separate matter.
+- The problem list ("Not saved"), the yellow warning in a tab and the question before a save that removes settings still use file names, such as `ambientTemp`. A user can therefore see both. Changing them is a separate matter.
 
 ### 3.4 Special cases of the dialog
 
@@ -114,7 +115,7 @@ The dialog and Preview use the same names and values.
 | Loading the newer settings fails | The dialog stays: "Could not load the newer settings: *reason*. Your changes are still in the tab." |
 | A password conflicts | Both lines say "changed (not shown)", with the tags "elsewhere" and "yours" |
 | A list changed on both sides | All its changed rows are under Conflicts, yours first, because the other side can have many |
-| The file was deleted | Not offered: there is nothing newer to add to. Title "Not saved: Race Weekend was deleted". Text "event.json was deleted after this tab loaded it. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and shows the default settings." "⚠ Save Anyway creates the file again from what this tab shows." |
+| The file was deleted | Not offered: there is nothing newer to add to. Title "Not saved: Race Weekend file was deleted" (wording changed by #57). Text "event.json was deleted after this tab loaded it. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and shows the default settings." "⚠ Save Anyway creates the file again from what this tab shows." |
 | The file is no longer valid JSON | Not offered. "event.json was changed somewhere else and can no longer be read, so the newer changes cannot be shown. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and opens the file's text for repair." "⚠ Save Anyway replaces the whole file with what this tab shows. A copy of the replaced file is kept in cfg-backups." |
 | The tab is in repair mode | Not offered. "event.json was changed somewhere else after this tab opened it for repair. Nothing has been saved yet." No comparison. "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first." Save Anyway as in the row above |
 
@@ -144,7 +145,7 @@ The dialog and Preview use the same names and values.
 | File rewritten with the same settings | No question, also if only the layout or the date changed |
 | Saving again after your own save, also a partly saved one | No question. Also when the first save arrived but its answer was lost, unless it was a Save Unconflicted Changes: then the dialog can come again, and choosing again does no harm |
 | Values that the form fills in by itself | Not the user's changes. Save Unconflicted Changes does not write them |
-| Invalid values in the tab | The browser's own checks come first, as today, and so does "Save anyway?" about removed settings. Then this dialog |
+| Invalid values in the tab | The browser's own checks come first, as today, and so does the question about what the save removes. Then this dialog, when that one has closed |
 | Applying a preset in the same page | No change. The open tabs reload |
 | Applying a preset over newer settings | No new question. The user has just chosen to put these values in place, and settings the preset does not hold are kept |
 | Preview of a preset | Names and values as in 3.3 |
@@ -162,7 +163,7 @@ The dialog and Preview use the same names and values.
 | R4 | Switching views carries edits over and is not a save | `jsonBtn` and `formBtn` in `renderEditor()` (#43) |
 | R5 | The tab is locked while a save runs. Afterwards the focus is back on Save | `track-car-lists-design.md` 5.3 |
 | R6 | Refused values: nothing is written, and the edits stay. "Not saved" lists every problem | `config-validation-design.md` 5.2 |
-| R7 | "Save anyway?" still comes before settings are removed or reset. Agreeing once is enough | `config-validation-design.md` 5.2, and #43 |
+| R7 | A question still comes before settings are removed or reset, and since #22 before sessions, cars, drivers or BoP entries are. Agreeing once is enough | `config-validation-design.md` 5.2, and #43 |
 | R8 | Settings the form does not know are kept. An untouched row is written back as it was | `entry-list-settings-design.md` 3.3 |
 | R9 | Repair mode shows the text and the bad line. A good save there opens the normal form | `config-validation-design.md` 5.3 |
 | R10 | A tab that could not be loaded has Try Again and no Save | `loadConfig()`, `failed-load-test-plan.md` |
@@ -245,10 +246,10 @@ A page that was open before the app was updated, or a script, does not know abou
 
 - #52: a restart question after a save.
 - #36: nothing says whether the game server already uses the settings.
-- #42, #50: typing lost when switching tabs. Edits kept by Cancel are as safe as other unsaved edits, no more.
+- #42, #50, done since: typing lost when switching tabs. Edits kept by Cancel are as safe as other unsaved edits, no more.
 - #9: a login that expires before Save still loses the edits.
-- #22: nested items removed in Advanced JSON get no question of their own. If the dialog opens, Your Changes shows them.
+- #22, done since: sessions, cars, drivers and BoP entries removed in Advanced JSON are asked about before this dialog ([nested-removals-ux.md](nested-removals-ux.md)). If the dialog opens, Your Changes shows them again.
 - #23: a preset applied only in part counts as a newer change like any other.
 - #41: unreadable replies in general. UX-14 covers only the check.
-- Friendly names in the problem lists and in "Save anyway?" (3.3).
+- Friendly names in the problem lists and in the question about removed settings (3.3).
 - Showing who made the newer change or when, restoring backups in the app, and live updates between windows.
