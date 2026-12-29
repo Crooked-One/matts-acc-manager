@@ -423,7 +423,7 @@ def w22(b):
 
 @step("W23", "Spaces in a comparison can be seen")
 def w23(b):
-    old, new = "A" + " " * 3 + "b", "A" + " " * 200 + "b"
+    old, new = "A" + " " * 3 + "b", "A" + " " * 50 + "b"  # short enough not to be cut
     for width in (1280, 375):
         b.size(width)
         b.write("event", {**EVENT, "metaData": old})
