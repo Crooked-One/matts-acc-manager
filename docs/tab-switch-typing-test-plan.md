@@ -75,7 +75,7 @@ for (const [what, file, want] of FIRST) for (const [late, other, how] of LATE) f
   honest(); toast(""); const before = fileText(E);
   await press(E, "Save");
   if (files[1] === file) t(`${id}: Save writes the typing`, ["no dialog", "event saved", 0.7], [title(), toastText(), fileOf(E).rain]);
-  else t(`${id}: Save asks first and writes nothing`, ["Not saved: Race Weekend has changed", true], [title(), fileText(E) === before]);
+  else t(`${id}: Save asks first and writes nothing`, ["Not saved: Race Weekend changed elsewhere", true], [title(), fileText(E) === before]);
 }
 
 // The later good answer is dropped as well when nothing was typed (§2), and a save still notices the newer file.
@@ -215,7 +215,7 @@ No file that was fixed elsewhere may be overwritten without a question. The serv
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
 cat docs/qa_fixtures/{stale_save,untrue_replies,tab_switch_typing}.js - <<'JS' | node docs/qa_page.js
-const CHANGED = "Not saved: Race Weekend has changed", INTRO = "event.json was changed somewhere else after this tab opened it for repair. Nothing has been saved yet.";
+const CHANGED = "Not saved: Race Weekend changed elsewhere", INTRO = "event.json was changed somewhere else after this tab opened it for repair. Nothing has been saved yet.";
 await store("weekend", { event: { track: "spa", sessions: EVENT.sessions } });
 await store("rules", { eventRules: { tyreSetCount: 7 } });
 /* What happens between typing and Save. `fix` changes the file elsewhere. */
@@ -418,7 +418,7 @@ for (const [label, want] of [[LOAD, SPA], [UNCONFLICTED, "form: spa, rain 0.7"]]
 
   held = await start(); await held.answer(2, RELOAD_ERROR);
   const failed = label === LOAD ? ["form: monza, rain 0.7", [WEEKEND]] : ["could not load: Reload failed", []];
-  t(`F5 ${id}: the reading fails`, [label === LOAD ? "Not saved: Race Weekend has changed" : "no dialog", ...failed], [title(), shows(E), unsavedTabs()]);
+  t(`F5 ${id}: the reading fails`, [label === LOAD ? "Not saved: Race Weekend changed elsewhere" : "no dialog", ...failed], [title(), shows(E), unsavedTabs()]);
   if (label === LOAD) await choose(CANCEL);
   await held.answer(1, how);
   t(`F5 ${id}: the old answer changes nothing`, failed, [shows(E), unsavedTabs()]);
