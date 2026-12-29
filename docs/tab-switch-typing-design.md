@@ -1,8 +1,8 @@
 # Typed text survives a tab switch: technical design
 
-Status: draft, not yet seen by the user. Written against commit `7673351` on 2026-12-28; the code also applies to `883fbd9`, development after #22. Covers [#50](https://github.com/Crooked-One/matts-acc-manager/issues/50) and [#42](https://github.com/Crooked-One/matts-acc-manager/issues/42).
+Status: approved by the user on 2026-12-28. Written against commit `7673351` on 2026-12-28; the code also applies to `883fbd9`, development after #22. Covers [#50](https://github.com/Crooked-One/matts-acc-manager/issues/50) and [#42](https://github.com/Crooked-One/matts-acc-manager/issues/42).
 
-Test plan: `tab-switch-typing-test-plan.md`, written after approval.
+Test plan: [tab-switch-typing-test-plan.md](tab-switch-typing-test-plan.md).
 
 ## 1. Summary
 
