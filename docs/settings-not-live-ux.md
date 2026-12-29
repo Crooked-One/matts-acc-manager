@@ -1,6 +1,6 @@
 # Saved settings that are not live: user experience
 
-Status: **proposal**, second version. The user has answered the four questions (section 5) and asked for changes to the status lines, which are made here (3.1). The proposal as a whole is not approved yet. Written against commit `7c6158b` on 2026-12-29. Covers [#36](https://github.com/Crooked-One/matts-acc-manager/issues/36) and [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52).
+Status: **approved by the user on 2026-12-29**, with one change that is made here: a password reads "Changed (not shown)". Written against commit `7c6158b`. Covers [#36](https://github.com/Crooked-One/matts-acc-manager/issues/36) and [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52).
 
 Reviewed: 2026-12-29, against the code and the running test copy.
 
@@ -93,7 +93,7 @@ The one dialog. The status block, Review and Restart, Restart Server and the Das
 | | Setting            Running          Saved                | |
 | | SERVER                                [Restore Section]  | |
 | | Max Car Slots      24               30                   | |
-| | Join Password      changed (not shown)                   | |
+| | Join Password      Changed (not shown)                   | |
 | | RACE WEEKEND                          [Restore Section]  | |
 | | Track              Monza            Spa                  | |
 | +----------------------------------------------------------+ |
@@ -127,7 +127,7 @@ A preset still asks before it applies. That is a different moment: a preset is a
 | Q3. Is all of it built at once? | Yes, after #36's three checks on the test server. They decide how much the app can tell | The smaller first step of section 4 now, the rest later |
 | Q4. May this change keep the server status fresh on every tab? | Yes, never more than 15 seconds old while the page is on screen. [#48](https://github.com/Crooked-One/matts-acc-manager/issues/48) can be closed with it | No. The line would soon have to say "Checking Settings…" away from the Dashboard |
 
-**Left to decide:** whether the status block in 3.1 is right. There are no new questions.
+The status block in 3.1 was approved after these answers.
 
 **Departures from #36's agreed design.** Two follow from the answers: one dialog instead of a list and a second question (Q2), and a button beside the save message (Q1). The others, D3 to D10, are in section 9. Everything else in the agreed design is kept.
 
@@ -218,7 +218,7 @@ Title "Changes Not Live Yet", the first text and the table as in section 3. Sect
 
 - The number of drivers is the one under Clients Online. If it is older than 15 seconds, it counts as not known.
 - **Names and values** follow `stale-save-ux.md` 3.3: the form's labels, On and Off, the texts of the lists, rows as "Entry 2 › Driver 1 › Nationality", at most 50 rows per section and then "…and 12 more". The list scrolls in its own frame, so the warning and the buttons stay in view.
-- **A password** is one row: "changed (not shown)". No value, no length, not whether it is empty.
+- **A password** is one row: "Changed (not shown)", with a capital, in the list and in the question before a restore. No value, no length, not whether it is empty.
 - **Running** means what the server read at its start. The server can use something else, for example 30 slots at most when public, a random track, or a central entry list.
 - Restore Section is missing where a section cannot be restored. Restore Running Settings is missing when none can.
 
@@ -363,7 +363,8 @@ These do not depend on the checks: the save message, Review and Restart, the num
 | The whole block is the button | One tap target of 54 px. A second row of 44 px for the changes alone would make the header higher still | UX |
 | A light in every state, "Status Unavailable" without ⚠ | Otherwise the texts could not line up | UX |
 | Game container and Clients Online in title case too | They stand beside the block on the Dashboard and say the same | UX |
-| D3 to D8 | As in the table below | UX, not objected to by the user |
+| D3 to D10 | As in the table below | UX, approved by the user |
+| A password in the new dialogs | "Changed (not shown)", with a capital. Preview and the dialog about newer settings keep today's "changed (not shown)" | User, for the new dialogs |
 | 15 seconds | The app's limit for who is online. One rule for all live facts | UX |
 | Restart when it cannot compare | At once, as today. A question with nothing to show would be a new hurdle | UX |
 | Paused or restarting container | "Cannot compare". The rare case is not worth a rule of its own, and [#119](https://github.com/Crooked-One/matts-acc-manager/issues/119) is open | UX |
