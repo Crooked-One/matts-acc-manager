@@ -192,8 +192,8 @@ The four questions, and what was rejected:
 
 ## 11. Out of scope
 
-- **A reply that cannot be read is shown as a success ([#41](https://github.com/Crooked-One/matts-acc-manager/issues/41)).** There the server reports success, here it reports failure. The fix is elsewhere and does not depend on this one.
+- **A reply that cannot be read**, done since ([#41](https://github.com/Crooked-One/matts-acc-manager/issues/41)): it is shown as not confirmed ([untrue-replies-ux.md](untrue-replies-ux.md)).
 - **Restoring a backup in the app**, warning about low disk space before a save, and checking the files at the app's start.
 - **A restart by someone else in the middle of an apply.** It takes milliseconds, and the server could read some new and some old files. As today.
 - **Files that other programs damage.** Repair mode is there for them.
-- **Left open nearby:** an apply that cannot *read* a live file still says that settings may have changed ([#112](https://github.com/Crooked-One/matts-acc-manager/issues/112)). A preset that a failed save may have damaged is only reported as "Save failed" ([#114](https://github.com/Crooked-One/matts-acc-manager/issues/114)). A full disk can empty the manager log when it is shortened ([#110](https://github.com/Crooked-One/matts-acc-manager/issues/110)).
+- **Left open nearby:** an apply that cannot *read* a live file still says that settings may have changed ([#112](https://github.com/Crooked-One/matts-acc-manager/issues/112)). A preset that a failed save may have damaged is only reported as "Save failed" ([#114](https://github.com/Crooked-One/matts-acc-manager/issues/114)). Fixed since: a full disk could empty the manager log when it was shortened ([#110](https://github.com/Crooked-One/matts-acc-manager/issues/110)).
