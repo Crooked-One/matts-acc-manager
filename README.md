@@ -185,6 +185,37 @@ Restart Server in this app is not enough, because a restart keeps the old
 container settings. Once the game server runs with the new setting, the
 **Connected drivers** panel shows the drivers by itself.
 
+### Docker socket proxy (optional)
+
+If you give ACC Manager a filtered Docker socket instead of the real one, the
+filter must allow these five requests. Replace `AssettoCorsaCompetizione` with
+the name of your game container.
+
+| Method | Path | Needed for |
+| --- | --- | --- |
+| `GET` | `/containers/AssettoCorsaCompetizione/json` | The state of the game container; also needed to show who is online |
+| `GET` | `/containers/AssettoCorsaCompetizione/logs` | Showing who is online |
+| `POST` | `/containers/AssettoCorsaCompetizione/start` | The Start button |
+| `POST` | `/containers/AssettoCorsaCompetizione/stop` | The Stop button |
+| `POST` | `/containers/AssettoCorsaCompetizione/restart` | The Restart button |
+
+For example, as parameters of
+[wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy):
+
+```text
+-allowGET=/containers/AssettoCorsaCompetizione/(json|logs)
+-allowPOST=/containers/AssettoCorsaCompetizione/(start|stop|restart)
+```
+
+Put each one in single quotes in a shell or a Compose file.
+
+- The proxy must offer a Unix socket, because the app cannot use a TCP address.
+  Map that socket to `/var/run/docker.sock` in the container of ACC Manager.
+- `logs` gives ACC Manager all output of the game container, which includes the
+  names and Steam IDs of drivers.
+- After a change to the proxy, restart ACC Manager too. The proxy may have made
+  a new socket, and the app would still have the old one.
+
 ## Optional: HTTPS via a SWAG reverse proxy
 
 A ready-made sample config lives at `unraid/swag/accmanagement.subdomain.conf`.
@@ -269,6 +300,10 @@ password.
   the password file cannot be read, `auth.json` is damaged and every sign-in is
   refused. Reset it as for a forgotten password. If the password was set with
   `ACC_AUTH_PASS`, see **Authentication**: that variable is no longer used.
+- **Connected drivers says it cannot read the game container's output** — look
+  in the container log of ACC Manager for "Cannot tell who is online". If the
+  reason is `HTTP 403`, a Docker socket proxy refuses the request: allow the
+  paths under [Docker socket proxy](#docker-socket-proxy-optional).
 
 ## Notes / assumptions
 
