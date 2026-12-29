@@ -25,7 +25,7 @@ All by design. The user's decisions are in the UX document.
 | A caller that forgets `confirmed` | Every good reply counts as not confirmed | Taking it as done would bring #41 back unnoticed |
 | The error | `unconfirmed: true` and no `status` | With `status: 200` the test `e.status < 500` would be true, and an apply would say "No changes were made" |
 | The tab after an unconfirmed save | `version`, `base`, the edits and `loadedData` stay | **Take the save as done:** today's bug. **Set the version to "unknown":** not needed, and it would skip the quick check that nothing changed |
-| "Saving removes 1 setting … Save anyway?" | Not asked again if the same content is saved again after an unconfirmed save | Asking again contradicts UX-7, "without a question". Any other content is asked about |
+| The question about what a save removes (since #22 a dialog of the app) | Not asked again if the same content is saved again after an unconfirmed save | Asking again contradicts UX-7, "without a question". Any other content is asked about |
 | The dialog | `showDiskError()`, renamed `showMessage()` | It already has the focus, double click, Escape and screen reader behaviour of UX 5.3 |
 | The same dialog twice, after a double click on Restart for example | Shown once | Two on top of each other would have to be closed one by one |
 | Loading the list | `loadPresets()` draws the whole tab, as today. `reloadPresetList()` replaces only the list | Always redrawing, and putting the typed text back: loses the focus and the cursor |
@@ -707,7 +707,7 @@ This was calculated from the styles and **not seen in a browser**.
 | B11 | Then Save again, somebody else changed another setting | The dialog about newer settings. "Not written": the edits are listed under Your Changes. "Written": "You have no unsaved changes." |
 | B12 | Save Anyway not confirmed, then Save | "Written": saved without a question. "Not written": the dialog comes again |
 | B13 | Save Unconflicted Changes not confirmed, with and without a conflict, then Save | The dialog comes again. "Written": without the change that is saved. Choosing Load Newer Settings then shows it |
-| B14 | A setting removed in Advanced JSON, "Save anyway?" answered with yes, not confirmed, Save again | Asked once in all. With another setting removed as well, it is asked again |
+| B14 | A setting removed in Advanced JSON, the question answered with Save, not confirmed, Save again | Asked once in all. With another setting removed as well, it is asked again |
 | B15 | A preset is applied while the save is under way, and the save is not confirmed | The edits are there when the tab is opened again |
 | B16 | Preset save not confirmed, a new name and one that replaces | Name and label stay, the list is loaded again, and the button works. Saving again after "written" asks before replacing |
 | B17 | Delete not confirmed | A name typed above stays. The list is loaded again |

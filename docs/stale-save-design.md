@@ -20,7 +20,7 @@ What never happens:
 - A password is sent, shown or logged because of a conflict.
 - A new page saves without the check, not even against an older server.
 
-**Out of scope:** the restart question (#52), live or not live (#36), typing lost on a tab change (#42, #50), an expired login (#9), removed nested items (#22), a preset applied in part (#23), unreadable replies in general (#41), text conversion by the form (#46), file names in "Not saved" and in "Save anyway?", and the version number.
+**Out of scope:** the restart question (#52), live or not live (#36), typing lost on a tab change (#42, #50), an expired login (#9), removed nested items (#22, done since), a preset applied in part (#23), unreadable replies in general (#41), text conversion by the form (#46), file names in "Not saved" and in the question about removed settings, and the version number.
 
 ## 2. Decisions
 
@@ -176,7 +176,7 @@ The values and the version come in one answer, from one read. The request for th
 | --- | --- |
 | What the form adds or converts, also after a switch to Advanced JSON | Nothing. A normal save still writes them, as today. Save Unconflicted Changes does not |
 | Tick box changed, view switched, and changed back | Nothing |
-| `sessions` deleted in the text, then filled in again by the form | A change if the value differs from the file. "Save anyway?" (R7) has asked about it before |
+| `sessions` deleted in the text, then filled in again by the form | A change if the value differs from the file. The question about removed settings (R7) has asked about it before |
 | Default typed into the text by the user | A change |
 | One car of the list | The whole list, with conversions in other rows |
 
@@ -184,7 +184,7 @@ The values and the version come in one answer, from one read. The request for th
 
 ### 5.4 Saving
 
-Order of questions: the browser's checks of the number fields and the text, then "Save anyway?", then the request, then the dialog, then the server's problem list. After "Save anyway?" the dialog does not ask it again.
+Order of questions: the browser's checks of the number fields and the text, then the question about what the save removes ([nested-removals-ux.md](nested-removals-ux.md) 5.5), then the request, then the dialog, then the server's problem list. Only one is open at a time, and none brings back an earlier one.
 
 | Answer to the dialog | Steps | If a step fails |
 | --- | --- | --- |
