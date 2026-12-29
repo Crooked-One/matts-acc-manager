@@ -143,5 +143,5 @@ From now on `/` and `/login` are sent with `no-cache`, so later versions do not 
 
 - **A very long password locks the user out.** The sign-in form accepts 8,192 bytes, while a password change has no upper limit. It takes thousands of characters. Deleting `auth.json` helps.
 - **Signing in and a wrong password hold up all other requests** for the time of one hash, about 30 to 100 ms, because `login_submit()` is `async` and does the work itself. The lock adds the time of a password change to that, once per installation.
-- **Some damaged `sessions.json` files stop the app from starting:** text that is not UTF-8, or an `expires` that is not a number. `_load_sessions()` expects neither. Other damage only means signing in again.
+- **A damaged `sessions.json`**, fixed since (#76): it no longer stops the app from starting. The damaged sessions end, and their users sign in again.
 - **`/logout` is a link**, so another site can sign the user out.

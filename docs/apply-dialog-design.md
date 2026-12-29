@@ -161,7 +161,7 @@ The buttons are in the page in the order Yes, No, Import Only, Cancel, so the or
 Already in the code. Do not fix them as part of this feature.
 
 - **#36:** after "No, Apply Only", nothing but the message says that the settings are not live.
-- **#41:** a good status with an unreadable answer to the *apply* still counts as done, so Yes goes on to restart. For the check and the save of an import it is now an error, because an older preset with the same name could be applied otherwise.
+- **#41, done since:** an unreadable answer to the *apply* no longer counts as done. The dialog says "Apply not confirmed", and nothing restarts ([untrue-replies-ux.md](untrue-replies-ux.md) 5.2).
 - Text typed in repair mode is lost as soon as the user leaves the tab and comes back, with or without a preset.
 - An expired login sends the page to the login form at the next request that a click asked for, and all unsaved edits are lost.
 - The card's preset data is as old as the page. If another window replaced the preset since, the entry list warning can be wrong. Preview has the same limit.
