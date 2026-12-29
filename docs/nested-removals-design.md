@@ -2,7 +2,7 @@
 
 Status: approved by the user on 2026-12-28. Written against commit `6e79b28` on 2026-12-28. Covers [#22](https://github.com/Crooked-One/matts-acc-manager/issues/22).
 
-Specification: [nested-removals-ux.md](nested-removals-ux.md), approved. UX-1 to UX-16 and R1 to R12 below are its numbers. Test plan: `nested-removals-test-plan.md`, still to be written.
+Specification: [nested-removals-ux.md](nested-removals-ux.md), approved. UX-1 to UX-16 and R1 to R12 below are its numbers. Test plan: [nested-removals-test-plan.md](nested-removals-test-plan.md).
 
 ## 1. Summary
 

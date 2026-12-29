@@ -199,7 +199,7 @@ document.body = document.querySelector("body");
 let pending = 0;
 let held = null; // while set, answers to requests that change something wait for it
 const requests = []; // "PUT /api/config/bop", …
-const confirms = []; // questions asked with confirm()
+const confirms = []; // questions asked with confirm(). Only the Presets tab uses it
 const opened = []; // [address, target] of each window.open()
 const timers = []; // of setInterval(). They run only in later()
 const clock = { now: null }; // null: the real time, until later() stops the clock
@@ -343,6 +343,14 @@ const helpers = {
     const text = d.textContent;
     d.close();
     return text;
+  },
+  /* The heading, paragraphs and list lines of the open dialog, from top to bottom; [] when there is none. */
+  dialogTexts: () => (document.querySelector("dialog")?._all() ?? []).filter((e) => ["h2", "p", "li"].includes(e.localName)).map((e) => e.textContent),
+  /* Press a button of the open dialog and wait for what follows. A failed check if there is no such button. */
+  async answerDialog(label) {
+    const b = document.querySelector("dialog")?.querySelectorAll("button").find((x) => x.textContent === label);
+    if (b) b.click(); else helpers.t(`press "${label}" in the dialog`, "a button", helpers.dialogTexts()[0] ?? "no dialog");
+    await helpers.settle();
   },
   /* Every difference between two JSON values, such as 'entries[0].carModel: 99 -> 12'. */
   diff(a, b, at = "") {

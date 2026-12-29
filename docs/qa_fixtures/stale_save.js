@@ -45,6 +45,11 @@ const view = (tab, label) => button(body(tab), label).click();
 const rewrite = (tab, change) => { const v = JSON.parse(area(tab).value); change(v); edit(area(tab), JSON.stringify(v, null, 2)); };
 const pressSave = async (tab) => { button(body(tab), "Save").click(); await settle(); };
 
+/* What a save asks first when something goes (nested-removals-ux.md 5.1). dialogTexts() gives the heading,
+   then each of these with its lines. agree() presses Save, and Save in that question. */
+const GOES = "⚠ Saving removes from this file:", RESETS = "⚠ Saving resets what you deleted in Advanced JSON:";
+const agree = async (tab) => { await pressSave(tab); await choose("Save"); };
+
 /* A comparison as lines: "Track: Monza → Spa". Both sides of a conflict are on one line, with " / ". */
 const line = (row) => !row.classList.contains("diff-row") ? row.textContent
   : `${row.querySelector(".diff-key").textContent}: ${row.querySelectorAll(".diff-vals")
