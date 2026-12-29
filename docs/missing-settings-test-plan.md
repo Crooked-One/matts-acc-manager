@@ -384,7 +384,7 @@ await meanwhile((v) => { v.registerToLobby = 1; });
 t("G5 both chose the same: no question", ["no dialog", "Saved ✓"], [title(), beside(tab)]);
 // Rows that are missing.
 await start("bop", {}); elsewhere("bop", (v) => { v.entries = [{ track: "spa", carModel: 3 }]; }); await pressSave("bop");
-t("G6 entries added elsewhere: the untouched tab does not undo them silently", [true, NONE], [compared()?.[1]?.startsWith("entries: [{"), compared()?.at(-1)]);
+t("G6 entries added elsewhere: the untouched tab does not undo them silently", [true, NONE], [compared()?.[1]?.startsWith("BoP Entries: [{"), compared()?.at(-1)]);
 JS
 ```
 

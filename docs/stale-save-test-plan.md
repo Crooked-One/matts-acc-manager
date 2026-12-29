@@ -259,7 +259,7 @@ for (const [id, act, lines, want] of [
   ["C54 an empty driver row is no change", () => button(cards()[1], "+ Add Driver").click(), [NONE], null],
   ["C55 a car removed", () => { button(cards()[1], "Remove This Car").click(); }, ['Entry 2: {"drivers":[{"playerID":"S2"}],"raceNumber":"7"} → — removed'], (e) => { e.pop(); }],
   ["C56 the list deleted in the text, saved from the form", () => { view("entrylist", "Advanced JSON"); rewrite("entrylist", (v) => { delete v.entries; }); view("entrylist", "Form"); },
-    [`entries: ${JSON.stringify(LIST.entries).slice(0, 57)}… → — removed`], (e, file) => { delete file.entries; }],
+    [`Cars: ${JSON.stringify(LIST.entries).slice(0, 57)}… → — removed`], (e, file) => { delete file.entries; }],
 ]) {
   await fresh("entrylist", LIST);
   act();
