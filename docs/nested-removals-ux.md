@@ -4,7 +4,7 @@ Status: approved by the user on 2026-12-28 (second version, with a dialog in the
 
 **In short:** if you delete a session, a car entry, a driver or a BoP entry in Advanced JSON, Save asks first and says how many go. The question is a dialog of the app, like those of the preset import. Deleted settings, which the browser's own pop-up asks about today, move into the same dialog. The form's own ✕ and Remove This Car still ask nothing when you save from the form.
 
-**Sections 1 to 4 are for the decision.** The rest is reference for the design and the tests.
+Reviewed: 2026-12-28, trimmed. Sections keep their numbers. "Today" means the app before this change. The table and the mock-up of section 2, the list of older documents in section 7 and the requirements UX-1 to UX-16 (section 9) that the test plan names are in git: `git show 883fbd9:docs/nested-removals-ux.md`.
 
 ## 1. The problem
 
@@ -25,29 +25,7 @@ Advanced JSON asks before a save removes a setting such as `rain`. It does not a
 
 ## 2. Today and in future
 
-| Situation | Today | In future |
-| --- | --- | --- |
-| Delete a session in the text, Save | Saved | The dialog: "1 session". Save saves, Cancel changes nothing |
-| Delete it in the text, go to Form, Save | Saved | The same dialog |
-| Delete a setting and a session, Save | The browser's pop-up names only the setting | One dialog: "1 setting: rain" and "1 session" |
-| Delete only settings, Save | The browser's pop-up | The dialog |
-| Remove a session with ✕ in the form, Save | Saved | Unchanged, no question |
-| Change, reorder or add items in the text, Save | Saved | Unchanged, no question |
-
-```
-+--------------------------------------------------+
-| SAVE RACE WEEKEND?                               |
-|                                                  |
-| ⚠ Saving removes from this file:                 |
-|                                                  |
-|   • 1 setting: rain                              |
-|   • 1 session                                    |
-|                                                  |
-|                              [ Save ] [ Cancel ] |
-+--------------------------------------------------+
-```
-
-It has the look of the import dialog: dark panel, grey heading, yellow warning, red main button, and on a phone full-width buttons below each other. The mock-up shows every state at desktop and phone width.
+It has the look of the import dialog: dark panel, grey heading, yellow warning, red main button, and on a phone full-width buttons below each other.
 
 **One thing works differently from the pop-up:** Cancel has the focus, as in the app's other questions. So Enter now cancels, where in the pop-up it usually saved.
 
@@ -73,10 +51,6 @@ All answered with a) by the user on 2026-12-28. No new ones.
 - **Q1. Ask before the save, or only tell afterwards?** a) Ask. Rejected: b) tell afterwards; c) ask only when a list becomes empty.
 - **Q2. How many, or also which?** a) How many. Rejected: b) also which, where that is certain.
 - **Q3. A single setting deleted inside an item that stays,** such as `timeMultiplier` of a session? a) No question, as today. The cost: a deletion by accident is not noticed. Rejected: b) count these too.
-
----
-
-*Reference from here on.*
 
 ## 5. The dialog in detail
 
@@ -195,23 +169,6 @@ Three of the seven config files have lists of items: Race Weekend (sessions), En
 
 **Changed on purpose:** the browser's pop-up is gone from saves, and with it the sentences "Saving removes 1 setting from this file: …" and "Saving resets 1 setting that you deleted in Advanced JSON: …", the ending "Save anyway?", the button OK, and Enter as a yes.
 
-**Older documents and tests that describe the pop-up.** The later stages need to update them:
-
-| File | Where |
-| --- | --- |
-| `config-validation-design.md` | The table row "Removing settings in Advanced JSON", and 5.2 |
-| `missing-settings-ux.md`, `missing-settings-design.md` | The wording in UX section 8; "Why “Save anyway?” now tells the truth" |
-| `stale-save-ux.md`, `stale-save-design.md` | 3.3, 4, R7 and out of scope; the order of questions |
-| `track-car-lists-design.md`, `untrue-replies-design.md` | The lock and the question; the question after an unconfirmed save |
-| `entry-list-settings-design.md` | Section 7, which says that #22 is open |
-| `missing-settings-test-plan.md` | A3, C3, E2, E3, F2 to F7 |
-| `track-car-lists-test-plan.md` | F3, F14, F18, H4, I5 |
-| `stale-save-test-plan.md` | F12 |
-| `untrue-replies-test-plan.md` | A2 to A5, A11, A12 |
-| `qa_steps/track_car_lists.py`, `qa_steps/config_validation.py` | W6; F12 |
-
-**Watch out:** many of these checks say "no question" by counting the browser's pop-ups. Once a save no longer uses one, they pass whatever happens. They have to look for the dialog instead. The imitated pop-up in `qa_page.js` and `qa_browser.py` is still needed for presets.
-
 ## 8. Decisions
 
 | Topic | Decision | Decided by |
@@ -230,24 +187,5 @@ Three of the seven config files have lists of items: Race Weekend (sessions), En
 | A deleted list is not counted as well | The question already stops the user and names it | UX |
 
 ## 9. Requirements for the technical design
-
-| # | Requirement |
-| --- | --- |
-| UX-1 | A save from Advanced JSON that leaves fewer sessions, car entries, drivers or BoP entries than the tab loaded or last saved asks first, and writes nothing before Save is chosen in the dialog |
-| UX-2 | The same holds for a save from the form if the text removed items that were not put back. The app must be able to tell items removed in the text from items removed with a button, also after several switches between the views |
-| UX-3 | The numbers are exactly how many fewer of each kind the saved file has. No question about items comes when no kind has fewer |
-| UX-4 | Editing, reordering or replacing items, and moving a driver to another car, asks nothing |
-| UX-5 | Words, order and singular or plural are as in 5.1. All removed and reset settings and items of a save are in one dialog of the app. No save shows the browser's pop-up |
-| UX-6 | A list that is already named as removed or reset is not counted again |
-| UX-7 | Sessions emptied or deleted in the text, and replaced by the form's untouched starting session, are named as reset, also if the file had only one |
-| UX-8 | Cancel leaves the file, both views and the unsaved edits as they were |
-| UX-9 | The question comes at most once for each press of Save, and not again for the same save after "Save not confirmed" |
-| UX-10 | Damaged lists, such as a list that is text or holds `null`, never stop Save from working. The server's check names them, as today |
-| UX-11 | A setting deleted inside an item that stays asks nothing (Q3) |
-| UX-12 | Everything in section 7 still holds |
-| UX-13 | The dialog looks and behaves as in 5.4: focus, keys, closing, screen reader, phone and long names |
-| UX-14 | A double click on any Save or Cancel starts at most one save, and its second click changes nothing in the dialog or on the page behind |
-| UX-15 | What is saved is exactly what the dialog was about |
-| UX-16 | Dialogs follow each other as in 5.5 and are never open at the same time |
 
 **Out of scope:** the two other questions in the browser's pop-up, both on the Presets tab: replacing a preset with Save Current Race Settings as Preset, and Delete (`presets.js`, [#128](https://github.com/Crooked-One/matts-acc-manager/issues/128)); #80 (settings set to `null`, other than the items above), #79 (a removed list is named "entries"), #106, #78, #60, #52, #36, #54; form labels instead of file names in the question; restoring a backup in the app; a question for the form's own buttons.

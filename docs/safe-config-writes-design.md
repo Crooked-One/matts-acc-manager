@@ -140,6 +140,6 @@ Not tried, because no Linux container was at hand. The first row is how most peo
 
 ## 8. Existing issues nearby
 
-- #110, the manager log: `write_files()` would suit its shortening, with a lock around it. Not done here.
+- #110, the manager log, done since: `write_files()` does its shortening, with a lock around it.
 - If a live file cannot be *read* during an apply, the answer is still "HTTP 500" and "Some settings may already have changed", although nothing was written. The UX covers refused writes only.
 - A successful save answers with full paths (`written`, `backup`, `saved`). UX-7 is about failures.

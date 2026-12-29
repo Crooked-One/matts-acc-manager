@@ -217,7 +217,7 @@ function jsonErrorLine(text, message) {
 Already in the code. Do not fix them as part of this change.
 
 - **Names without letters or digits** (see section 10 of the preset import/export design).
-- **Removing a nested item in Advanced JSON**, such as one session or one entry, is not asked about. Only top-level settings are compared (section 5.2).
+- **Removing a nested item in Advanced JSON**, done since (#22): a save asks before sessions, cars, drivers or BoP entries go (section 5.2). A setting deleted inside an item that stays is still not asked about.
 
 Two issues that were listed here are now part of this design: files without a BOM (section 4.2) and Advanced JSON dropping settings (sections 2 and 5.2).
 
