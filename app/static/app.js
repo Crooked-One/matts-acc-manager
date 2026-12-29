@@ -205,8 +205,9 @@ const CONFIG_TABS = [
   { id: "account", label: "Account", file: null },
 ];
 
-const loadedData = {}; // file name -> last loaded JSON
+const loadedData = {}; // file name -> last loaded JSON; null: its tab shows a file that cannot be read, for repair
 const unsavedIn = {}; // file name -> function: does its tab hold changes that were not saved?
+const awaited = {}; // file name -> shared by the loads that may still fill its tab. The first good answer does
 let liveTimer = null;
 
 /* ---------- helpers ---------- */
@@ -541,7 +542,7 @@ function showTab(id) {
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
   // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
-  if (tab.file && !(tab.file in loadedData) && !$("#body-" + id).inert) loadConfig(tab.file, tab.id);
+  if (tab.file && mustLoad(tab.file) && !$("#body-" + id).inert) loadConfig(tab.file, tab.id);
   if (id === "presets") loadPresets();
   if (id === "results") loadResults();
   if (id === "account") loadAccount();
@@ -550,12 +551,21 @@ function showTab(id) {
 /* ============================================================
    Config editors (form + JSON fallback)
    ============================================================ */
+/* Does opening the tab read its file? A file for repair is read again until its text is changed: it
+   may have been fixed elsewhere. */
+function mustLoad(name) {
+  return !(name in loadedData) || (loadedData[name] === null && !unsavedIn[name]?.());
+}
+
 async function loadConfig(name, tabId) {
   delete unsavedIn[name]; // it reads the controls that are removed here
   $("#body-" + tabId).innerHTML = '<p class="muted">loading…</p>';
-  let read;
-  try { read = await readConfig(name); } catch (e) { showLoadError(name, tabId, e); return; }
-  showConfig(name, tabId, read);
+  const mine = awaited[name] ??= {};
+  let read, error;
+  try { read = await readConfig(name); } catch (e) { error = e; }
+  if (awaited[name] !== mine) return; // another load has filled the tab, or the file has changed since
+  if (error) showLoadError(name, tabId, error);
+  else showConfig(name, tabId, read);
 }
 
 /* Read a config file without touching its tab: { data, version, unreadable, problems }. The version
@@ -577,9 +587,8 @@ async function readConfig(name) {
 
 /* Fill a tab with what readConfig() returned. `after`: see renderEditor(). */
 function showConfig(name, tabId, read, after) {
-  // An unreadable file is not cached, so opening the tab again reads the file again.
-  if (read.unreadable) delete loadedData[name];
-  else loadedData[name] = read.data;
+  loadedData[name] = read.unreadable ? null : read.data;
+  delete awaited[name]; // a later answer must not replace what is typed from here on
   delete unsavedIn[name];
   renderEditor(name, tabId, read, after);
 }
@@ -643,7 +652,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   // tell which one the user has changed since. `deleted`: settings removed in the text, each with
   // the value the form fills in for it, as JSON (undefined when the form leaves it out).
   // `carried`: a switch between the views carried changes over that are still not saved.
-  let text, values, carried = false, saved = data;
+  let text, values, carried = false, saved = unreadable ? null : data;
   // What the file held when this tab loaded or last saved it, for the server to compare. null in
   // repair mode. `version` says the same in one word. Without one, the server compares `base` alone.
   let base = unreadable ? null : isRow(data) ? data : {};
@@ -760,7 +769,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       if (!e.changed) { saveFailed(e, inJson); return; }
       buttonNote(state, "⚠ Not Saved");
       // A preset applied meanwhile took this tab out of the cache. It stays as it is while the user decides.
-      if (!unreadable) loadedData[name] ??= saved;
+      loadedData[name] ??= saved;
       askAboutNewer(question(out, inJson, changed, e.changed));
       return;
     }
@@ -769,7 +778,8 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   /* The tab after the file was replaced by `out`. */
   const savedAs = (out, inJson, reply) => {
-    const outdated = !(name in loadedData); // unreadable file, or a preset was applied meanwhile
+    const outdated = unreadable || !(name in loadedData); // not there: a preset was applied meanwhile
+    delete awaited[name]; // a load from before this save has the old settings
     loadedData[name] = out;
     buttonNote(state, "Saved ✓");
     toast(name + " saved", "ok");
@@ -792,7 +802,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     if (e.unconfirmed) {
       // Saved or not. Nothing here changes, so the next save sends the same `version`, `base` and
       // changes again. The server compares them with the file and asks only about changes of others.
-      if (!unreadable) loadedData[name] ??= saved; // a preset applied meanwhile took it out: keep the edits
+      loadedData[name] ??= saved; // a preset applied meanwhile took it out: keep the edits
       agreed = asked;
       buttonNote(state, "⚠ Save Not Confirmed");
       showMessage("Save not confirmed", [notKnown(`${name}.json was saved`),
@@ -907,6 +917,8 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     formBtn.title = "Fix the JSON first";
     show(true);
     if (unreadable.text != null) selectLine(ta, unreadable.line); // after the editor is shown and in the page
+    text = ta.value; // not unreadable.text: the editor changes line ends
+    unsavedIn[name] = () => ta.value !== text;
   } else {
     inLine(); // collectForm() finds the controls only once they are in the page
     nothingEdited();
