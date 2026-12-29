@@ -318,7 +318,19 @@ t "D2 then it is saved, and nothing extra stays in the folders" "200 7 0" "$(put
 
 ## 5. Browser tests
 
-Only what the command line cannot show. Run `reset ""` first and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. For the widths use `resize_window`, then reload.
+Only what the command line cannot show.
+
+### M. In a real browser
+
+A script does W5: an apply that the disk refuses, with changes in two tabs. It is in [safe_config_writes.py](qa_steps/safe_config_writes.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat it by hand. After a failure look at `.qa/shots/FAIL-W5.png`.
+
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py safe_config_writes
+```
+
+### By hand
+
+Run `reset ""` first and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. For the widths use `resize_window`, then reload.
 
 **Snippet 1**, in the page, imitates one answer. Reload to get rid of it. `part` is for an apply that was not taken back:
 
@@ -350,11 +362,10 @@ window.refuse = (method, end, part) => {
 | W2 | As W1. Close the dialog with Enter, then again with Space, with Escape and with a click | Each closes it. `document.activeElement` is Save each time |
 | W3 | As W1, with a real double click on Save | The dialog stays open |
 | W4 | As W1, but change the track in a second browser tab first, and choose Save Anyway | One dialog at the end, "Not saved". After closing it the focus is on Save |
-| W5 | `chmod 444 .qa/data/cfg/bop.json`. Type in Race Weekend and in Assists without saving. Presets, Apply on Source Preset, Yes. Close with Escape. Repeat with Enter and with a click | "Preset not applied" as in UX 3.2, with both tabs named. The focus is on Close, then on Apply of that card. Both edits are still there. `.qa/docker.log` has no restart |
 | W6 | `chmod 444 .qa/data/presets/source.json`. Save a preset with the name `source`, agree to replace it. Close | "Preset not saved". The name and the label stay. The focus is on Save Current Race Settings as Preset |
 | W7 | `refuse("POST", "/apply", true)`, Apply on Source Preset, No | "Preset only partly applied" as in UX 3.3: red box, a list with one line for each section, the yellow warning, the advice. The state is said in words. Restart Server can still be pressed (do not press it) |
 | W8 | Save Race Weekend five times, and apply Source Preset, without anything refused | Everything looks as before the change: "Saving…", "Saved ✓", the green toast. No delay that one notices |
-| W9 | The dialogs of W1, W5, W6 and W7 at 760, 375 and 320 px. Snippet 2 in each. For W6 save a preset with a name of 64 letters without a space, with `chmod 555 .qa/data/presets`; for W5 import and apply one with such a name and label | Close is full width and at least 44 px high. `sideways` is 0 for the dialog and the page. The long name wraps. A dialog that is taller than the screen scrolls, and Close can be reached |
+| W9 | The dialogs of W1, W5, W6 and W7 at 760, 375 and 320 px. Snippet 2 in each. For W6 save a preset with a name of 64 letters without a space, with `chmod 555 .qa/data/presets`; for the dialog of W5 make `bop.json` read-only (`chmod 444`), then import and apply a preset with such a name and label | Close is full width and at least 44 px high. `sideways` is 0 for the dialog and the page. The long name wraps. A dialog that is taller than the screen scrolls, and Close can be reached |
 | W10 | The dialogs of W1 and W7 in the accessibility tree (`read_page`) | The dialog has the title as its name. In W1 its description is the cause and "Nothing was saved". The red box of W7 has the role alert, and the list is a list |
 | W11 | Read the console messages | No errors apart from the expected 422 and 500 answers |
 

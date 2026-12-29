@@ -881,7 +881,7 @@ Then the browser steps of older plans that this change touches:
 
 - A real proxy. Its page, and a reply that is cut off, are imitated in the page. So is a redirect to a sign-in page, which the browser follows by itself.
 - A real Docker and a real game server.
-- Known, and not to be reported (UX 11, §8): Export saves a proxy's page as the preset file. A lost connection or an error status is still reported as "failed". A double click on Restart, Stop or Change Password sends the request twice. A preset applied during a save that then fails *without an answer* discards the edit. An error status with the JSON value `null` shows a technical text. Text in repair mode is lost when another tab is opened (#50).
+- Known, and not to be reported (UX 11, §8): Export saves a proxy's page as the preset file. A lost connection or an error status is still reported as "failed". A double click on Restart, Stop or Change Password sends the request twice. A preset applied during a save that then fails *without an answer* discards the edit. An error status with the JSON value `null` shows a technical text.
 - A real screen reader, a real phone, and browsers other than the one used.
 
 ## 8. Report
