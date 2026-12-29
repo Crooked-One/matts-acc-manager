@@ -402,6 +402,14 @@ done
 | R15 | F5 |
 | R16 | F4 of [stale-save-test-plan.md](stale-save-test-plan.md), D6 of [apply-dialog-test-plan.md](apply-dialog-test-plan.md), F1 |
 
+### M. After a damaged sessions.json, in a real browser
+
+Issue #76. The steps are in [sessions_damaged.py](qa_steps/sessions_damaged.py); [qa_browser.py](qa_browser.py) says what they need. They restart the test copy.
+
+```sh
+python3 docs/qa_server.py reset "" >/dev/null && python3 docs/qa_browser.py sessions_damaged
+```
+
 ## 4. Browser tests
 
 Only what the command line cannot show. Run `reset ""` first and keep the Browser pane visible. "Required" means: delete `.qa/data/auth.json`. Passwords for these steps: `qa-pass-1`, `qa-pass-2`. For a second browser use another host name for the same copy: a cookie belongs to its host, so `http://localhost:8390` is a second browser if no dev server is in use, and otherwise a private window.
