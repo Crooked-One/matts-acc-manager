@@ -259,8 +259,8 @@ def w14(b):
         example(b)
         d = b.dialog()
         said = d.evaluate("(e) => ['aria-labelledby', 'aria-describedby'].map((a) => document.getElementById(e.getAttribute(a))?.textContent)")
-        b.t(f"{width} px: name and description", ["Not saved: Race Weekend has changed", "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet."], said)
-        b.t(f"{width} px: found by its name", 1, b.page.get_by_role("dialog", name="Not saved: Race Weekend has changed").count())
+        b.t(f"{width} px: name and description", ["Not saved: Race Weekend changed elsewhere", "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet."], said)
+        b.t(f"{width} px: found by its name", 1, b.page.get_by_role("dialog", name="Not saved: Race Weekend changed elsewhere").count())
         row = d.locator(".diff-row").filter(has_text="Track").locator(".diff-vals").text_content()
         b.ok(f"{width} px: a row reads from … to …", re.sub(r"[→\s]+", " ", row).startswith("from Monza to Spa"), row)
         sizes = [x.bounding_box() for x in d.locator(".sr-only").all()]
@@ -419,3 +419,21 @@ def w22(b):
             places.append(b.page.evaluate(where))
         fades(b, f"{width} px: Password Updated", "Password Updated ✓", note, change)
         b.t(f"{width} px: Change Password, nothing moved", places[0], b.page.evaluate(where))
+
+
+@step("W23", "Spaces in a comparison can be seen")
+def w23(b):
+    old, new = "A" + " " * 3 + "b", "A" + " " * 200 + "b"
+    for width in (1280, 375):
+        b.size(width)
+        b.write("event", {**EVENT, "metaData": old})
+        b.open("event")
+        b.field("metaData").fill(new)
+        b.change("event", metaData="A b")
+        b.save()
+        b.dialog().wait_for()
+        b.t(f"{width} px: every space is drawn", ['"A b"', f'"{new}"'], b.dialog().locator(".diff-new").all_inner_texts())
+        tall = b.dialog().locator(".diff-new").last.evaluate("(e) => [e.getClientRects()[0].height, parseFloat(getComputedStyle(e).fontSize)]")
+        b.ok(f"{width} px: and they wrap", width > 375 or tall[0] > 2 * tall[1], tall)
+        b.t(f"{width} px: nothing sideways", [0, 0, 0], b.sideways())
+        b.choose(CANCEL)

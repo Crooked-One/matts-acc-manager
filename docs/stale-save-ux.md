@@ -62,7 +62,7 @@ On a desktop screen the four buttons fit in one row. What each button gives in t
 
 The texts of the dialog in this example:
 
-- Title: "Not saved: Race Weekend has changed"
+- Title: "Not saved: Race Weekend changed elsewhere" (#57 changed this wording)
 - First text: "These settings were changed somewhere else after this tab loaded them. Nothing has been saved yet."
 - Groups: "Conflicts: Changed in Both Places", "Changed Elsewhere", "Your Changes". Tags: "elsewhere", "yours", "new", "removed"
 - "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together. Conflicts keep the newer value, and yours is discarded."
@@ -98,6 +98,7 @@ The dialog and Preview use the same names and values.
 | configVersion: 1 → 2 | The same. The form has no label for it |
 
 - Names are the exact labels of the form, also in lists. A setting without one keeps its file name.
+- Values that differ never look alike in a row, and both sides of a conflict are one row. If they differ only in spaces or line breaks, the texts are in quotes and every space shows. A long text is cut, unless that would hide the difference.
 - Values change only where the form has a list to pick from or a tick box. They then show the text of the list, or On and Off. All others stay as Preview showed them before.
 - The names are the same when the user is in Advanced JSON, where the text has the file names. Switching to Form shows the labels.
 - The problem list ("Not saved"), the yellow warning in a tab and the question before a save that removes settings still use file names, such as `ambientTemp`. A user can therefore see both. Changing them is a separate matter.
@@ -114,7 +115,7 @@ The dialog and Preview use the same names and values.
 | Loading the newer settings fails | The dialog stays: "Could not load the newer settings: *reason*. Your changes are still in the tab." |
 | A password conflicts | Both lines say "changed (not shown)", with the tags "elsewhere" and "yours" |
 | A list changed on both sides | All its changed rows are under Conflicts, yours first, because the other side can have many |
-| The file was deleted | Not offered: there is nothing newer to add to. Title "Not saved: Race Weekend was deleted". Text "event.json was deleted after this tab loaded it. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and shows the default settings." "⚠ Save Anyway creates the file again from what this tab shows." |
+| The file was deleted | Not offered: there is nothing newer to add to. Title "Not saved: Race Weekend file was deleted" (wording changed by #57). Text "event.json was deleted after this tab loaded it. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and shows the default settings." "⚠ Save Anyway creates the file again from what this tab shows." |
 | The file is no longer valid JSON | Not offered. "event.json was changed somewhere else and can no longer be read, so the newer changes cannot be shown. Nothing has been saved yet." Only Your Changes is shown. "⚠ Load Newer Settings discards your changes and opens the file's text for repair." "⚠ Save Anyway replaces the whole file with what this tab shows. A copy of the replaced file is kept in cfg-backups." |
 | The tab is in repair mode | Not offered. "event.json was changed somewhere else after this tab opened it for repair. Nothing has been saved yet." No comparison. "⚠ Load Newer Settings discards your text. To keep it, select Cancel and copy it first." Save Anyway as in the row above |
 

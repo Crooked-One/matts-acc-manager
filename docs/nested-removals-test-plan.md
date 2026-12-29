@@ -338,7 +338,7 @@ JS
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
 cat docs/qa_fixtures/{stale_save,untrue_replies,nested_removals}.js - <<'JS' | node docs/qa_page.js
-const E = "event", CHANGED = "Not saved: Race Weekend has changed", last = (v) => { v.sessions.pop(); };
+const E = "event", CHANGED = "Not saved: Race Weekend changed elsewhere", last = (v) => { v.sessions.pop(); };
 const sessions = () => cfg(E).sessions.length;
 
 // The file was changed elsewhere. This question first, then the one about newer settings, alone.

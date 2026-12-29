@@ -143,7 +143,7 @@ With `choice`, the version of the file must equal `seen`. Otherwise it is asked 
 | Text | Beautified, as today. In lists in quotes, with `\"` and `\\` as in JSON |
 | Anything else | JSON |
 
-A text of more than 60 characters is cut after 57.
+A text of more than 60 characters is cut after 57. `rowTexts()` chooses the texts of a whole row, both sides of a conflict: texts that differ only in white space are quoted, and nothing is cut if two different values would then look alike.
 
 Preview calls `changesIn()` without `same` and `diffRow()` without `words`, so its rows, their order and their tags stay as they are. The dialog compares with `sameSetting()`, for which `true` and `1` are the same.
 

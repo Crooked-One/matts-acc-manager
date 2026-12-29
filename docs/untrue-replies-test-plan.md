@@ -142,7 +142,7 @@ Somebody else changes the file after the unconfirmed save. The dialog about newe
 
 ```sh
 page <<'JS'
-const CHANGED = "Not saved: Race Weekend has changed", TRACK = "Track: Monza → Spa", TEMP = "Ambient Temperature (°C): 24 → 30";
+const CHANGED = "Not saved: Race Weekend changed elsewhere", TRACK = "Track: Monza → Spa", TEMP = "Ambient Temperature (°C): 24 → 30";
 for (const label of ["Form", "Advanced JSON"]) for (const [how, written] of HOW) {
   const id = `${label}, ${how}`;
   const start = async () => {
@@ -255,7 +255,7 @@ for (const [how, written] of HOW) {
   await closeMessage(); showTab("event"); await settle();
   t(`A13 preset applied meanwhile, ${how}: the edit is there when the tab is opened`, ["30", "⚠ Save Not Confirmed", ["Race Weekend"]], [field("event", "ambientTemp")?.value, beside("event"), unsavedTabs()]);
   await saveAgain("event");
-  t(`A13 preset applied meanwhile, ${how}: Save asks and keeps the preset until then`, ["Not saved: Race Weekend has changed", "spa"], [title(), cfg("event").track]);
+  t(`A13 preset applied meanwhile, ${how}: Save asks and keeps the preset until then`, ["Not saved: Race Weekend changed elsewhere", "spa"], [title(), cfg("event").track]);
 }
 JS
 ```

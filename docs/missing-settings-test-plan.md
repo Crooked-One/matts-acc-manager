@@ -368,7 +368,7 @@ for (const [how, act, first] of [
   await start(tab, SMALLEST[tab]); await act();
   await meanwhile((v) => { v.maxConnections = 50; });
   // What was deleted in the text is asked about first. Then comes the dialog about newer settings.
-  t(`G4 ${how}: ${first.length ? "asked first" : "not asked first"}`, first[0] ?? "Not saved: Network has changed", title());
+  t(`G4 ${how}: ${first.length ? "asked first" : "not asked first"}`, first[0] ?? "Not saved: Network changed elsewhere", title());
   if (first.length) { t(`G4 ${how}: that question`, first, dialogTexts()); await choose("Save"); }
   t(`G4 ${how}: listed as removed`, [THEIRS, "Max Connections: 40 → 50", YOURS, "Register to Lobby: On → — removed"], compared());
   await choose(UNCONFLICTED);
