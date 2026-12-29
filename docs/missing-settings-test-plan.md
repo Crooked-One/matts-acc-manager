@@ -55,7 +55,7 @@ for (const tab of TABS) {
   view(tab, "Form"); look();
   states.push(await saveNow(tab)); same.push(raw(tab) === before); look();
   t(`A3 ${tab}: saved again, from the text, and from the form again: the same text each time`, [true, true, true, true], same);
-  t(`A3 ${tab}: "Saved ✓" each time, no question, nothing unsaved`, [Array(4).fill("Saved ✓"), [], []], [states, [...confirms], unsaved]);
+  t(`A3 ${tab}: "Saved ✓" each time, no question, nothing unsaved`, [Array(4).fill("Saved ✓"), [], []], [states, askedSince(), unsaved]);
   t(`A4 ${tab}: a backup and a log line for each save`, [4, 4], done());
 }
 JS
@@ -116,7 +116,7 @@ for (const tab of WITH_TOGGLES) for (const { key } of toggles(tab)) {
   choice(tab, key, "On"); await saveNow(tab);
   t(`C2 ${tab}.${key}: saved as On; the list and the line stay`, [stored(tab, true), CHOICES, "On", [NOTE], []], [cfg(tab)[key], labels(control(tab, key)), see(tab, key), notes(tab), unsavedTabs()]);
   choice(tab, key, NOT_SET); const removing = unsavedTabs(); const state = await saveNow(tab);
-  t(`C3 ${tab}.${key}: "(not set)" removes it, without a question`, [own, "Saved ✓", true, [], []], [removing, state, raw(tab) === before, [...confirms], unsavedTabs()]);
+  t(`C3 ${tab}.${key}: "(not set)" removes it, without a question`, [own, "Saved ✓", true, [], []], [removing, state, raw(tab) === before, askedSince(), unsavedTabs()]);
 }
 // Opened again after a save: a tick box, because the file has the setting now.
 for (const [label, on] of [["On", true], ["Off", false]]) {
@@ -213,7 +213,7 @@ for (const tab of ["settings", "event"]) for (const { key } of outsideRows(tab).
   t(`E2 ${key}: saved, then emptied: saved as empty, because the file has it`, { ...SMALLEST[tab], [key]: "" }, cfg(tab));
   await start(tab, { ...SMALLEST[tab], [key]: "a" });
   write(tab, key, ""); await saveNow(tab);
-  t(`E2 ${key}: emptied when the file has it`, [{ ...SMALLEST[tab], [key]: "" }, []], [cfg(tab), [...confirms]]);
+  t(`E2 ${key}: emptied when the file has it`, [{ ...SMALLEST[tab], [key]: "" }, []], [cfg(tab), askedSince()]);
   await saveNow(tab);
   t(`E2 ${key}: an empty one in the file stays`, { ...SMALLEST[tab], [key]: "" }, cfg(tab));
 }
@@ -223,7 +223,7 @@ write("settings", "password", "pw"); view("settings", "Advanced JSON");
 rewrite("settings", (v) => { v.latencyStrategy = 1; }); view("settings", "Form");
 t("E3 typed in the form, seen after a visit to the text", "pw", see("settings", "password"));
 write("settings", "password", ""); await saveNow("settings");
-t("E3 then emptied: left out, without a question", [{ ...SMALLEST.settings, latencyStrategy: 1 }, []], [cfg("settings"), [...confirms]]);
+t("E3 then emptied: left out, without a question", [{ ...SMALLEST.settings, latencyStrategy: 1 }, []], [cfg("settings"), askedSince()]);
 // Empty values that the user wrote in Advanced JSON.
 for (const [tab, key, empty] of [["settings", "password", ""], ["event", "metaData", ""], ["entrylist", "entries", []], ["bop", "entries", []]]) {
   for (const from of ["Advanced JSON", "Form"]) {
@@ -262,7 +262,7 @@ JS
 python3 docs/qa_server.py reset "" && . .qa/env.sh
 cat docs/qa_fixtures/{stale_save,missing_settings}.js - <<'JS' | node docs/qa_page.js
 const inText = (tab) => JSON.parse(area(tab).value);
-const REMOVES = (key) => `Saving removes 1 setting from this file: ${key}. Save anyway?`;
+const REMOVES = (tab, key) => [`Save ${configLabel(tab)}?`, GOES, `1 setting: ${key}`];
 /* Delete settings in the text, and show the form again. */
 const deleteInText = (tab, ...keys) => { view(tab, "Advanced JSON"); rewrite(tab, (v) => { for (const k of keys) delete v[k]; }); view(tab, "Form"); };
 
@@ -276,7 +276,7 @@ for (const [tab, one, other] of [["configuration", "registerToLobby", "lanDiscov
   t(`F1 ${tab}: both are tick boxes in the form`, ["tick box", true, "tick box", false], [kind(tab, one), see(tab, one), kind(tab, other), see(tab, other)]);
   deleteInText(tab, one);
   t(`F2 ${tab}: deleted in the text: a list, and the line`, ["list", NOT_SET, [NOTE]], [kind(tab, one), see(tab, one), notes(tab)]);
-  t(`F2 ${tab}: saved: only the other one is added, and the file never had the first`, ["Saved ✓", { ...small, [other]: stored(tab, false) }, []], [await saveNow(tab), cfg(tab), [...confirms]]);
+  t(`F2 ${tab}: saved: only the other one is added, and the file never had the first`, ["Saved ✓", { ...small, [other]: stored(tab, false) }, []], [await saveNow(tab), cfg(tab), askedSince()]);
 
   for (const on of [true, false]) {
     const has = { ...small, [one]: stored(tab, on), [other]: stored(tab, true) }, what = `${tab}, ${on ? "on" : "off"} in the file, deleted in the text`;
@@ -284,32 +284,34 @@ for (const [tab, one, other] of [["configuration", "registerToLobby", "lanDiscov
     const before = raw(tab); let puts = sent();
     t(`F3 ${what}: no line before`, [], notes(tab));
     deleteInText(tab, one);
-    window.confirmAnswer = false; await pressSave(tab);
-    t(`F3 ${what}: the question`, [REMOVES(one)], [...confirms]);
-    t(`F3 ${what}: No writes and sends nothing`, [true, puts], [raw(tab) === before, sent()]);
-    confirms.length = 0; view(tab, "Advanced JSON"); await pressSave(tab); view(tab, "Form");
-    t(`F3 ${what}: the same question from the text`, [REMOVES(one)], [...confirms]);
-    window.confirmAnswer = true;
-    t(`F3 ${what}: Yes removes it`, ["Saved ✓", without(has, one)], [await saveNow(tab), cfg(tab)]);
-    confirms.length = 0; await pressSave(tab);
-    t(`F3 ${what}: not asked again, still gone`, [[], without(has, one)], [[...confirms], cfg(tab)]);
+    await pressSave(tab);
+    t(`F3 ${what}: the question`, REMOVES(tab, one), dialogTexts());
+    await choose(CANCEL);
+    t(`F3 ${what}: Cancel writes and sends nothing`, ["no dialog", true, puts], [title(), raw(tab) === before, sent()]);
+    view(tab, "Advanced JSON"); await pressSave(tab);
+    t(`F3 ${what}: the same question from the text`, REMOVES(tab, one), dialogTexts());
+    await choose(CANCEL); view(tab, "Form"); await agree(tab);
+    t(`F3 ${what}: Save removes it`, ["no dialog", "Saved ✓", without(has, one)], [title(), beside(tab), cfg(tab)]);
+    await saveNow(tab);
+    t(`F3 ${what}: not asked again, still gone`, [[], without(has, one)], [askedSince(), cfg(tab)]);
 
     await start(tab, has); deleteInText(tab, one);
     choice(tab, one, "Off"); await saveNow(tab);
-    t(`F4 ${what}, then Off chosen: saved without a question`, [[], []], [[...confirms], diff({ ...has, [one]: stored(tab, false) }, cfg(tab))]);
+    t(`F4 ${what}, then Off chosen: saved without a question`, [[], []], [askedSince(), diff({ ...has, [one]: stored(tab, false) }, cfg(tab))]);
   }
   // Saved from the text: the hidden form is brought up to date.
   await start(tab, { ...small, [one]: stored(tab, true), [other]: stored(tab, true) });
-  view(tab, "Advanced JSON"); rewrite(tab, (v) => { delete v[one]; }); await saveNow(tab); view(tab, "Form");
+  view(tab, "Advanced JSON"); rewrite(tab, (v) => { delete v[one]; }); await agree(tab); view(tab, "Form");
   t(`F5 ${tab}: deleted and saved in the text: the form has the list and the line`, ["list", NOT_SET, [NOTE], "tick box"], [kind(tab, one), see(tab, one), notes(tab), kind(tab, other)]);
 }
 await start("settings", { ...SMALLEST.settings, password: "pw", centralEntryListPath: "list" });
-deleteInText("settings", "password", "centralEntryListPath"); await saveNow("settings");
-t("F6 two texts deleted in Advanced JSON", ["Saving removes 2 settings from this file: password, centralEntryListPath. Save anyway?", SMALLEST.settings], [confirms.join(" | "), cfg("settings")]);
+deleteInText("settings", "password", "centralEntryListPath"); await pressSave("settings");
+t("F6 two texts deleted in Advanced JSON", ["Save Server?", GOES, "2 settings: password, centralEntryListPath"], dialogTexts());
+await choose("Save"); t("F6 the file", SMALLEST.settings, cfg("settings"));
 await start("event", EVENT);
-deleteInText("event", "sessions", "metaData"); await saveNow("event");
-t("F7 Sessions and Meta Data deleted: one is reset, one removed",
-  "Saving removes 1 setting from this file: metaData. Saving resets 1 setting that you deleted in Advanced JSON: sessions. Save anyway?", confirms.join(" | "));
+deleteInText("event", "sessions", "metaData"); await pressSave("event");
+t("F7 Sessions and Meta Data deleted: one is reset, one removed", ["Save Race Weekend?", GOES, "1 setting: metaData", RESETS, "1 setting: sessions"], dialogTexts());
+await choose("Save");
 t("F7 the file: one practice session, no Meta Data", [["P"], false], [cfg("event").sessions.map((s) => s.sessionType), "metaData" in cfg("event")]);
 await start("event", { track: "monza" });
 t("F8 a file without sessions: the yellow warning and one practice session", [1, ["Practice"]], [above("event").length, lists("event", "type").map(shown)]);
@@ -359,12 +361,15 @@ for (const other of TABS.filter((x) => x !== tab)) {
   t(`G3 ${other}: nothing is listed as the user's`, [THEIRS, "future: 1 new", YOURS, NONE], compared());
 }
 
-for (const [how, act] of [
-  ["(not set) after a save", async () => { choice(tab, "registerToLobby", "On"); await saveNow(tab); choice(tab, "registerToLobby", NOT_SET); }],
-  ["deleted in the text", async () => { choice(tab, "registerToLobby", "On"); await saveNow(tab); view(tab, "Advanced JSON"); rewrite(tab, (v) => { delete v.registerToLobby; }); view(tab, "Form"); }],
+for (const [how, act, first] of [
+  ["(not set) after a save", async () => { choice(tab, "registerToLobby", "On"); await saveNow(tab); choice(tab, "registerToLobby", NOT_SET); }, []],
+  ["deleted in the text", async () => { choice(tab, "registerToLobby", "On"); await saveNow(tab); view(tab, "Advanced JSON"); rewrite(tab, (v) => { delete v.registerToLobby; }); view(tab, "Form"); }, ["Save Network?", GOES, "1 setting: registerToLobby"]],
 ]) {
   await start(tab, SMALLEST[tab]); await act();
   await meanwhile((v) => { v.maxConnections = 50; });
+  // What was deleted in the text is asked about first. Then comes the dialog about newer settings.
+  t(`G4 ${how}: ${first.length ? "asked first" : "not asked first"}`, first[0] ?? "Not saved: Network has changed", title());
+  if (first.length) { t(`G4 ${how}: that question`, first, dialogTexts()); await choose("Save"); }
   t(`G4 ${how}: listed as removed`, [THEIRS, "Max Connections: 40 → 50", YOURS, "Register to Lobby: On → — removed"], compared());
   await choose(UNCONFLICTED);
   holds(`G4 ${how}: the merge leaves it out`, tab, { ...SMALLEST[tab], maxConnections: 50 });
@@ -473,7 +478,7 @@ Then the browser steps of the older plans that this change touches, most relevan
 | Plan | Why |
 | --- | --- |
 | `track-car-lists` | Save unchanged in the browser, a form built from the text, widths |
-| `config-validation` | Save each form unchanged, "Save anyway?", the form after a repair |
+| `config-validation` | Save each form unchanged, the question about removed settings, the form after a repair |
 | `stale-save` | What counts as the user's change, the tab after the dialog, labels of the Entry List |
 | `entry-list-settings` | The Entry List form is collected in the changed function |
 | `value-ranges` | Saving a form, the warning on a phone. **By hand:** W6, a hint on the Server tab |

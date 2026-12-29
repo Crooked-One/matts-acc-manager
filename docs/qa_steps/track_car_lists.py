@@ -80,10 +80,9 @@ def w6(b):
     b.seed("track_car_lists")
     before = b.read("event")
     area, text = in_json(b, {k: v for k, v in before.items() if k != "track"})
-    b.answers = [True]
-    b.button("Save").click()
-    b.dialog().wait_for()
-    b.t("asks first", ["Saving removes 1 setting from this file: track. Save anyway?"], b.questions)
+    b.save()
+    b.t("asks first", ["Save Race Weekend?", "⚠ Saving removes from this file:", "1 setting: track"], b.texts())
+    b.agree()
     b.t("title", "Not saved", b.title())
     lines = b.dialog().locator("li").all_text_contents()
     b.ok("names the problem, and no other", len(lines) == 1 and lines[0].startswith("Race Weekend — track: is missing"), lines)

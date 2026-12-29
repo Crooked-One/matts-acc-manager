@@ -222,19 +222,25 @@ for (const [how, written] of HOW) for (const label of ["Form", "Advanced JSON"])
   t(`A11 ${label}, ${how}: saved from the other view, with both edits`, ["no dialog", 0, "Saved ✓", 30, 0.5, []], [title(), confirms.length, beside("event"), cfg("event").ambientTemp, cfg("event").rain, unsavedTabs()]);
 }
 
-// "Save anyway?" is asked once for the same content.
+// The question about removed settings is asked once for the same content.
 const removed = () => ["rain", "cloudLevel"].filter((k) => !(k in cfg("event")));
 for (const [how, written] of HOW) {
-  const start = async () => { await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; }); confirmAnswer = true; await unconfirmed("event", written); };
+  const start = async () => { await fresh("event", EVENT); view("event", "Advanced JSON"); rewrite("event", (v) => { delete v.rain; });
+    await pressSave("event");
+    t(`A12 a setting removed, ${how}: asked, nothing saved yet`, [["Save Race Weekend?", GOES, "1 setting: rain"], []], [dialogTexts(), removed()]);
+    spoil("PUT", "/api/config/event/save", written); await choose("Save"); honest();
+    t(`A12 ${how}: then not confirmed`, ["Save not confirmed", 1, 1, written ? ["rain"] : []], [message()[0], dialogs().length, spoiled, removed()]);
+  };
   await start();
-  t(`A12 a setting removed, ${how}: asked, then not confirmed`, [1, true, "Save not confirmed", written ? ["rain"] : []], [confirms.length, Boolean(confirms[0]?.includes("rain")), message()[0], removed()]);
   await saveAgain("event");
-  t(`A12 ${how}: Save again does not repeat the question`, [1, "no dialog", "Saved ✓", ["rain"]], [confirms.length, title(), beside("event"), removed()]);
+  t(`A12 ${how}: Save again does not repeat the question`, ["no dialog", "Saved ✓", ["rain"]], [title(), beside("event"), removed()]);
   await start(); await closeMessage(); rewrite("event", (v) => { delete v.cloudLevel; });
-  confirmAnswer = false; await pressSave("event");
-  t(`A12 ${how}: another setting removed as well: asked again, and no saves nothing`, [2, true, written ? ["rain"] : []], [confirms.length, Boolean(confirms[1]?.includes("cloudLevel")), removed()]);
-  confirmAnswer = true; await pressSave("event");
-  t(`A12 ${how}: yes saves both`, [3, "no dialog", ["rain", "cloudLevel"]], [confirms.length, title(), removed()]);
+  await pressSave("event");
+  t(`A12 ${how}: another setting removed as well: asked again`, ["Save Race Weekend?", GOES, "2 settings: cloudLevel, rain"], dialogTexts());
+  await choose(CANCEL);
+  t(`A12 ${how}: Cancel saves nothing`, ["no dialog", written ? ["rain"] : []], [title(), removed()]);
+  await agree("event");
+  t(`A12 ${how}: Save saves both`, ["no dialog", ["rain", "cloudLevel"]], [title(), removed()]);
 }
 
 // A preset is applied in this page while the save is under way.
