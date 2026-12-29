@@ -287,7 +287,7 @@ In the text: `sessions` and `entries` as `null`, text, a number or an object; `e
 | # | What | Expected | Proves |
 | --- | --- | --- | --- |
 | W-a | Look at 1280, 760, 375 and 320 px, one line and 14 settings with names of 70 characters, also in a window 300 px high | 520 px wide or the window less 28 px; colours of the import dialog; Save, then Cancel; stacked, full width and at least 44 px high up to 760 px; nothing scrolls sideways; the dialog scrolls, not the list; it opens at its top | UX-13 |
-| W-b | Keys | Cancel has the focus. Enter cancels. Escape cancels. Tab and Shift+Tab reach both buttons, never the page. After Cancel, Escape and a finished save, Save in the tab has the focus. A held Enter on Save in the tab sends nothing | UX-13 |
+| W-b | Keys | Cancel has the focus. Enter cancels. Escape cancels. Tab and Shift+Tab reach both buttons, and never anything on the page behind (after the last button Chrome gives the focus to the browser itself, and the page then reports none). After Cancel, Escape and a finished save, Save in the tab has the focus. A held Enter on Save in the tab sends nothing | UX-13 |
 | W-c | A click outside | Nothing | UX-13 |
 | W-d | The browser's accessibility tree | The heading is the name. The description has the warning and every line, in both groups | UX-13 |
 | W-e | Double click on Save in the tab, on Save and on Cancel in the dialog. Do it with a counted double click, with two clicks that are each reported as the first, and with two taps on a touch screen. Put a button of the page exactly behind the one in the dialog | The dialog opens once and stays; one save; none. The button behind gets nothing. A new click on it 600 ms later works | UX-14 |
