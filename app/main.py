@@ -263,8 +263,10 @@ async def login_submit(request: Request):
         token = None  # the reason is in the container log; a stranger gets the usual answer
     if token:
         activity.record("signed in", user=username)
+        # app.js explains why this browser had to sign in again
+        home = "/?sessions-damaged" if auth.lost_to_damage(request.cookies.get(COOKIE_NAME)) else "/"
         # Straight to the new page: a browser may still have a copy of "/" from an older version
-        resp = RedirectResponse("/new-password" if auth.must_change_password() else "/", status_code=303)
+        resp = RedirectResponse("/new-password" if auth.must_change_password() else home, status_code=303)
         resp.set_cookie(
             COOKIE_NAME, token,
             max_age=SESSION_TTL_SECONDS, httponly=True, samesite="lax", path="/",

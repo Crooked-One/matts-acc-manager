@@ -2004,6 +2004,14 @@ showTab(initialTab());
 loadDashboard();
 syncAccount();
 
+/* The sign-in adds this when a damaged sessions.json had ended this browser's session. */
+if (new URLSearchParams(location.search).has("sessions-damaged")) {
+  history.replaceState(null, "", location.pathname + location.hash); // so that a reload does not say it again
+  showMessage("You were signed out", [
+    "The file that remembers who is signed in was damaged, so you had to sign in again.",
+    "Your password and server settings were not changed."]);
+}
+
 window.addEventListener("hashchange", () => {
   const h = location.hash.replace("#", "");
   if (TAB_IDS.includes(h)) showTab(h);
