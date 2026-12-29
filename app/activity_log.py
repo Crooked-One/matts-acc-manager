@@ -12,6 +12,7 @@ Line format:
 from __future__ import annotations
 
 import datetime as dt
+import os
 import threading
 from pathlib import Path
 
@@ -27,17 +28,23 @@ class ActivityLog:
         self.lock = threading.Lock()  # routes run in threads
 
     def record(self, action: str, detail: str = "", user: str = "system") -> None:
-        """Append one activity line. Line breaks in what is logged become spaces, so that no text
-        from a request or a file can add a line of its own. Never raises — logging must not break
-        the request it describes."""
+        """Append one activity line, on a line of its own. Line breaks in what is logged become
+        spaces, so that no text from a request or a file can add a line of its own. A character that
+        cannot be encoded is written as "?". Never raises — logging must not break the request it
+        describes."""
         try:
             ts = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
             line = f"{ts} | {user} | {action}" + (f" — {detail}" if detail else "")
             line = " ".join(line.split())
+            data = (line + "\n").encode("utf-8", errors="replace")
             with self.lock:  # no other entry may come between shortening the file and replacing it
                 self.log_file.parent.mkdir(parents=True, exist_ok=True)
-                with open(self.log_file, "a", encoding="utf-8") as f:
-                    f.write(line + "\n")
+                with open(self.log_file, "a+b") as f:
+                    if f.seek(0, os.SEEK_END):  # not empty
+                        f.seek(-1, os.SEEK_END)
+                        if f.read(1) != b"\n":  # cut off or edited by hand
+                            data = b"\n" + data
+                    f.write(data)
                 self._trim()
         except OSError:
             pass
