@@ -1,6 +1,8 @@
 """Browser steps of docs/nested-removals-test-plan.md, section 4. Run them with docs/qa_browser.py."""
 from contextlib import contextmanager
 
+from playwright.sync_api import Error
+
 from qa_browser import *
 
 EVENT = {"track": "monza", "ambientTemp": 24, "cloudLevel": 0.3, "rain": 0.1, "weatherRandomness": 2, "metaData": "League",
@@ -45,9 +47,24 @@ def ask(b, want=None) -> None:
         raise AssertionError(f"Save did not ask as expected: {said or 'no dialog'}")
 
 
+ON_SAVE = "() => { const a = document.activeElement; return a.textContent === 'Save' && Boolean(a.closest('.save-bar')); }"
+
+
 def on_save(b) -> bool:
     """The focus is on Save in the tab, not on a button of a dialog."""
-    return b.page.evaluate("() => { const a = document.activeElement; return a.textContent === 'Save' && Boolean(a.closest('.save-bar')); }")
+    return b.page.evaluate(ON_SAVE)
+
+
+def escape(b) -> bool:
+    """Close the dialog with Escape. Does the focus go to Save in the tab? The browser reports the closing a few
+    milliseconds after the dialog is gone, and only then can the page move the focus."""
+    b.page.keyboard.press("Escape")
+    b.dialog().wait_for(state="detached")
+    try:
+        b.page.wait_for_function(ON_SAVE, timeout=1000)
+    except Error:
+        return False
+    return True
 
 
 @step("W1", "Removed with ✕, and deleted in the text")
@@ -88,12 +105,20 @@ STYLE = """(d) => { const of = (e, ...names) => { const s = getComputedStyle(e);
     main: of(main, "backgroundColor", "color"), behind: [getComputedStyle(d, "::backdrop").backgroundColor] }; }"""
 
 
+SIZES = ((1280, 800), (760, 800), (375, 800), (320, 800), (1280, 300), (375, 300))
+
+
 @step("W2", "Look and size")
 def w2(b):
-    b.open("presets")
-    b.button("Import Preset").click()
-    guide = b.dialog().evaluate(STYLE)
-    b.shot("import")
+    widths = {}  # of the import dialog, in each window
+    for width, height in SIZES:
+        b.size(width, height)
+        b.open("presets")
+        b.button("Import Preset").click()
+        widths[width, height] = round(b.dialog().evaluate(LOOK)["frame"]["width"])
+        if (width, height) == SIZES[0]:
+            guide = b.dialog().evaluate(STYLE)
+            b.shot("import")
 
     def both(v):
         del v["rain"], v["sessions"]
@@ -105,7 +130,7 @@ def w2(b):
     cases = (("short", EVENT, lambda v: v["sessions"].pop(0), "Advanced JSON", QUESTION),
              ("both", EVENT, both, "Form", [TITLE, GOES, "1 setting: rain", RESETS, "1 setting: sessions"]),
              ("long", many, long, "Advanced JSON", [TITLE, GOES, f"14 settings: {', '.join(LONG[:10])} and 4 more"]))
-    for width, height in ((1280, 800), (760, 800), (375, 800), (320, 800), (1280, 300), (375, 300)):
+    for width, height in SIZES:
         for name, file, change, view, want in cases:
             what = f"{width} x {height}, {name}"
             b.size(width, height)
@@ -114,7 +139,7 @@ def w2(b):
             ask(b, want)
             at = b.dialog().evaluate(LOOK)
             frame, buttons = at["frame"], [r for _, r in at["buttons"]]
-            b.t(f"{what}: width", min(520, width - 28), round(frame["width"]))
+            b.t(f"{what}: as wide as the import dialog", widths[width, height], round(frame["width"]))
             b.ok(f"{what}: inside the window", frame["top"] >= 0 and frame["bottom"] <= height and frame["left"] >= 0 and frame["right"] <= width, frame)
             b.t(f"{what}: opens at its top, nothing sideways, no list scrolls", [0, [0, 0], [0] * len(at["lists"])], [at["top"], b.sideways(), at["lists"]])
             b.ok(f"{what}: no text sticks out", at["end"] <= frame["right"], [at["end"], frame["right"]])
@@ -144,9 +169,13 @@ def w3(b):
     for key in ("Enter", "Space", "Escape"):
         ask(b)
         b.t(f"{key}: Cancel has the focus", "Cancel", b.focus())
-        b.page.keyboard.press(key)
-        b.dialog().wait_for(state="detached")
-        b.t(f"{key}: like Cancel, and Save in the tab has the focus", [[], EVENT, True], [sent, b.read("event"), on_save(b)])
+        if key == "Escape":
+            focus = escape(b)
+        else:
+            b.page.keyboard.press(key)
+            b.dialog().wait_for(state="detached")
+            focus = on_save(b)
+        b.t(f"{key}: like Cancel, and Save in the tab has the focus", [[], EVENT, True], [sent, b.read("event"), focus])
 
     for key in ("Tab", "Shift+Tab"):
         ask(b)
@@ -162,8 +191,7 @@ def w3(b):
 
     b.page.keyboard.press("Enter")
     b.t("Enter on Save in the tab asks", QUESTION, b.texts())
-    b.page.keyboard.press("Escape")
-    b.dialog().wait_for(state="detached")
+    b.t("Escape after that: Save in the tab has the focus", True, escape(b))
     for _ in range(15):  # a key that is held down is pressed again and again
         b.page.keyboard.down("Enter")
         b.page.wait_for_timeout(30)
