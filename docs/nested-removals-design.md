@@ -1,6 +1,6 @@
 # Items removed in Advanced JSON: technical design
 
-Status: proposal, not yet approved. Written against commit `6e79b28` on 2026-12-28. Covers [#22](https://github.com/Crooked-One/matts-acc-manager/issues/22).
+Status: approved by the user on 2026-12-28. Written against commit `6e79b28` on 2026-12-28. Covers [#22](https://github.com/Crooked-One/matts-acc-manager/issues/22).
 
 Specification: [nested-removals-ux.md](nested-removals-ux.md), approved. UX-1 to UX-16 and R1 to R12 below are its numbers. Test plan: `nested-removals-test-plan.md`, still to be written.
 
@@ -20,7 +20,7 @@ The change is in `app/static/app.js`, with one rule in `styles.css`. **The serve
 | How items are compared | By number, for each kind | By content: an edited item cannot be told from a replaced one | User (Q2) |
 | How the page knows that the *text* removed items | At each switch from Advanced JSON to the form it compares the text with what the text was when the views last agreed. The difference is the text's own, because the form's changes are already in both. It adds up in `itemsGone` (4.2) | Compare the form with the file on saving: it cannot see who removed an item, so ✕ would ask (R3) | Design |
 | In doubt about who removed an item | Ask. The dialog is still true, because it says what the file loses | Say nothing: breaks the promise of UX section 1 | Design |
-| Only settings were deleted in the text, and an item was removed with ✕, saved from the form | The dialog names the settings only | Name the item as well. UX 5.3 lets items in only if the text removed some, and a setting emptied in the form is not named either | Design, from UX 5.3 |
+| Only settings were deleted in the text, and an item was removed with ✕, saved from the form | The dialog names the settings only | Name the item as well. UX 5.3 lets items in only if the text removed some, and a setting emptied in the form is not named either | User, 2026-12-28 |
 | The dialog | One general function, `askFirst()`, that answers with true or false | One for this question only. The general one costs nothing more, and #128 can use it | Design |
 | The tab while the question is open | Locked with the `lock()` that a save already uses | Rely on the modal dialog alone: the browser's Back button still switches tabs behind it, and `showTab()` could then load the tab again | Design |
 | Second click of a double click | One function, `ignoreDoubleClick()`, that stops it before it reaches anything, both when the dialog opens and when it closes | `ev.detail > 1` on each button, as in the other dialogs: it cannot protect the page behind, and a phone may report 1 for every tap | Design |
