@@ -27,6 +27,8 @@ CHANGED, UNCHANGED, UNKNOWN = "changed", "unchanged", "unknown"
 _NOT_ALLOWED = {errno.EPERM, errno.EACCES, errno.EROFS, errno.EBUSY, errno.EXDEV,
                 errno.ENOTSUP, errno.EOPNOTSUPP}
 
+_BINARY = getattr(os, "O_BINARY", 0)  # without it, Windows writes other line ends
+
 _CAUSES = {errno.ENOSPC: "full", errno.EDQUOT: "full", errno.EACCES: "permission",
            errno.EPERM: "permission", errno.EROFS: "read-only"}
 # cause -> words for the manager log; then text and advice for the file, and for its backup
@@ -230,7 +232,7 @@ def _access(path: Path) -> tuple:
 def _create(path: Path, content: bytes, mode: int) -> None:
     """A new file, on the disk when this returns. One left by a stopped app is replaced."""
     path.unlink(missing_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _BINARY, mode)
     try:
         _write_at(fd, content, 0)
     finally:
@@ -240,7 +242,7 @@ def _create(path: Path, content: bytes, mode: int) -> None:
 def _overwrite(path: Path, content: bytes) -> None:
     """Replace the content of a file in place. What goes beyond its present end is written first:
     if there is no room for it, cutting it off again leaves the file as it was."""
-    fd = os.open(path, os.O_WRONLY)
+    fd = os.open(path, os.O_WRONLY | _BINARY)
     try:
         size = os.fstat(fd).st_size
         if len(content) > size:
@@ -260,7 +262,11 @@ def _write_at(fd: int, content: bytes, at: int) -> None:
     """Write all of it and wait until it is on the disk: some disks report only then that they
     are full, and a file must not take over a name before its content is safe."""
     while content:
-        done = os.pwrite(fd, content, at)
+        if hasattr(os, "pwrite"):
+            done = os.pwrite(fd, content, at)
+        else:  # Windows
+            os.lseek(fd, at, os.SEEK_SET)
+            done = os.write(fd, content)
         content, at = content[done:], at + done
     os.fsync(fd)
 
