@@ -56,10 +56,11 @@ FILES = {
 
 
 class Clock:
-    """What running.py takes for the module `time`."""
+    """What running.py takes for the module `time`. It starts at a whole second: Docker's time is cut to
+    microseconds, and a start could else come out a little earlier or later than the test says."""
 
     def __init__(self):
-        self.wall, self.counted = time.time(), 1000.0
+        self.wall, self.counted = float(int(time.time())), 1000.0
 
     def time(self):
         return self.wall
