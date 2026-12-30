@@ -201,7 +201,9 @@ class RunningCase(AppTest):
         self.run_app(6)
 
     def server_starts(self):
-        """And writes cfg/current/ after two seconds. Ten seconds later the app knows what it has read."""
+        """And writes cfg/current/ after two seconds. Ten seconds later the app knows what it has read. The start is
+        a second after what the test did before: rounded to microseconds, it could else be earlier than a save."""
+        self.clock.advance(1)
         self.server.start()
         self.run_app(12, (2, self.game_writes))
 
