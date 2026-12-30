@@ -62,9 +62,9 @@ for n in 1 2 3 4; do
 rm -f .qa/first-saved
 { echo "const N = $n;"; cat docs/qa_fixtures/stale_save.js - <<'JS'
 const [label, file, state, said, wrote] = [
-  [UNCONFLICTED, ["spa", 30], "Saved ✓", "Your changes were added to the newer settings", [1, 1]],
+  [UNCONFLICTED, ["spa", 30], GOES_LIVE, "Your changes were added to the newer settings", [1, 1]],
   [LOAD, ["spa", 24], "", "Newer settings loaded", [0, 0]],
-  [ANYWAY, ["monza", 30], "Saved ✓", "event saved", [1, 1]],
+  [ANYWAY, ["monza", 30], GOES_LIVE, "event saved", [1, 1]],
   [CANCEL, ["spa", 24], "⚠ Not Saved", null, [0, 0]],
 ][N - 1];
 const now = () => [cfg("event").track, cfg("event").ambientTemp];
@@ -96,7 +96,7 @@ await open("event");
 t("B1 the first page loads Monza", "Monza", shown(field("event", "track")));
 pick(field("event", "track"), "Spa");
 await pressSave("event");
-t("B1 the first page saves Spa without a question", ["Saved ✓", "no dialog", "spa"], [beside("event"), title(), cfg("event").track]);
+t("B1 the first page saves Spa without a question", [GOES_LIVE, "no dialog", "spa"], [beside("event"), title(), cfg("event").track]);
 JS
 touch .qa/first-saved
 wait $second; grep -v '^READY$' .qa/second.txt; rm -f .qa/second.txt
@@ -113,9 +113,9 @@ t("B4 the comparison", [CONFLICTS, "Ambient Temperature (°C): 24 → 18 elsewhe
   YOURS, "Meta Data: League → — removed"], compared());
 t("B4 the buttons, Cancel last", [UNCONFLICTED + "*", LOAD, ANYWAY, CANCEL], choices());
 for (const [label, file, state, said, wrote] of [
-  [UNCONFLICTED, { ...NEWER, metaData: "" }, "⚠ Partly Saved", ["Some of your changes were not saved", true], [1, 1]],
+  [UNCONFLICTED, { ...NEWER, metaData: "" }, PARTLY, ["Some of your changes were not saved", true], [1, 1]],
   [LOAD, NEWER, "", ["Newer settings loaded", false], [0, 0]],
-  [ANYWAY, { ...EVENT, ambientTemp: 30, metaData: "" }, "Saved ✓", ["event saved", false], [1, 1]],
+  [ANYWAY, { ...EVENT, ambientTemp: 30, metaData: "" }, GOES_LIVE, ["event saved", false], [1, 1]],
   [CANCEL, NEWER, "⚠ Not Saved", null, [0, 0]],
 ]) {
   await example();
@@ -138,7 +138,7 @@ t("B7 both views show the file", ["Spa", "18", "60", []], [shown(field("event", 
   diff(cfg("event"), JSON.parse(area("event").value))]);
 type("event", "ambientTemp", "30");
 await pressSave("event");
-t("B7 entering 30 again: saved without a question", ["Saved ✓", "no dialog", 30], [beside("event"), title(), cfg("event").ambientTemp]);
+t("B7 entering 30 again: saved without a question", [GOES_LIVE, "no dialog", 30], [beside("event"), title(), cfg("event").ambientTemp]);
 JS
 ```
 
@@ -223,7 +223,7 @@ for (const inJson of [false, true]) {
   if (inJson) toJson();
   const set = (v) => (inJson ? text((x) => { x.maxCarSlots = v; }) : slots(String(v)));
   set(9); await pressSave("settings");
-  t(`C41 ${where}: a normal save`, ["Saved ✓", 9], [beside("settings"), cfg("settings").maxCarSlots]);
+  t(`C41 ${where}: a normal save`, [GOES_LIVE, 9], [beside("settings"), cfg("settings").maxCarSlots]);
   elsewhere("settings", (v) => { v.carGroup = "GT4"; });
   await pressSave("settings");
   t(`C41 ${where}: what was saved is no longer an unsaved change`, [THEIRS, "Car Group: GT3 → GT4", YOURS, NONE], compared());
@@ -419,7 +419,7 @@ await choose(LOAD);
 t("D8 deleted, loaded: a form with nothing above it, still no file", [true, "Newer settings loaded", [], true, [0, 0]], [Boolean(field("event", "track")), toastText(), above("event"), missing(), done()]);
 done = await ask(() => removeCfg("event"));
 await choose(ANYWAY);
-t("D8 deleted, saved anyway", ["Saved ✓", 30, "monza", [0, 1]], [beside("event"), missing() || cfg("event").ambientTemp, missing() || cfg("event").track, done()]);
+t("D8 deleted, saved anyway", [GOES_LIVE, 30, "monza", [0, 1]], [beside("event"), missing() || cfg("event").ambientTemp, missing() || cfg("event").track, done()]);
 await ask(() => removeCfg("event"), true);
 t("D9 deleted, no edits", [["event.json was deleted after this tab loaded it. Nothing has been saved yet.", SAYS.loadOnlyDefaults, SAYS.create], NOT_OFFERED, [YOURS, NONE]], [says(), choices(), compared()]);
 
@@ -433,7 +433,7 @@ rewriteAll(JSON.stringify(EVENT)); await pressSave("event");
 t("D10 repaired: the normal form", ["Monza", []], [shown(field("event", "track")), above("event")]);
 done = await ask(() => setCfg("event", "{ broken"));
 await choose(ANYWAY);
-t("D11 unreadable, saved anyway, with the text in the backup", ["Saved ✓", 30, "{ broken", [1, 1]], [beside("event"), cfg("event").ambientTemp, backups("event").at(-1), done()]);
+t("D11 unreadable, saved anyway, with the text in the backup", [GOES_LIVE, 30, "{ broken", [1, 1]], [beside("event"), cfg("event").ambientTemp, backups("event").at(-1), done()]);
 await ask(() => setCfg("event", "{ broken"), true);
 t("D11 unreadable, no edits", [[GARBLED, SAYS.loadOnlyRepair, SAYS.replace], [YOURS, NONE]], [says(), compared()]);
 await ask(() => setCfg("event", '{"track": NaN}'));
@@ -579,7 +579,7 @@ t("E10 an apply takes the edits", [[], "Spa", "0.1"], [above("event"), shown(fie
 await example();
 t("E11 a conflict: told that yours is discarded", true, says().includes(SAYS.conflicts));
 await choose(UNCONFLICTED);
-t("E11 partly saved, nothing above the settings", ["⚠ Partly Saved", "18", []], [beside("event"), field("event", "ambientTemp").value, above("event")]);
+t("E11 partly saved, nothing above the settings", [PARTLY, "18", []], [beside("event"), field("event", "ambientTemp").value, above("event")]);
 type("event", "rain", "0.4"); elsewhere("event", (v) => { v.cloudLevel = 0.6; }); await pressSave("event");
 t("E11 the second dialog: told that the changes are discarded", [true, [THEIRS, YOURS, "Rain: 0.1 → 0.4"]], [warned().includes(SAYS.load), compared()?.filter((l) => !l.startsWith("Cloud Level"))]);
 await choose(LOAD);
@@ -649,14 +649,14 @@ t("F1 no network: as today", ["⚠ Failed to fetch", "Save failed: Failed to fet
 loseAnswer("PUT", SAVE, dropped); await pressSave("event"); fetch = realFetch;
 t("F2 the answer is lost: reported as failed, and written", ["⚠ Connection lost", 30], [beside("event"), cfg("event").ambientTemp]);
 type("event", "rain", "0.5"); await pressSave("event");
-t("F2 saving again, with another edit: no question", ["Saved ✓", "no dialog", 0.5], [beside("event"), title(), cfg("event").rain]);
+t("F2 saving again, with another edit: no question", [GOES_LIVE, "no dialog", 0.5], [beside("event"), title(), cfg("event").rain]);
 type("event", "ambientTemp", "31"); toast(""); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
 t("F3 an unreadable good answer: not known, although it was written", ["⚠ Save Not Confirmed", "Save not confirmed", "", 31], [beside("event"), title(), toastText(), cfg("event").ambientTemp]);
 if (asked()) dialog();
 await pressSave("event");
-t("F3 saving again, without an edit, asks nothing", ["Saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
+t("F3 saving again, without an edit, asks nothing", [GOES_LIVE, "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "32"); await pressSave("event");
-t("F3 nor does the next save, with an edit", ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
+t("F3 nor does the next save, with an edit", [GOES_LIVE, "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
 type("event", "ambientTemp", "33"); loseAnswer("PUT", SAVE, garbled); await pressSave("event"); fetch = realFetch;
 if (asked()) dialog();
 elsewhere("event", (v) => { v.track = "spa"; }); type("event", "ambientTemp", "34"); await pressSave("event");
@@ -682,7 +682,7 @@ for (const label of [UNCONFLICTED, ANYWAY]) {
 await example(); loseAnswer("PUT", SAVE, dropped); await choose(ANYWAY); fetch = realFetch;
 t("F6 Save Anyway, answer lost: written, edits kept", ["⚠ Connection lost", 30, ["30", ""]], [beside("event"), cfg("event").ambientTemp, edits()]);
 await pressSave("event");
-t("F6 saving again asks nothing", ["Saved ✓", "no dialog"], [beside("event"), title()]);
+t("F6 saving again asks nothing", [GOES_LIVE, "no dialog"], [beside("event"), title()]);
 await example(); loseAnswer("PUT", SAVE, dropped); await choose(UNCONFLICTED); fetch = realFetch;
 t("F7 Save Unconflicted Changes, answer lost: written, edits kept", ["⚠ Connection lost", [], ["30", ""]], [beside("event"), diff({ ...NEWER, metaData: "" }, cfg("event")), edits()]);
 await pressSave("event");
@@ -719,7 +719,7 @@ for (const [what, fail, reason] of [["no network", () => { offline = true; }, "F
 answerWith("GET", READ + "/problems", disk500);
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); elsewhere("event", (v) => { v.track = "spa"; }); await pressSave("event");
 answerWith("GET", READ + "/problems", disk500); await choose(UNCONFLICTED); fetch = realFetch;
-t("F10 only the request for the warnings fails: no matter", ["Saved ✓", "Spa", "30"], [beside("event"), shown(field("event", "track")), field("event", "ambientTemp").value]);
+t("F10 only the request for the warnings fails: no matter", [GOES_LIVE, "Spa", "30"], [beside("event"), shown(field("event", "track")), field("event", "ambientTemp").value]);
 
 // Values that the server refuses: the dialog first, then the problem list.
 await fresh("event", EVENT); type("event", "rain", "5"); elsewhere("event", (v) => { v.track = "spa"; }); await pressSave("event");
@@ -740,7 +740,7 @@ t("F12 asked again", GOES_RAIN, dialogTexts());
 await choose("Save");
 t("F12 answered with Save: once, then only the dialog", ["Not saved: Race Weekend changed elsewhere", 1], [title(), document.querySelectorAll("dialog").length]);
 await choose(UNCONFLICTED);
-t("F12 and it does not come back", ["no dialog", "Saved ✓", "spa", false], [title(), beside("event"), cfg("event").track, "rain" in cfg("event")]);
+t("F12 and it does not come back", ["no dialog", GOES_LIVE, "spa", false], [title(), beside("event"), cfg("event").track, "rain" in cfg("event")]);
 
 // A preset is applied in this page while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); elsewhere("event", (v) => { v.track = "spa"; });
@@ -774,7 +774,7 @@ t("G1 the comparison", [CONFLICTS, "Admin Password: changed (not shown) elsewher
   "other_password_list: changed (not shown)", YOURS, "Max Car Slots: 5 → 9", "Spectator Password: changed (not shown)"], compared());
 t("G1 no password in the dialog or in the refusal", [409, false], [answers.at(-1)?.[0], leak(all(asked()), answers.at(-1)?.[1] ?? "")]);
 await choose(UNCONFLICTED);
-t("G2 yours was not saved, and the messages do not hold it", ["⚠ Partly Saved", false], [beside("settings"), leak(toastText())]);
+t("G2 yours was not saved, and the messages do not hold it", [PARTLY, false], [beside("settings"), leak(toastText())]);
 t("G2 the file has the newer password and yours that did not conflict", ["SECRET-theirs", "SECRET-spec", "", 9], [cfg("settings").adminPassword, cfg("settings").spectatorPassword, cfg("settings").password, cfg("settings").maxCarSlots]);
 await fresh("settings", OLD); record();
 type("settings", "adminPassword", ""); elsewhere("settings", (v) => { delete v.password; v.adminPassword = "SECRET-theirs"; }); await pressSave("settings");
@@ -976,34 +976,34 @@ for (const label of ["Form", "Advanced JSON"]) {
     const done = watch("event");
     if (label === "Form") type("event", "ambientTemp", String(temp)); else rewrite("event", (v) => { v.ambientTemp = temp; });
     const made = await sent(() => pressSave("event"));
-    t(`K1 ${label}, ${temp}: one request, saved, one backup, one log line`, [["PUT /api/config/event/save"], "Saved ✓", "event saved", "no dialog", temp, [1, 1]],
+    t(`K1 ${label}, ${temp}: one request, saved, one backup, one log line`, [["PUT /api/config/event/save"], GOES_LIVE, "event saved", "no dialog", temp, [1, 1]],
       [made, beside("event"), toastText(), title(), cfg("event").ambientTemp, done()]);
   }
   view("event", label === "Form" ? "Advanced JSON" : "Form");
   t(`K2 ${label}: the other view shows it`, [32, "32"], [JSON.parse(area("event").value).ambientTemp, field("event", "ambientTemp").value]);
   await pressSave("event");
-  t(`K2 ${label}: and saves without a question`, ["Saved ✓", "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
+  t(`K2 ${label}: and saves without a question`, [GOES_LIVE, "no dialog", 32], [beside("event"), title(), cfg("event").ambientTemp]);
 }
 // New rows, saved twice.
 await fresh("event", EVENT);
 for (const n of [3, 4]) {
   button(body("event"), "+ Add Session").click(); await pressSave("event");
-  t(`K3 a new session, ${n} in all`, ["Saved ✓", "no dialog", n], [beside("event"), title(), cfg("event").sessions.length]);
+  t(`K3 a new session, ${n} in all`, [GOES_LIVE, "no dialog", n], [beside("event"), title(), cfg("event").sessions.length]);
 }
 // The file changed, but nothing in it would be undone.
 for (const [what, now] of [["only the layout", JSON.stringify(Object.fromEntries(Object.entries(EVENT).reverse()), null, 7)], ["true, 1.0 and null", JSON.stringify({ ...EVENT, nothing: null }).replace('"configVersion":1', '"configVersion":true').replace('"timeMultiplier":1', '"timeMultiplier":1.0')],
   ["the same change", { ...EVENT, ambientTemp: 30 }]]) {
   await fresh("event", EVENT); type("event", "ambientTemp", "30"); setCfg("event", now); await pressSave("event");
-  t(`K4 ${what}: no question`, ["no dialog", "Saved ✓", 30], [title(), beside("event"), cfg("event").ambientTemp]);
+  t(`K4 ${what}: no question`, ["no dialog", GOES_LIVE, 30], [title(), beside("event"), cfg("event").ambientTemp]);
 }
 await fresh("event", EVENT); type("event", "ambientTemp", "30"); pick(field("event", "track"), "Spa"); elsewhere("event", (v) => { v.track = "spa"; }); await pressSave("event");
-t("K4 the newer value was entered here as well: no question", ["no dialog", "Saved ✓", 30], [title(), beside("event"), cfg("event").ambientTemp]);
+t("K4 the newer value was entered here as well: no question", ["no dialog", GOES_LIVE, 30], [title(), beside("event"), cfg("event").ambientTemp]);
 // The tab is locked while a save is under way.
 await fresh("event", EVENT); type("event", "ambientTemp", "30");
 const release = hold(); button(body("event"), "Save").click(); await settle();
 t("K5 locked while saving", ["Saving…", false], [beside("event"), edit(field("event", "ambientTemp"), "31")]);
 release(); await settle();
-t("K5 open afterwards", ["Saved ✓", true], [beside("event"), edit(field("event", "ambientTemp"), "31")]);
+t("K5 open afterwards", [GOES_LIVE, true], [beside("event"), edit(field("event", "ambientTemp"), "31")]);
 JS
 code() { q -o /dev/null -w '%{http_code}' "$@"; }
 t "K6 a script that uses the old request still replaces the whole file" "200 1" "$(code -X PUT -H 'Content-Type: application/json' -d '{"data":{"entries":[],"old":1}}' $U/api/config/bop) $(iconv -f utf-16 -t utf-8 .qa/data/cfg/bop.json | grep -c '"old": 1')"
@@ -1013,6 +1013,8 @@ t "K7 the version is in a header, and the answer is the file" "1 1" "$(q -D - -o
 ### L. The text beside Save fades
 
 "Saved ✓" fades after 3.5 seconds and is then emptied; every other text stays until it is replaced. The timers are real, so each config tab holds one case and they all share one wait.
+
+(changed by issues #36 and #52) "Saved ✓" now comes only when the tab holds what the game server started with. So the server is restarted first, and each save that is to fade ends with the values of that start. The text of a partly saved tab goes with an edit.
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
@@ -1027,6 +1029,7 @@ const json = (tab, change) => { view(tab, "Advanced JSON"); rewrite(tab, change)
 
 // Not open(), which forgets the other tabs, so that their next save would draw them again.
 const visit = async (tab) => { showTab(tab); await settle(); };
+t("L0 the app knows what the game server started with", "live", knownStart());
 
 // Texts that stay. Two of them follow a save that worked, whose timer must not remove them.
 await visit("entrylist"); await pressSave("entrylist");
@@ -1037,18 +1040,18 @@ await visit("assistRules");
 json("assistRules", (v) => { v.stabilityControlLevelMax = 30; v.disableAutosteer = 0; });
 elsewhere("assistRules", (v) => { v.stabilityControlLevelMax = 60; });
 await pressSave("assistRules"); await choose(UNCONFLICTED);
-const STAYING = [["⚠ Partly Saved", false], ["⚠ Not Saved", false], ["⚠ Failed to fetch", false]];
+const STAYING = [[PARTLY, false], ["⚠ Not Saved", false], ["⚠ Failed to fetch", false]];
 t("L1 the texts that are to stay", STAYING, seen("assistRules", "entrylist", "bop"));
 
 // Texts that go: Save Anyway, Save Unconflicted Changes, then Form and Advanced JSON.
-const first = Date.now();
-await visit("configuration");
-json("configuration", (v) => { v.maxConnections = 30; });
+const first = Date.now(), running = { configuration: cfg("configuration"), settings: cfg("settings") };
+elsewhere("configuration", (v) => { v.maxConnections = 30; }); await visit("configuration");
+json("configuration", (v) => { v.maxConnections = running.configuration.maxConnections; });
 elsewhere("configuration", (v) => { v.lanDiscovery = 1; });
 await pressSave("configuration"); await choose(ANYWAY);
-await visit("settings");
-json("settings", (v) => { v.maxCarSlots = 10; });
-elsewhere("settings", (v) => { v.serverName = "Other"; });
+elsewhere("settings", (v) => { v.maxCarSlots = 10; v.serverName = "Other"; }); await visit("settings");
+json("settings", (v) => { v.maxCarSlots = running.settings.maxCarSlots; });
+elsewhere("settings", (v) => { v.serverName = running.settings.serverName; });
 await pressSave("settings"); await choose(UNCONFLICTED);
 await visit("event"); await pressSave("event");
 await visit("eventRules"); view("eventRules", "Advanced JSON"); await pressSave("eventRules");
@@ -1074,7 +1077,7 @@ t("L7 the other texts stay", STAYING, seen("assistRules", "entrylist", "bop"));
 json("assistRules", (v) => { v.disableAutosteer = 1; });
 rewrite("entrylist", (v) => { v.forceEntryList = 1; });
 edit(body("bop").querySelector('input[type="number"]'), "11");
-t("L8 an edit leaves the other texts", STAYING, seen("assistRules", "entrylist", "bop"));
+t("L8 an edit takes the text of a save away, also of a part, and leaves the others", [GONE, ...STAYING.slice(1)], seen("assistRules", "entrylist", "bop"));
 await pressSave("event");
 t("L9 Form: there after a save", [FULL], seen("event"));
 type("event", "ambientTemp", "31");
@@ -1186,4 +1189,4 @@ Then the older plans that this change touches. Scripts do all the steps it touch
 
 ## 6. Report
 
-Report in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Put longer notes in `.claude/run/qa.md`, because `clean` deletes `.qa/`. Do not record results in this plan. Blockers are: a newer setting undone without a question, an edit that is neither saved nor still in the tab although the dialog did not say that it would be discarded, "Saved ✓" for a save that left something out, and a password anywhere in the dialog, a refusal or the log.
+Report in your reply: the commit tested, PASS / FAIL / NOT RUN per ID, steps and evidence for each failure, and a verdict. Put longer notes in `.claude/run/qa.md`, because `clean` deletes `.qa/`. Do not record results in this plan. Blockers are: a newer setting undone without a question, an edit that is neither saved nor still in the tab although the dialog did not say that it would be discarded, "Saved ✓" or "Saved. Goes live when the server restarts." for a save that left something out, and a password anywhere in the dialog, a refusal or the log.

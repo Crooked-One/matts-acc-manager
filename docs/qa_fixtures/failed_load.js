@@ -61,7 +61,7 @@ for (const tab of TABS) {
   await tryAgain(`A2 ${tab}:`, tab);
   formView(`A2 ${tab}:`, tab);
   // The form may add settings the file lacks; none of its own may change.
-  t(`A2 ${tab}: saved with the real values`, ["Saved ✓", []],
+  t(`A2 ${tab}: saved with the real values`, [GOES_LIVE, []],
     [body(tab).querySelector(".save-bar") ? await save(tab) : "no Save", diff(was, cfg(tab)).filter((d) => !d.includes(": undefined -> "))]);
   setCfg(tab, was);
 
@@ -206,7 +206,7 @@ t("A13 the server wrote the files", "spa", cfg("event").track);
 showTab("event");
 await settle();
 t("A13 the tab shows the preset", "spa", JSON.parse(body("event").querySelector("textarea").value).track);
-t("A13 Save keeps the preset", ["Saved ✓", "spa"], [await save("event"), cfg("event").track]);
+t("A13 Save keeps the preset", [GOES_LIVE, "spa"], [await save("event"), cfg("event").track]);
 
 // A14: an apply that failed with nothing written. After a refusal, a tab that is already open keeps
 // what was typed. After any other failure the page cannot know that nothing was written, so the tab

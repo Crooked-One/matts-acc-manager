@@ -75,7 +75,7 @@ def w2(b):
     for name in ("eventRules", "entrylist"):
         b.go(name)
         b.save()
-        b.t(f"{name}: saved", ["Saved ✓", [f"{name} saved", "ok"]], [b.beside(), b.toast()])
+        b.t(f"{name}: saved", [GOES_LIVE, [f"{name} saved", "ok"]], [b.beside(), b.toast()])
     saved, rules = b.read("entrylist")["entries"], b.read("eventRules")
     b.t("the files keep their values", [1, 77, 3, 7], [len(saved), saved[0]["raceNumber"], rules["mandatoryPitstopCount"], rules["tyreSetCount"]])
 

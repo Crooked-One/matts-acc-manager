@@ -45,13 +45,13 @@ def w1(b):
     b.open("event", second)
     b.field("track").select_option(label="Spa")
     b.save()
-    b.t("the first tab saves Spa", "Saved ✓", b.beside())
+    b.t("the first tab saves Spa", GOES_LIVE, b.beside())
     b.field("ambientTemp", second).fill("30")
     b.save(second)
     b.t("the second tab asks, nothing written", [1, "spa", 24], [b.dialog(second).count(), b.read("event")["track"], b.read("event")["ambientTemp"]])
     b.choose(UNCONFLICTED, second)
     b.t("the second tab shows both changes", ["Spa", "30"], [b.shown("track", second), b.shown("ambientTemp", second)])
-    b.t("note, toast, nothing above", ["Saved ✓", ["Your changes were added to the newer settings", "ok"], []], [b.beside(second), b.toast(second), b.above(second)])
+    b.t("note, toast, nothing above", [GOES_LIVE, ["Your changes were added to the newer settings", "ok"], []], [b.beside(second), b.toast(second), b.above(second)])
 
 
 @step("W2", "The dialog at desktop width")
@@ -196,7 +196,7 @@ def w8(b):
 def w9(b):
     example(b)
     b.choose(UNCONFLICTED)
-    b.t("note and toast", ["⚠ Partly Saved", ["Some of your changes were not saved", "err"]], [b.beside(), b.toast()])
+    b.t("note and toast", [PARTLY, ["Some of your changes were not saved", "err"]], [b.beside(), b.toast()])
     b.t("focus, value, nothing above", ["Save", "18", []], [b.focus(), b.shown("ambientTemp"), b.above()])
 
 
@@ -367,8 +367,9 @@ def fades(b, what: str, text: str, note, press) -> None:
 @step("W21", "The note beside Save fades")
 def w21(b):
     b.write("event", EVENT)
-    b.open("event")
+    b.known_start()  # "Saved ✓" is only for a tab that holds what the game server started with
     for view in ("Form", "Advanced JSON"):
+        b.open("event")
         b.button(view).click()
         note = b.body(".save-bar .muted")
         fades(b, view, "Saved ✓", note, b.save)
@@ -378,16 +379,18 @@ def w21(b):
         b.save()
         if view == "Form":
             for key, change in (("ambientTemp", lambda f: f.fill("25")), ("track", lambda f: f.select_option(label="Spa"))):
+                b.open("event")
                 b.save()
+                b.t(f"before changing {key}", "Saved ✓", b.beside())
                 change(b.field(key))
                 b.t(f"changing {key} removes it at once", "", b.beside())
         else:
             b.body("textarea.editor").press("End")
             b.body("textarea.editor").press("Space")
             b.t("typing in the text removes it at once", "", b.beside())
-    b.write("settings", b.read("settings"))
     b.open("settings")
     b.save()
+    b.t("Server, before a tick", "Saved ✓", b.beside())
     b.body("input[type=checkbox]").first.click()
     b.t("a tick box removes it at once", "", b.beside())
 
@@ -395,9 +398,10 @@ def w21(b):
 @step("W22", "Nothing moves when the note goes")
 def w22(b):
     where = "() => JSON.stringify([...document.querySelectorAll('.tab.active .save-bar, .tab.active .save-bar button, .tab.active .panel')].map((e) => e.getBoundingClientRect()))"
+    b.write("event", EVENT)
+    b.known_start()
     for width in (1280, 375):
         b.size(width)
-        b.write("event", EVENT)
         b.open("event")
         b.save()
         with_note = b.page.evaluate(where)

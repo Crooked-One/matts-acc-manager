@@ -86,7 +86,7 @@ for (const [tab, at, old, now, input, change] of [
     t(`A1 ${id}: not confirmed, and the file is as it says`, [MESSAGE.save(tab, inText), ["Close"], "⚠ Save Not Confirmed", "", 1, written ? edited : []],
       [message(), messageButtons(), beside(tab), toastText(), spoiled, onDisk(was, tab)]);
     await saveAgain(tab);
-    t(`A2 ${id}: Save again settles it`, ["no dialog", 0, "Saved ✓", `${tab} saved`, edited], [title(), confirms.length, beside(tab), toastText(), onDisk(was, tab)]);
+    t(`A2 ${id}: Save again settles it`, ["no dialog", 0, GOES_LIVE, `${tab} saved`, edited], [title(), confirms.length, beside(tab), toastText(), onDisk(was, tab)]);
   }
   await fresh(tab, was);
 }
@@ -134,7 +134,7 @@ for (const n of [1, 2, 3]) {
   await closeMessage();
 }
 await saveAgain("event");
-t("A5 then it is saved", ["no dialog", 0, "Saved ✓", 30], [title(), confirms.length, beside("event"), cfg("event").ambientTemp]);
+t("A5 then it is saved", ["no dialog", 0, GOES_LIVE, 30], [title(), confirms.length, beside("event"), cfg("event").ambientTemp]);
 JS
 ```
 
@@ -173,7 +173,7 @@ for (const [how, written] of HOW) {
   t(`A9 Save Anyway, ${how}: that dialog has closed, the message is open, the edits are kept`, [MESSAGE.save("event"), 1, "⚠ Save Not Confirmed", "", ["30", ""], []],
     [message(), dialogs().length, beside("event"), toastText(), edits(), diff(written ? TAB : NEWER, cfg("event"))]);
   await saveAgain("event");
-  if (written) t("A9 Save Anyway, written: Save again asks nothing", ["no dialog", "Saved ✓"], [title(), beside("event")]);
+  if (written) t("A9 Save Anyway, written: Save again asks nothing", ["no dialog", GOES_LIVE], [title(), beside("event")]);
   else {
     t("A9 Save Anyway, not written: Save again asks again", [CHANGED, 7, []], [title(), compared()?.length, diff(NEWER, cfg("event"))]);
     await choose(ANYWAY);
@@ -219,7 +219,7 @@ for (const [how, written] of HOW) for (const label of ["Form", "Advanced JSON"])
   if (label === "Form") type("event", "rain", "0.5"); else rewrite("event", (v) => { v.rain = 0.5; });
   t(`A11 ${label}, ${how}: typing more does not remove the text beside Save`, "⚠ Save Not Confirmed", beside("event"));
   view("event", label === "Form" ? "Advanced JSON" : "Form"); await saveAgain("event");
-  t(`A11 ${label}, ${how}: saved from the other view, with both edits`, ["no dialog", 0, "Saved ✓", 30, 0.5, []], [title(), confirms.length, beside("event"), cfg("event").ambientTemp, cfg("event").rain, unsavedTabs()]);
+  t(`A11 ${label}, ${how}: saved from the other view, with both edits`, ["no dialog", 0, GOES_LIVE, 30, 0.5, []], [title(), confirms.length, beside("event"), cfg("event").ambientTemp, cfg("event").rain, unsavedTabs()]);
 }
 
 // The question about removed settings is asked once for the same content.
@@ -233,7 +233,7 @@ for (const [how, written] of HOW) {
   };
   await start();
   await saveAgain("event");
-  t(`A12 ${how}: Save again does not repeat the question`, ["no dialog", "Saved ✓", ["rain"]], [title(), beside("event"), removed()]);
+  t(`A12 ${how}: Save again does not repeat the question`, ["no dialog", GOES_LIVE, ["rain"]], [title(), beside("event"), removed()]);
   await start(); await closeMessage(); rewrite("event", (v) => { delete v.cloudLevel; });
   await pressSave("event");
   t(`A12 ${how}: another setting removed as well: asked again`, ["Save Race Weekend?", GOES, "2 settings: cloudLevel, rain"], dialogTexts());
@@ -353,7 +353,7 @@ for (const flow of ["Apply", "Import"]) for (const answer of [NO, YES]) for (con
   const track = written ? "spa" : "monza";
   t(`C2 ${id}: the open tab has loaded the file, and nothing counts as unsaved`, [track, track, "24", 1, []],
     [cfg("event").track, field("track")?.value ?? body("event").querySelector('[data-key="track"]')?.value, String(temp()?.value), requests.slice(from).filter((r) => r === "GET /api/config/event").length, unsavedTabs()]);
-  t(`C2 ${id}: Save in that tab brings nothing old back`, ["Saved ✓", track, 24], [await save("event"), cfg("event").track, cfg("event").ambientTemp]);
+  t(`C2 ${id}: Save in that tab brings nothing old back`, [GOES_LIVE, track, 24], [await save("event"), cfg("event").track, cfg("event").ambientTemp]);
   const said = await preview(label);
   t(`C3 ${id}: Preview tells which it is, as the message says`, [written, !written], [said.startsWith("No changes"), / changes? — everything else stays as it is\.$/.test(said)]);
 }
@@ -382,11 +382,10 @@ for (const answer of [YES, NO, ONLY]) for (const [how, written] of HOW) {
 // The restart after an apply.
 for (const [flow, start] of [["Apply", () => apply("One")], ["Import", () => importFile("last" + ++n, portable(ONE))]]) {
   await tidy(); setCfg("event", LIVE); await open("presets"); await start();
-  spoil("POST", "/api/docker", true); await choose(YES); honest();
-  const from = requests.length;
+  spoil("POST", "/api/docker", true); const from = requests.length; await choose(YES); honest();
   t(`C7 ${flow}: applied, and the restart is not known`, [MESSAGE.restartAfter(flow === "Import"), ["Close"], "spa"], [message(), choices(), cfg("event").track]);
   await pause(1700);
-  t(`C7 ${flow}: the status is asked for again`, true, requests.slice(from).includes("GET /api/docker/status"));
+  t(`C7 ${flow}: the status is asked for again`, true, askedAfterwards(from));
 }
 
 // Previews that were open before the apply: on its card and on another one, compared or still loading.
@@ -466,11 +465,10 @@ for (const b of all) for (const [how, written] of HOW) {
   const action = b.dataset.docker, id = `${b.textContent}, ${how}`;
   await tidy(); setCfg("event", LIVE); await open(b.textContent === "Restart Server" ? "event" : "dashboard"); await done(); toast("");
   const before = dockerDid(action);
-  spoil("POST", "/api/docker", written); b.click(); await done(); honest();
-  const from = requests.length;
+  spoil("POST", "/api/docker", written); const from = requests.length; b.click(); await done(); honest();
   t(`D5 ${id}: the message, no toast`, [MESSAGE[action], ["Close"], "", written ? 1 : 0], [message(), messageButtons(), toastText(), dockerDid(action) - before]);
   await pause(1700);
-  t(`D5 ${id}: the status is asked for again`, true, requests.slice(from).some((r) => ["GET /api/docker/status", "GET /api/live/drivers"].includes(r)));
+  t(`D5 ${id}: the status is asked for again`, true, askedAfterwards(from));
   await closeMessage();
 }
 // The app's own answers are shown as before (R1, R6).
@@ -756,7 +754,19 @@ JS
 
 ## 5. Browser tests
 
-Only what the command line cannot show. Run `reset ""` first, and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. For the widths use `resize_window`, then reload.
+Only what the command line cannot show.
+
+### M. In a real browser
+
+A script does W4: a real double click on Restart Server whose result is not known. It is in [untrue_replies.py](qa_steps/untrue_replies.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat it by hand. After a failure look at `.qa/shots/FAIL-W4.png`.
+
+```sh
+python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py untrue_replies
+```
+
+### By hand
+
+Run `reset ""` first, and keep the Browser pane visible, because a hidden one delays the `close` event of dialogs. For the widths use `resize_window`, then reload.
 
 **Snippet 1** makes the replies unreadable. Run it again after each reload. `honest()` ends it:
 
@@ -788,7 +798,6 @@ window.spoil = (method, end, written) => { window.fetch = async (to, o = {}) => 
 | W1 | Race Weekend, type 33 as the temperature, `spoil("PUT", "/save", false)`, click Save. Close the message with Enter. Save again and close it with Space, then with Escape, then with a click | The dialog looks like UX 3.2. The focus is on Close each time it opens, and `document.activeElement` is Save each time it is closed. No toast. "⚠ Save Not Confirmed" stays beside Save and 33 in the field. Then `honest()` and Save: "Saved ✓" without a question |
 | W2 | The second click of a double click, on Close. As W1 with `spoil` on. Open the message once and note the centre of Close: `r = document.querySelector("dialog[open] .primary").getBoundingClientRect(); [r.x + r.width / 2, r.y + r.height / 2]`. Close it. Put Save there: `Object.assign(document.querySelector("#body-event .save-bar .primary").style, { position: "fixed", left: r.x + "px", top: r.y + "px", width: r.width + "px", height: r.height + "px", zIndex: 9 })`. Take a screenshot, then `double_click` on that point | The first click opens the message, the second falls on Close, and **the message stays open**. A single click on Close then closes it. Reload to put Save back |
 | W3 | Presets tab. One after the other: save a preset (`spoil("POST", "/api/presets", false)`), Delete on Source Preset (`spoil("DELETE", "/source", false)`, accept the question), Apply on it with No (`spoil("POST", "/apply", false)`). Account: Change Password with any texts (`spoil("POST", "/password", false)`). Dashboard: Stop, and Restart Server in the sidebar (`spoil("POST", "/api/docker", false)`). Close each with Escape | The focus is on Close, then on the button that was pressed. After Delete it is on the heading Saved presets: `document.activeElement.tagName` is H2, and **Tab goes on to Import Preset**, not to the top of the page. `.qa/docker.log` has no new line |
-| W4 | With `spoil("POST", "/api/docker", false)` a real double click on Restart Server | One dialog. One click on Close leaves none: `document.querySelectorAll("dialog").length` is 0 |
 | W5 | `spoil("GET", "/api/presets", false)`, then Dashboard and Presets in the menu. Look at the tab at 1400, 760, 375 and 320 px. Type `league-night` as the name. Run Snippet 1 and the `spoil` again after each reload | As in UX 3.1: yellow box with both lines, a red Try Again below it, Import Preset in the panel's head. No sideways scrolling: `document.documentElement.scrollWidth <= clientWidth` |
 | W6 | The list has failed, a name and a label are typed. Reach Try Again with Tab and press Enter. Then `honest()`, press Enter again. Repeat with a slow list: `window.fetch = async (to, o) => { if (to === "/api/presets") await new Promise((r) => setTimeout(r, 4000)); return realFetch(to, o); }`, and within the 4 seconds click into Preset Name and type | After the failure the focus is on the new Try Again, after the success on the heading Saved presets. Both texts stay. With the slow list "loading…" takes the place of the box and the button, Preset Name keeps the focus and the cursor, and no letter is lost |
 | W7 | Announcements. No screen reader is needed. Run `window.alerts = []; new MutationObserver((all) => all.forEach((m) => m.addedNodes.forEach((n) => { for (const e of n.nodeType === 1 ? [n, ...n.querySelectorAll("*")] : []) if (e.getAttribute("role") === "alert" && e.isConnected) alerts.push(e.textContent); }))).observe(document.body, { childList: true, subtree: true })`. With the failing list of W5 open the Presets tab from the menu, then press Try Again. Read `alerts` and the page structure (`read_page`) | `alerts` has the box twice, each "Could not load the presets" and the reason: once on opening, once more after Try Again. In the structure it is an alert |

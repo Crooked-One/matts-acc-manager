@@ -182,7 +182,7 @@ def f11(b):
     for name, label in LABELS.items():
         b.open(name)
         b.save()
-        b.t(f"{label}: saved, no dialog, no question", ["Saved ✓", [f"{name} saved", "ok"], 0, []], [b.beside(), b.toast(), b.dialog().count(), b.questions])
+        b.t(f"{label}: saved, no dialog, no question", [GOES_LIVE, [f"{name} saved", "ok"], 0, []], [b.beside(), b.toast(), b.dialog().count(), b.questions])
 
 
 @step("F12", "Settings deleted in Advanced JSON")
@@ -215,7 +215,7 @@ def f12(b):
     b.save()
     b.t("with maxConnections: the question names only lanDiscovery", ["Save Network?", GOES, "1 setting: lanDiscovery"], b.texts())
     b.agree()
-    b.t("saved", [0, "Saved ✓", ["configuration saved", "ok"]], [b.dialog().count(), b.beside(), b.toast()])
+    b.t("saved", [0, GOES_LIVE, ["configuration saved", "ok"]], [b.dialog().count(), b.beside(), b.toast()])
     b.t("the file", {k: v for k, v in LIVE["configuration"].items() if k != "lanDiscovery"}, b.read("configuration"))
 
 

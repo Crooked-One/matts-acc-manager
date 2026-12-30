@@ -94,7 +94,7 @@ def w6(b):
     b.page.keyboard.type("ger")
     b.t("typing ger finds Germany", "Germany", b.shown(nation))
     b.save()
-    b.t("saved", "Saved ✓", b.beside())
+    b.t("saved", GOES_LIVE, b.beside())
     b.open("entrylist")
     b.t("after the reload: Off, ticked, Germany", ["Off", True, "Germany"],
         [b.shown(model), override.is_checked(), b.shown(nation)])
@@ -169,7 +169,7 @@ def w9(b):
     b.t("the words can be seen", {True}, {f.evaluate("(e) => e.matches(':placeholder-shown')") for f in fields.values()})
     fields["hour"].fill("12")
     b.save()
-    b.t("saved", "Saved ✓", b.beside())
+    b.t("saved", GOES_LIVE, b.beside())
     b.open("event")
     b.t("after the reload only the hour is set", [["12", "not set"], ["", "not set"], ["", "not set"]], look())
     b.t("and in the file", {"sessionType": "P", "futureKey": [1], "hourOfDay": 12}, b.read("event")["sessions"][0])

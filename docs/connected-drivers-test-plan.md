@@ -2,6 +2,8 @@
 
 For an AI agent checking an implementation of [connected-drivers-design.md](connected-drivers-design.md) ([issue #51](https://github.com/Crooked-One/matts-acc-manager/issues/51)). "§" refers to its sections, "UX" to [connected-drivers-ux.md](connected-drivers-ux.md), whose texts and list of what must not change (R1 to R13) are the specification.
 
+**Changed by issues #36 and #52** ([settings-not-live-ux.md](settings-not-live-ux.md) 6.1): the status texts are in title case, and "Status Unavailable" has a light instead of ⚠. The other line of the status block is tested in [settings-not-live-test-plan.md](settings-not-live-test-plan.md).
+
 The feature in two sentences: the Dashboard lists who is on the server now, read from the output of the game container, which needs `--tty`. When the app cannot know, the page says so and shows neither names nor a number.
 
 ## 1. Start and stop the test copy
@@ -72,7 +74,7 @@ game("leave", 0); await later(10);
 t("A5 the first one leaves", [[DOE], "1 more connection without a driver name", LIVE(2)], [rows(), rest(), online()]);
 game("leave", 2); game("leave", 1); await later(10);
 t("A6 everyone has left", [[], SAYS.nobody, LIVE(0)], [rows(), panel(), online()]);
-t("A7 the status lines", ["qa-fake-acc-server: running", "server running"], lines());
+t("A7 the status lines", ["qa-fake-acc-server: Running", "Server Running"], lines());
 JS
 python3 docs/qa_server.py game join "Jane Doe" 64 36 >/dev/null
 QA_QUIET=1 python3 docs/qa_server.py restart >/dev/null
@@ -85,7 +87,7 @@ t("A10 Restart says what it did", "restart sent to game container", $("#toast").
 await later(10);
 t("A10 nobody from before the restart", [[], SAYS.nobody, LIVE(0), 1], [rows(), panel(), online(), posts()]);
 button($("#tab-dashboard"), "Stop").click(); await settle(); await later(10);
-t("A11 stopped", [SAYS.stopped, ["0", "server not running"], ["qa-fake-acc-server: exited", "server stopped"]], [panel(), online(), lines()]);
+t("A11 stopped", [SAYS.stopped, ["0", "Server Not Running"], ["qa-fake-acc-server: Exited", "Server Stopped"]], [panel(), online(), lines()]);
 button($("#tab-dashboard"), "Start").click(); await settle(); await later(10);
 t("A12 started", [SAYS.nobody, LIVE(0)], [panel(), online()]);
 game("create", "off"); await later(10);
@@ -104,26 +106,26 @@ const state = (id, text, number, status) => t(`${id}: panel, card and status lin
 const docker = (more) => ({ ...BOX, ...more });
 await begin(are(0));
 state("B1 nobody", SAYS.nobody, LIVE(0), RUNNING);
-for (const word of ["exited", "created", "paused", "restarting", "dead"]) {
+for (const [word, shown] of [["exited", "Exited"], ["created", "Created"], ["paused", "Paused"], ["restarting", "Restarting"], ["dead", "Dead"]]) {
   await now({ state: "stopped", docker: docker({ status: word, running: ["paused", "restarting"].includes(word) }) });
-  state(`B2 ${word}`, SAYS.stopped, ["0", "server not running"], [`game: ${word}`, "server stopped"]);
+  state(`B2 ${word}`, SAYS.stopped, ["0", "Server Not Running"], [`game: ${shown}`, "Server Stopped"]);
 }
 await now({ state: "no-tty", docker: BOX });
 state("B3 no --tty", SAYS.setup, NEEDS_SETUP, RUNNING);
 await longAgo({ state: "unreachable", docker: { ok: false, error: "container “game” not found" } });
-state("B4 container not found", SAYS.unreachable, UNKNOWN, ["container “game” not found", "status unknown"]);
+state("B4 container not found", SAYS.unreachable, UNKNOWN, ["container “game” not found", "Status Unknown"]);
 await longAgo({ state: "unreachable", docker: { ok: false, error: "docker socket not found at /x", hint: "mount it" } });
-state("B4 no socket, with the hint", SAYS.unreachable, UNKNOWN, ["docker socket not found at /x — mount it", "status unknown"]);
+state("B4 no socket, with the hint", SAYS.unreachable, UNKNOWN, ["docker socket not found at /x — mount it", "Status Unknown"]);
 await longAgo({ state: "unreadable", docker: BOX });
 state("B5 output cannot be read", SAYS.unreadable, UNKNOWN, RUNNING);
 await longAgo({ state: "checking", docker: BOX });
 t("B6 the first reading takes long", [SAYS.checking, CHECKING], [panel(), online()]);
 await longAgo(FAILED);
-state("B7 no answer from the app", SAYS.noAnswer, UNKNOWN, ["⚠ Failed to fetch", "⚠ status unavailable"]);
+state("B7 no answer from the app", SAYS.noAnswer, UNKNOWN, ["⚠ Failed to fetch", "Status Unavailable"]);
 await longAgo(500);
 t("B7 an error of the app", [SAYS.noAnswer, UNKNOWN], [panel(), online()]);
 await now(401);
-state("B8 signed out, at once", SAYS.signedOut, UNKNOWN, ["status unknown", "status unknown"]);
+state("B8 signed out, at once", SAYS.signedOut, UNKNOWN, ["Status Unknown", "Status Unknown"]);
 t("B8 with a button", ["Sign In"], buttons());
 await now(are(1, JANE));
 state("B9 and back", "Jane Doe#64Ford Mustang GT3", LIVE(1), RUNNING);
@@ -141,7 +143,7 @@ await row("unreadable name", driver("?? ????"), ["?? ????", "#64", "Ford Mustang
 const HTML = "<img src=x onerror=window.PWN=1>";
 await row("HTML is only text", driver(HTML), [HTML, "#64", "Ford Mustang GT3"]);
 await now({ ...are(1, JANE), docker: docker({ container: HTML }) });
-t("B10 HTML as the name of the container is only text", [`${HTML}: running`, 0], [lines()[0], document.querySelectorAll("img").length]);
+t("B10 HTML as the name of the container is only text", [`${HTML}: Running`, 0], [lines()[0], document.querySelectorAll("img").length]);
 await now(are(2, JANE, JANE));
 t("B11 the same name twice", ["Jane Doe", "Jane Doe"], names());
 const connections = async (clients, drivers, expected) => { await now(are(clients, ...drivers)); t(`B12 ${clients} connections, ${drivers.length} names`, [drivers.length, expected, LIVE(clients)], [rows().length, rest(), online()]); };
@@ -328,7 +330,7 @@ mode none
 cat docs/qa_fixtures/connected_drivers.js - <<'JS' | node docs/qa_page.js
 await later(20);
 t("E9 without the Docker socket: only who is online is missing", [SAYS.unreachable, UNKNOWN], [panel(), online()]);
-t("E9 the reason under Game container and in the sidebar, as before", [true, true, "status unknown"],
+t("E9 the reason under Game container and in the sidebar, as before", [true, true, "Status Unknown"],
   [lines()[0].startsWith("docker socket not found at "), lines()[0].endsWith(" — mount /var/run/docker.sock into the manager container to enable control"), lines()[1]]);
 t("E10 the other cards", [["Monza", "24°C · rain"], ["LIVE-server-name", "GT4"], ["1", "view in Results tab"]], ["Track", "Server", "Results Collected"].map(card));
 t("E10 server log, activity, health and results are still there", [true, true, "healthy", "260101_200000_R.json"],
@@ -379,12 +381,23 @@ PY
 
 ## 4. Browser tests
 
-Only what the command line cannot show. Run `python3 docs/qa_server.py reset connected_drivers`, open the test copy, sign in, and keep the Browser pane visible: in the background the page pauses, as it should. Compare with the wireframes in UX 3 and, if it is there, the mock-up `.claude/run/ux-mockup.html`.
+Only what the command line cannot show.
+
+### M. In a real browser
+
+A script does W2 (each state with its texts and lights) and W13 (the four buttons, with a driver online), in about two minutes. They are in [connected_drivers.py](qa_steps/connected_drivers.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py connected_drivers W2`) and look at `.qa/shots/FAIL-W2.png`.
+
+```sh
+python3 docs/qa_server.py reset connected_drivers && python3 docs/qa_browser.py connected_drivers
+```
+
+### By hand
+
+Run `python3 docs/qa_server.py reset connected_drivers`, open the test copy, sign in, and keep the Browser pane visible: in the background the page pauses, as it should. Compare with the wireframes in UX 3 and, if it is there, the mock-up `.claude/run/ux-mockup.html`.
 
 | ID | Do this | Expected |
 | --- | --- | --- |
 | W1 | Look at the Dashboard without touching it. `game join "Jane Doe" 64 36`, then `game connect`, then `game leave 0`, each 10 seconds apart | Each shows within 10 seconds, without a reload: the row, the line about the connection, and the row gone. The card always has the number that fits. No flicker and no scrolling |
-| W2 | Each state in turn: `game status paused`, `game status running`, `game create off`, `game create on`; `docker none`, `docker no-output` and `docker ok`, each for 25 seconds; `stop`, then `start` | The texts of UX 5.1, with the look of the mock-up. After `docker ...` the old list stays for up to 15 seconds. The dot under Game container and in the sidebar has the colour that fits, and no state is told by colour alone. After `start` the page carries on by itself |
 | W3 | Reload the page with `docker hang` | "Checking who is online…" at first. The other panels fill at once |
 | W4 | Two drivers online. Mark a part of a name with the mouse and wait 12 seconds. The same with the number on the card, and once with auto-refresh ticked for the name | It stays marked over two updates. (With auto-refresh, text in Server log and Recent activity loses its mark, as before) |
 | W5 | Scroll down to Server log. Let drivers join and leave | The page does not scroll by itself |
@@ -395,9 +408,8 @@ Only what the command line cannot show. Run `python3 docs/qa_server.py reset con
 | W10 | In Race Weekend change Ambient Temperature without saving. Go to the Dashboard. End the session: open `/logout` in a second browser tab. Wait 10 seconds | "You are signed out. …" with **Sign In**. The page has not left. Sign In opens `/login` in a new browser tab. Sign in there and return: the list is back, and the temperature in Race Weekend is still the changed one |
 | W11 | 375 px wide (`resize_window`, preset mobile, then reload), then 320 px. Driver with `game join "$(printf 'W%.0s' {1..70})" 64 36`, and one with a long name with spaces. Then the setup steps, open, and the signed-out state | `document.documentElement.scrollWidth <= clientWidth`. The whole name can be read, on several lines. **Show Setup Steps** and **Sign In** are at least 44 px high. Reset the size afterwards |
 | W12 | Desktop width: the same two names, and the steps open | As in the mock-up. The steps are easy to read, and their commands stand out |
-| W13 | Dashboard: Stop, Start, Restart, and Restart Server in the sidebar, with a driver online | The same messages as before. The panel and both status lines follow within 10 seconds, and nobody from before is listed |
 | W14 | View `README.md` rendered, for example with `gh markdown-preview` or on the branch on GitHub | The section "Show who is online" reads well, and the links jump to it. If there is no such view, NOT RUN |
-| W15 | Read the console messages | No errors, apart from failed requests in W2, W3 and W10 |
+| W15 | Read the console messages | No errors, apart from failed requests in W3 and W10 |
 
 ## 5. What this plan cannot cover
 

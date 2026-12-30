@@ -69,7 +69,7 @@ def w4(b):
     b.t("10.5 is still in the field, nothing written", ["10.5", before], [hour.input_value(), b.read("event")])
     hour.fill("10")
     b.save()
-    b.t("10 is saved", ["Saved ✓", 10], [b.beside(), b.read("event")["sessions"][0]["hourOfDay"]])
+    b.t("10 is saved", [GOES_LIVE, 10], [b.beside(), b.read("event")["sessions"][0]["hourOfDay"]])
 
 
 @step("W5", "The lowest ballast")
@@ -79,7 +79,7 @@ def w5(b):
     ballast = b.body('[data-role="ballast"]').first
     ballast.fill("-40")
     b.save()
-    b.t("-40 is saved", ["Saved ✓", -40], [b.beside(), b.read("bop")["entries"][0]["ballastKg"]])
+    b.t("-40 is saved", [GOES_LIVE, -40], [b.beside(), b.read("bop")["entries"][0]["ballastKg"]])
     ballast.press("ArrowUp")
     b.t("the arrows work", "-39", ballast.input_value())
     for _ in range(20):  # a key that is held repeats

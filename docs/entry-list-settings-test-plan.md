@@ -56,9 +56,9 @@ cat docs/qa_fixtures/entry_list_settings.js - <<'JS' | node docs/qa_page.js
 for (const n of ["entrylist", "bop", "event"]) {
   const was = cfg(n);
   await open(n);
-  t(`B1 ${n}: saved`, ["Saved ✓", ""], [await save(n), dialog()]);
+  t(`B1 ${n}: saved`, [GOES_LIVE, ""], [await save(n), dialog()]);
   t(`B1 ${n}: nothing changed`, [], diff(was, cfg(n)));
-  t(`B2 ${n}: saved again without a reload`, ["Saved ✓", ""], [await save(n), dialog()]);
+  t(`B2 ${n}: saved again without a reload`, [GOES_LIVE, ""], [await save(n), dialog()]);
   t(`B2 ${n}: nothing changed`, text(was), text(cfg(n)));
   await open(n); await save(n);
   t(`B3 ${n}: saved again after a reload`, text(was), text(cfg(n)));
@@ -84,14 +84,14 @@ r = await pass("entrylist", list({ drivers: [{}] }), () => {
   t("C1 missing car settings", ["", "(not set)", "0", "0", "", "", "Default (On)", false, false], sees(cards()[0], ...CAR));
   t("C1 missing driver settings", ["", "", "", "", "(not set)", "(not set)"], sees(driverRows(cards()[0])[0], ...DRIVER));
 });
-t("C1 stay missing", ["Saved ✓", text({ drivers: [{}] })], [r.state, text(r.now.entries[0])]);
+t("C1 stay missing", [GOES_LIVE, text({ drivers: [{}] })], [r.state, text(r.now.entries[0])]);
 r = await pass("event", weekend({ sessionType: "P" }), () => {
   t("C1 missing session settings", ["Practice", "(not set)", "", "", ""], sees(sessionRows()[0], "type", "day", "hour", "dur", "mul"));
   t("C1 number fields say so", ["not set", "not set", "not set"], ["hour", "dur", "mul"].map((k) => field(sessionRows()[0], k).getAttribute("placeholder")));
 });
-t("C1 stay missing in a session", ["Saved ✓", [{ sessionType: "P" }]], [r.state, r.now.sessions]);
+t("C1 stay missing in a session", [GOES_LIVE, [{ sessionType: "P" }]], [r.state, r.now.sessions]);
 r = await pass("bop", { entries: [{ track: "spa" }] }, () => t("C1 missing BoP settings", ["(not set)", "0", "0"], sees(bopRows()[0], "car", "ballast", "restrictor")));
-t("C1 stay missing in a BoP row", ["Saved ✓", [{ track: "spa" }]], [r.state, r.now.entries]);
+t("C1 stay missing in a BoP row", [GOES_LIVE, [{ track: "spa" }]], [r.state, r.now.entries]);
 
 // null counts as missing: the key goes, where the form has a field. Without a field it stays.
 const nulls = (keys) => Object.fromEntries(keys.map((k) => [k, null]));
@@ -177,7 +177,7 @@ for (const [role, key, value] of NUMBERS) {
   r = await pass("event", weekend(P), () => set(sessionRows()[0], role, ""));
   t(`C10 ${key} emptied: refused, named, file kept`, ["⚠ Not Saved", only(key), [P], ""], [r.state, named(r.said, 1), r.now.sessions, see(field(sessionRows()[0], role))]);
   set(sessionRows()[0], role, value);
-  t(`C10 ${key} corrected: saved`, ["Saved ✓", "", [{ ...P, [key]: Number(value) }]], [await save("event"), dialog(), cfg("event").sessions]);
+  t(`C10 ${key} corrected: saved`, [GOES_LIVE, "", [{ ...P, [key]: Number(value) }]], [await save("event"), dialog(), cfg("event").sessions]);
 
   r = await pass("event", weekend(P), () => { addTo("event", "+ Add Session"); set(sessionRows()[1], role, ""); });
   t(`C11 ${key} emptied in a new row: refused, named, file kept`, ["⚠ Not Saved", only(key), [P]], [r.state, named(r.said, 2), r.now.sessions]);
@@ -188,7 +188,7 @@ for (const [role, key, value] of NUMBERS) {
   t(`C12 missing ${key} typed and emptied: refused, file kept`, ["⚠ Not Saved", only(key), [without]], [r.state, named(r.said, 1), r.now.sessions]);
 }
 r = await pass("event", weekend(P), () => { set(sessionRows()[0], "hour", "0"); set(sessionRows()[0], "mul", "0"); });
-t("C13 a typed 0 is saved", ["Saved ✓", [{ ...P, hourOfDay: 0, timeMultiplier: 0 }]], [r.state, r.now.sessions]);
+t("C13 a typed 0 is saved", [GOES_LIVE, [{ ...P, hourOfDay: 0, timeMultiplier: 0 }]], [r.state, r.now.sessions]);
 
 // An emptied field stays empty through Advanced JSON and back.
 await pass("event", weekend(P), () => {
@@ -346,7 +346,7 @@ let r = await pass("entrylist", minus, () => {
   t("F1 not offered to another car", false, field(cards()[1], "customModel") ? labels(field(cards()[1], "customModel")).some((l) => l.includes("-1")) : "no such field");
   button(cards()[1], "Remove This Car").click();
 });
-t("F2 saved unedited", ["Saved ✓", "", []], [r.state, r.said, diff(minus, r.now)]);
+t("F2 saved unedited", [GOES_LIVE, "", []], [r.state, r.said, diff(minus, r.now)]);
 await save("entrylist");
 t("F2 saved again", [], diff(minus, cfg("entrylist")));
 set(cards()[0], "customModel", "On"); await save("entrylist"); set(cards()[0], "customModel", "-1 (Custom Value)"); await save("entrylist");
@@ -387,7 +387,7 @@ t("G4 new row: blank, name, ID, spaces as ID, blank, nationality, blank, categor
 const old = driverRows(card)[0];
 set(old, "playerID", ""); const cleared = warned(old); set(old, "playerID", "S3");
 t("G5 an existing driver: cleared, and typed again", [true, false], [cleared, warned(old)]);
-t("G6 it never blocks a save", ["Saved ✓", { playerID: "", driverCategory: 2 }], [await save("entrylist"), cfg("entrylist").entries[2].drivers[1]]);
+t("G6 it never blocks a save", [GOES_LIVE, { playerID: "", driverCategory: 2 }], [await save("entrylist"), cfg("entrylist").entries[2].drivers[1]]);
 JS
 ```
 
@@ -421,7 +421,7 @@ const exported = async (slug) => (await fetch(`/api/presets/${slug}/export`)).te
 // 1. Save each form, with one new value of each new field.
 await open("entrylist");
 set(cards()[2], "overrideInfo", true); set(cards()[2], "customModel", "On"); set(driverRows(cards()[2])[0], "nationality", "Germany");
-t("H1 the forms save", ["Saved ✓", "Saved ✓", "Saved ✓"], [await save("entrylist"), (await open("bop"), await save("bop")), (await open("event"), await save("event"))]);
+t("H1 the forms save", [GOES_LIVE, GOES_LIVE, GOES_LIVE], [await save("entrylist"), (await open("bop"), await save("bop")), (await open("event"), await save("event"))]);
 const NAMES = ["entrylist", "bop", "event"], was = Object.fromEntries(NAMES.map((n) => [n, cfg(n)]));
 t("H1 with the new values", [1, 1, 2], [was.entrylist.entries[2].overrideDriverInfo, was.entrylist.entries[2].overrideCarModelForCustomCar, was.entrylist.entries[2].drivers[0].nationality]);
 const cleared = { ...was.entrylist, entries: was.entrylist.entries.map((e) => ({ ...e, isServerAdmin: 0 })) };
@@ -475,7 +475,7 @@ for (const [n, change] of [["entrylist", (d) => { d.entries[0].futureKey = "edit
   const body = await open(n), want = cfg(n);
   change(want);
   button(body, "Advanced JSON").click(); edit(body.querySelector("textarea.editor"), JSON.stringify(want));
-  t(`I1 ${n}: Advanced JSON saved`, "Saved ✓", await save(n));
+  t(`I1 ${n}: Advanced JSON saved`, GOES_LIVE, await save(n));
   button(body, "Form").click(); await save(n);
   t(`I1 ${n}: a form save after it undoes nothing`, text(want), text(cfg(n)));
 }

@@ -99,6 +99,8 @@ const JSON_POST = (value) => ({ method: "POST", headers: { "Content-Type": "appl
 const passwordIs = async (p) => (await realFetch("/api/auth/password", JSON_POST({ current_password: p, new_password: p, confirm_password: p }))).ok;
 const passwordFields = () => body("account").querySelectorAll('input[type="password"]');
 const typePasswords = (now, next) => { const f = passwordFields(); edit(f[0], now); edit(f[1], next); edit(f[2], next); };
+/* Whether the page asked how the game server is after the request to Docker that it sent since `from`. */
+const askedAfterwards = (from) => { const sent = requests.slice(from); return sent.slice(sent.indexOf("POST /api/docker") + 1).some((r) => ["GET /api/live/status", "GET /api/live/drivers"].includes(r)); };
 const dockerDid = (action) => disk(".qa/docker.log").split("\n").filter((l) => l.endsWith("/" + action)).length;
 /* `prepare` returns { act, done, path } where done() is true if the server has carried the change out.
    `want` is what message() must be, `beside` the text beside the button. */
