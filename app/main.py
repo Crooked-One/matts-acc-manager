@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -42,6 +43,7 @@ from .preset_transfer import (
     FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN,
     build_export, clean_text, parse_import,
 )
+from .safe_files import CHANGED, UNKNOWN, WriteFailed
 
 APP_VERSION = "0.3.2"
 
@@ -200,6 +202,14 @@ def _refused(e: ConfigProblems, message: str) -> HTTPException:
     """422 whose detail lists the problems. The page shows them in one dialog."""
     return HTTPException(422, {"message": message, "problems": e.problems[:MAX_PROBLEMS],
                                "count": len(e.problems)})
+
+
+def _disk_refused(e: WriteFailed, message: str = "", **more: Any) -> HTTPException:
+    """The answer when the disk refused a file. 422 only if every file is certain to be as before:
+    the page then keeps all edits, also a page from before this answer existed. The reason is in
+    the container log. The answer has file names, but no paths and no settings."""
+    return HTTPException(422 if e.unchanged else 500, {"message": message or str(e), "disk": {
+        "unchanged": e.unchanged, "existed": e.existed, "advice": e.advice, **more}})
 
 
 def _user(request: Request) -> str:
@@ -404,6 +414,9 @@ def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any
             "state": e.state, "version": e.version, "settings": e.settings}}) from e
     except ConfigProblems as e:
         raise _refused(e, "Nothing was saved. Fix these settings and save again.") from e
+    except WriteFailed as e:
+        activity.record("could not save config", detail=f"{name} ({e.words})", user=_user(request))
+        raise _disk_refused(e, version=e.version) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
     activity.record("saved config", detail=name, user=_user(request))
@@ -477,9 +490,17 @@ def presets_export(name: str, request: Request):
     )
 
 
-def _import_preset(file: UploadFile, name: str, label: str, overwrite: bool, *, save: bool) -> dict:
-    """Check an uploaded portable file and its name, and store it as a preset if `save` is set.
-    One function for both, so that the import accepts whatever the check accepted."""
+def _store_preset(preset: dict[str, Any], user: str) -> dict[str, Any]:
+    try:
+        return presets.save(preset)
+    except WriteFailed as e:
+        activity.record("could not save preset", detail=f"{slugify(preset['name'])} ({e.words})", user=user)
+        raise _disk_refused(e) from e
+
+
+def _import_preset(file: UploadFile, name: str, label: str, overwrite: bool, *, save_as: str | None) -> dict:
+    """Check an uploaded portable file and its name, and store it as a preset for the user
+    `save_as`, if given. One function for both, so that the import accepts whatever the check accepted."""
     try:
         name = clean_text(name, "Preset Name", MAX_NAME_LEN)
         label = clean_text(label, "Display Label", MAX_LABEL_LEN) or name
@@ -489,8 +510,8 @@ def _import_preset(file: UploadFile, name: str, label: str, overwrite: bool, *, 
         replacing = presets.exists(name)
         if replacing and not overwrite:
             raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
-        if save:
-            presets.save({"name": name, "label": label, "configs": configs})
+        if save_as:
+            _store_preset({"name": name, "label": label, "configs": configs}, save_as)
     except ConfigProblems as e:
         raise _refused(e, "The preset was not imported. Some settings in the file are not valid.") from e
     except ValueError as e:
@@ -509,7 +530,7 @@ def presets_import_check(
     overwrite: bool = Form(False),
 ):
     """The answer an import would get, without saving anything."""
-    return _import_preset(file, name, label, overwrite, save=False)
+    return _import_preset(file, name, label, overwrite, save_as=None)
 
 
 @app.post("/api/presets/import")
@@ -521,7 +542,7 @@ def presets_import(
     overwrite: bool = Form(False),
 ):
     """Save an uploaded portable file as a preset. Never touches the live config."""
-    result = _import_preset(file, name, label, overwrite, save=True)
+    result = _import_preset(file, name, label, overwrite, save_as=_user(request))
     activity.record("imported preset", detail=result["name"], user=_user(request))
     return result
 
@@ -533,7 +554,7 @@ def _save_preset(body: PresetBody, action: str, request: Request, overwrite: boo
         replacing = bool(name) and presets.exists(name)  # an empty name is for save() to refuse
         if replacing and not overwrite:
             raise HTTPException(409, f"A preset named “{slugify(name)}” already exists")
-        result = presets.save({"name": name, "label": label, "configs": body.configs})
+        result = _store_preset({"name": name, "label": label, "configs": body.configs}, _user(request))
     except ConfigProblems as e:
         raise _refused(e, "The preset was not saved. Fix these settings in their tabs and save again.") from e
     except ValueError as e:
@@ -560,6 +581,18 @@ def presets_delete(name: str, request: Request):
         raise HTTPException(404, str(e)) from e
     activity.record("deleted preset", detail=name, user=_user(request))
     return result
+
+
+def _apply_failed(e: WriteFailed, title: Any, user: str) -> HTTPException:
+    if e.unchanged:
+        activity.record("could not apply preset", detail=f"{title} ({e.words}, nothing changed)", user=user)
+        return _disk_refused(e)
+    listed = [f"{word}: {', '.join(found)}" for word, state in (("changed", CHANGED), ("not known", UNKNOWN))
+              if (found := [section for section, s in e.states.items() if s == state])]
+    activity.record("partly applied preset", detail=f"{title} ({', '.join([e.words, *listed])})", user=user)
+    # Goes into the first sentence. The full stop in "event.json" is not the end of one.
+    message = re.sub(r"\.(?= |$)", ", and not all old files could be put back.", str(e), count=1)
+    return _disk_refused(e, message, sections=e.states)
 
 
 @app.post("/api/presets/{name}/apply")
@@ -595,7 +628,10 @@ def presets_apply(name: str, request: Request):
         if problems:
             raise _refused(ConfigProblems(problems), "No changes were made. Fix these current settings in "
                            "their tabs, then apply the preset again.")
-        store.write_many(merged)
+        try:
+            store.write_many(merged)
+        except WriteFailed as e:
+            raise _apply_failed(e, preset.get("name") or name, _user(request)) from e
     applied = list(merged)
     activity.record(
         "applied preset",

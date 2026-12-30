@@ -108,6 +108,11 @@ async function loadPresets() {
       loadPresets();
     } catch (e) {
       if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
+      else if (e.disk?.unchanged) {
+        showDiskError("Preset not saved", [
+          `${e.message} Nothing was saved${e.disk.existed ? ", and the old preset is unchanged" : ""}.`,
+          `${e.disk.advice}, then save again.`], saveBtn);
+      }
       else toast("Save failed: " + e.message, "err");
     } finally {
       saveBtn.disabled = false;
@@ -169,7 +174,7 @@ async function loadPresets() {
         onclick: () => exportPreset(p),
       }, "Export"));
     }
-    actions.appendChild(el("button", { class: "small primary", onclick: () => applyPreset(p) }, "Apply"));
+    actions.appendChild(el("button", { class: "small primary", onclick: (ev) => applyPreset(p, ev.target) }, "Apply"));
     actions.appendChild(el("button", { class: "small danger", onclick: () => deletePreset(p) }, "Delete"));
     card.append(info, actions);
     listPanel.appendChild(card);
@@ -184,10 +189,11 @@ function reloadConfigTabs() {
   if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
 }
 
-/* Apply on a preset's card. */
-function applyPreset(p) {
+/* Apply on a preset's card. `button` gets the focus afterwards: not every browser gives it to a
+   button that is clicked, and then the dialog cannot return it. */
+function applyPreset(p, button) {
   const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "import-title" });
-  guardDialog(dialog, () => dialog.remove());
+  guardDialog(dialog, () => { dialog.remove(); button?.focus({ preventScroll: true }); });
   document.body.appendChild(dialog);
   return openApplyQuestion(dialog, {
     label: presetTitle(p),
@@ -285,6 +291,7 @@ async function openApplyQuestion(dialog, job) {
     title.textContent = result.title;
     dialog.replaceChildren(title, el("p", { class: "dialog-error", role: "alert" }, result.text),
       ...(result.err?.problems ? [problemList(result.err.problems, result.err.count)] : []),
+      ...(result.more || []),
       el("div", { class: "dialog-actions" }, closeBtn));
     closeBtn.focus();
   } }, label);
@@ -316,7 +323,8 @@ async function openApplyQuestion(dialog, job) {
 
 /* Save (import only), apply, restart: each step only after the one before it worked. `stopped`:
    the server was not running when the question was asked. Returns
-   { done: message }, { notSaved: error }, or { title, text, err } to show in the dialog. */
+   { done: message }, { notSaved: error }, or { title, text, err, more } to show in the dialog, where
+   `more` are elements below the text. */
 async function usePreset(job, apply, restart, stopped) {
   if (job.save) {
     try { await job.save(); } catch (e) { return { notSaved: e }; }
@@ -329,14 +337,28 @@ async function usePreset(job, apply, restart, stopped) {
     res = await api(`${job.url}/apply`, { method: "POST" });
   } catch (e) {
     const reason = e.status === 404 ? "The preset no longer exists" : e.message;
-    // Every answer below 500 is given before the first file is written, so the tabs keep their edits.
+    // Every answer below 500 means that no file changed, so the tabs keep their edits.
     if (e.status < 500) {
+      const unsaved = unsavedTabs();
       return { title: "Preset not applied", err: e,
+        more: e.disk ? [el("p", {}, `${job.save ? "The preset is in your list. " : ""}${e.disk.advice}, then apply ${job.save ? "it there" : "the preset again"}.`
+          + (unsaved.length ? ` Your unsaved changes in ${unsaved.join(", ")} are still there.` : ""))] : [],
         text: `${job.save ? "The preset was imported, but it was not applied. " : ""}${sentence(reason)}${e.problems ? "" : " No changes were made."} The server was not restarted.` };
     }
-    // Anything else, such as a disk error or a lost connection, can come after some or all of the
-    // files were written. An open tab must not save its old values over them.
+    // After anything else, such as a lost connection, some or all of the files can be new. An open
+    // tab must not save its old values over them.
     reloadConfigTabs();
+    const found = e.disk?.sections;
+    if (found) {
+      const says = { changed: "has the preset's settings", unchanged: "not changed" };
+      return { title: "Preset only partly applied",
+        text: `${job.save ? "The preset was imported, but only partly applied. " : ""}${e.message} The server was not restarted.`,
+        more: [
+          el("ul", { class: "problem-list" }, ...CONFIG_TABS.filter((t) => t.file in found).map((t) =>
+            el("li", {}, `${sectionLabel(t.file)}: ${says[found[t.file]] || "not known. Check it in its tab."}`))),
+          el("p", { class: "dialog-warning" }, "⚠ Do not restart the server yet. It would start with a mix of old and new settings."),
+          el("p", {}, `${e.disk.advice}, then apply the preset again. The old files are in cfg-backups.`)] };
+    }
     return { title: "Apply failed",
       text: `${job.save ? "The preset was imported, but applying it failed" : "Applying the preset failed"}: ${sentence(reason)} Some settings may already have changed. Check them in their tabs. The server was not restarted.` };
   }
@@ -542,7 +564,8 @@ function openImportDialog(existingSlugs) {
           dialog.classList.remove("apply-dialog");
           dialog.replaceChildren(...form);
           const refused = e.status < 500;
-          failed(e, refused ? " Nothing was saved or applied."
+          failed(e, refused && e.disk ? ` Nothing was saved or applied, and the server was not restarted. ${e.disk.advice}, then import again.`
+            : refused ? " Nothing was saved or applied."
             : " The preset may have been saved. Nothing was applied and the server was not restarted.");
           if (!refused) loadPresets();
         },

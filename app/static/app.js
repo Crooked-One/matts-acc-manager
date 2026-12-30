@@ -234,7 +234,8 @@ async function api(path, opts = {}, withVersion = false) {
 }
 
 /* Turn an error answer into an Error. A detail object carries a problem list, an unreadable file,
-   or what was changed in the file since it was loaded. */
+   what was changed in the file since it was loaded, or what a failed write left behind: `disk` with
+   unchanged, existed, advice and, after a failed save or apply, version or sections. */
 function apiError(status, body) {
   const d = body.detail;
   const obj = d && typeof d === "object" && !Array.isArray(d) ? d : null;
@@ -245,6 +246,7 @@ function apiError(status, body) {
   err.count = obj?.count || 0;
   err.unreadable = obj?.unreadable || null;
   err.changed = obj?.changed || null;
+  err.disk = obj?.disk || null;
   return err;
 }
 
@@ -275,6 +277,21 @@ function showProblems(title, err, footer = "", label = sectionLabel) {
     footer ? el("p", { class: "muted" }, footer) : null,
     el("div", { class: "dialog-actions" }, closeBtn));
   dialog.addEventListener("close", () => dialog.remove());
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  closeBtn.focus();
+}
+
+/* Modal dialog after a save that the disk refused, one paragraph per text. `back` is the button that
+   started it: it was disabled or locked meanwhile, so the browser cannot return the focus by itself. */
+function showDiskError(title, texts, back) {
+  // detail > 1: the second click of a double click on that button.
+  const closeBtn = el("button", { type: "button", class: "primary", onclick: (ev) => { if (!(ev.detail > 1)) dialog.close(); } }, "Close");
+  const dialog = el("dialog", { class: "import-dialog", "aria-labelledby": "disk-error-title", "aria-describedby": "disk-error-text" },
+    el("h2", { id: "disk-error-title" }, title),
+    ...texts.map((text, i) => el("p", i ? {} : { id: "disk-error-text" }, text)),
+    el("div", { class: "dialog-actions" }, closeBtn));
+  dialog.addEventListener("close", () => { dialog.remove(); back.focus({ preventScroll: true }); });
   document.body.appendChild(dialog);
   dialog.showModal();
   closeBtn.focus();
@@ -656,10 +673,18 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
   };
 
   const saveFailed = (e, inJson) => {
-    if (e.problems) {
+    const kept = inJson ? "Your text is still in the editor." : "Your changes are still in the form.";
+    if (e.disk) {
       state.textContent = "⚠ not saved";
-      showProblems("Not saved", e,
-        inJson ? "Your text is still in the editor." : "Your changes are still in the form.", configLabel);
+      if (e.disk.version) version = e.disk.version; // the file as this save left it: nobody else changed it
+      showDiskError(...(e.disk.unchanged
+        ? ["Not saved", [`${e.message} Nothing was saved${e.disk.existed ? ", and the old file is unchanged" : ""}.`,
+          `${kept} ${e.disk.advice}, then save again.`]]
+        : ["Save failed", [`${e.message} The old file could not be put back and may be damaged.`,
+          `${kept} Keep this tab open. ${e.disk.advice}, then save again. A copy of the old file is in cfg-backups.`]]), saveBtn);
+    } else if (e.problems) {
+      state.textContent = "⚠ not saved";
+      showProblems("Not saved", e, kept, configLabel);
     } else {
       state.textContent = "⚠ " + e.message;
       toast("Save failed: " + e.message, "err");

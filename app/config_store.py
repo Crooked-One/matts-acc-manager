@@ -6,16 +6,17 @@ We also keep a timestamped backup before every write.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
-import shutil
 import threading
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from .config_compare import COMBINED, canonical, combine, compare, same
 from .config_rules import MAX_DEPTH, ConfigProblems, check_file, problem, too_deep, true_false
+from .safe_files import WriteFailed, write_files
 
 # Logical name -> filename in the cfg folder
 CONFIG_FILES: dict[str, str] = {
@@ -144,7 +145,7 @@ class ConfigStore:
         self.cfg_dir = Path(cfg_dir)
         self.backup_dir = self.cfg_dir.parent / "cfg-backups"
         # Held from reading a file until it is written, by everything that writes one: the
-        # routes run in threads. Reentrant, because write_many() and save() call write().
+        # routes run in threads. Reentrant, because save() calls write().
         self.lock = threading.RLock()
 
     # ---------- existence ----------
@@ -227,36 +228,33 @@ class ConfigStore:
         return result
 
     # ---------- write ----------
-    def _backup(self, name: str) -> Path | None:
+    def _backup(self, name: str) -> Path:
+        """Where the next backup of a file goes. write_files() makes it."""
         p = self.path_for(name)
-        if not p.is_file():
-            return None
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
         dest, n = self.backup_dir / f"{p.stem}.{stamp}{p.suffix}", 1
         while dest.exists():  # a second write within this second, or the clock was set back
             n += 1
             dest = self.backup_dir / f"{p.stem}.{stamp}_{n:02}{p.suffix}"  # "_" sorts after "."
-        shutil.copy2(p, dest)
         return dest
 
     def write(self, name: str, data: dict[str, Any], backup: bool = True) -> dict[str, Any]:
-        """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems."""
+        """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems, or
+        WriteFailed when the disk refuses it."""
+        content = self._content(name, data)
+        with self.lock:
+            kept = write_files({name: (self.path_for(name), content)}, self._backup if backup else None)[name]
+        return {"written": str(self.path_for(name)), "bytes": len(content), "backup": str(kept) if kept else None}
+
+    def _content(self, name: str, data: dict[str, Any]) -> bytes:
+        """The settings, checked, as they go into the file."""
         if name not in CONFIG_FILES:
             raise KeyError(f"Unknown config section '{name}'")
         data = without_old_names(name, data)
         problems = self.validate(name, data)
         if problems:
             raise ConfigProblems(problems)
-        p = self.path_for(name)
-        data = true_false(name, data)
-        payload = "\ufeff" + json.dumps(data, indent=2, ensure_ascii=False)
-        with self.lock:
-            backup_path = self._backup(name) if backup else None
-            self.cfg_dir.mkdir(parents=True, exist_ok=True)
-            p.write_bytes(payload.encode("utf-16-le"))
-            size = p.stat().st_size
-        return {"written": str(p), "bytes": size, "backup": str(backup_path) if backup_path else None}
+        return ("\ufeff" + json.dumps(true_false(name, data), indent=2, ensure_ascii=False)).encode("utf-16-le")
 
     def save(self, name: str, data: dict[str, Any], version: str, base: Any, changed: list[str],
              choice: str | None = None, seen: str = "") -> dict[str, Any]:
@@ -271,6 +269,10 @@ class ConfigStore:
 
         The answer has the version of the file as written. Its "corrected" is true if that
         differs from `data`, also only as 1 differs from true: the tab then loads it again.
+
+        WriteFailed has the version of the file too if the disk refused the old content as well.
+        With it the tab can save again without being told that somebody else changed the file. Not
+        after a choice: then there were newer settings, and the next save must ask again.
         """
         sent = data
         if too_deep(data, MAX_DEPTH - 1):  # before anything here goes through it level by level
@@ -297,19 +299,25 @@ class ConfigStore:
                 raise ConfigChanged(live, settings)
             if choice == COMBINED:
                 data = combine(live.settings, data, settings)
-            result = self.write(name, data)
+            try:
+                result = self.write(name, data)
+            except WriteFailed as e:
+                if not e.unchanged and not choice:
+                    with contextlib.suppress(ValueError):  # it cannot even be read
+                        e.version = self._live(name).version
+                raise
             written, version = self.read_with_version(name)
         return {**result, "version": version, "corrected": json.dumps(written) != json.dumps(sent)}
 
     def write_many(self, changes: dict[str, dict[str, Any]]) -> None:
-        """Check every section, then write them all. Raises ConfigProblems before
-        writing anything. A disk error during the writes can still stop partway."""
+        """Check every section, then write all of them or none. Raises ConfigProblems, or
+        WriteFailed, whose states say if some could not be taken back."""
         problems = [p for name, data in changes.items() for p in self.validate(name, data)]
         if problems:
             raise ConfigProblems(problems)
+        contents = {name: (self.path_for(name), self._content(name, data)) for name, data in changes.items()}
         with self.lock:
-            for name, data in changes.items():
-                self.write(name, data)
+            write_files(contents, self._backup)
 
     # ---------- validation: the rules are in config_rules.py ----------
     def validate(self, name: str, data: Any) -> list[dict[str, str]]:
