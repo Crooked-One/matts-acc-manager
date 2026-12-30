@@ -201,6 +201,9 @@ password.
 - **Start/stop/restart buttons fail** — the Docker socket must be mounted, and
   *Game container name* must match your game container's name exactly (as
   shown in the Docker tab, not its image name).
+- **"The app could not tell that this request came from its own page"** — reload the
+  page. Requests that change presets are refused when they come from another website.
+  Behind some reverse proxies, a page that was open during an update looks like one.
 - **Forgot the password** — delete `<appdata>/auth.json`, sign in with `admin` /
   `admin` and choose a new password straight away.
 - **The right password is refused** — check the container log. If it says that
