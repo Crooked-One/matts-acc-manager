@@ -183,9 +183,9 @@ const FORCE_ENTRY_LIST = { key: "forceEntryList", label: "Force Entry List", typ
 
 /* Every setting of a file that the form has a label for. `fields`: the settings of a row in a list. */
 const fieldsOf = (file) => [...(FIELDS[file] || []), ...({
-  event: [{ key: "sessions", fields: SESSION_FIELDS }],
-  entrylist: [FORCE_ENTRY_LIST, { key: "entries", fields: ENTRY_FIELDS }],
-  bop: [{ key: "entries", fields: BOP_FIELDS }],
+  event: [{ key: "sessions", label: "Sessions", fields: SESSION_FIELDS }],
+  entrylist: [FORCE_ENTRY_LIST, { key: "entries", label: "Cars", fields: ENTRY_FIELDS }],
+  bop: [{ key: "entries", label: "BoP Entries", fields: BOP_FIELDS }],
 }[file] || [])];
 /* The options of a field as [[value, label], …]. */
 const optionsOf = (field) => field.options.map((o) => (Array.isArray(o) ? o : [o, prettyName(o)]));
@@ -991,7 +991,7 @@ function newerTexts({ name, changed, found, repair }) {
     ? "Save Unconflicted Changes adds your changes to the newer settings. Check that they fit together."
       + (has("conflict") ? " Conflicts keep the newer value, and yours is discarded." : "")
     : has("conflict") ? "All your changes conflict with newer ones." : null;
-  return { title: `Not saved: ${configLabel(name)} ${state === "deleted" ? "was deleted" : "has changed"}`, intro, offered, unconflicted, load, all };
+  return { title: `Not saved: ${configLabel(name)} ${state === "deleted" ? "file was deleted" : "changed elsewhere"}`, intro, offered, unconflicted, load, all };
 }
 
 /* Ask what to do with a save that would undo newer changes. Nothing is written before the answer, and
