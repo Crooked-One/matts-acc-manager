@@ -239,6 +239,7 @@ function presetCard(p) {
 /* Forget cached config tabs after the live config changed, and refresh the open one. */
 function reloadConfigTabs() {
   for (const k of Object.keys(loadedData)) delete loadedData[k];
+  for (const k of Object.keys(awaited)) delete awaited[k]; // answers on their way can be older than the change
   const active = $(".tab.active");
   if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
 }
