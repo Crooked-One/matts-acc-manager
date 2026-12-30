@@ -127,9 +127,12 @@ async function loadPresets() {
       loadPresets();
     } catch (e) {
       if (e.unconfirmed) {
+        // Opening the tab draws the fields again, empty. If another tab is open, that is still to come.
+        const kept = presetsTab?.heading === heading && $("#tab-presets").classList.contains("active");
         reloadPresetList();
         showMessage("Preset save not confirmed", [notKnown(`the preset “${name}” was saved`),
-          "Look for it under Saved presets, and at the time it was updated, before you save again. What you typed is still there."], saveBtn);
+          `Look for it under Saved presets, and at the time it was updated, before you save again.${kept ? " What you typed is still there." : ""}`],
+          kept ? saveBtn : () => presetsTab?.heading);
       } else if (e.problems) showProblems("Preset not saved", e, "Open the tabs named to fix them.");
       else if (e.disk?.unchanged) {
         showMessage("Preset not saved", [
@@ -389,6 +392,7 @@ async function usePreset(job, apply, restart, stopped) {
   } catch (e) {
     if (e.unconfirmed) { // applied or not, so the tabs load their files again
       reloadConfigTabs();
+      $$(".preset-card").forEach(closePreview); // the user is told to check with Preview, so it must compare again
       return { title: "Apply not confirmed",
         text: `${job.save ? "The preset was imported. " : ""}${notKnown(`“${job.label}” was applied`)} The server was not restarted.`,
         more: [el("p", {}, "To check, select Preview on the preset. If it shows no changes, the preset was applied."),
@@ -737,11 +741,19 @@ function changesIn(fields, key, before, after, same = sameJson, prefix = "") {
 }
 const MAX_PREVIEW_ROWS = 50; // per section
 
+/* Close the preview of a card. False if there is none. An answer that it still waits for is not shown. */
+function closePreview(card) {
+  const box = card.querySelector(".preview");
+  if (!box) return false;
+  box.remove();
+  card.querySelector(".preset-actions button").textContent = "Preview"; // the first one, "Hide" until now
+  return true;
+}
+
 async function togglePreview(p, card, btn) {
-  let box = card.querySelector(".preview");
-  if (box) { box.remove(); btn.textContent = "Preview"; return; }
+  if (closePreview(card)) return;
   btn.textContent = "Hide";
-  box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
+  const box = el("div", { class: "preview preset-diff" }, el("div", { class: "muted" }, "comparing with current config…"));
   card.appendChild(box);
   if (p._error) { // the server could not read the preset file, so there is nothing to compare
     box.replaceChildren(el("div", { class: "dialog-warning" },
