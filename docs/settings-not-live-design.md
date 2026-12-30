@@ -1,6 +1,6 @@
 # Saved settings that are not live: technical design
 
-Status: ready for the user's approval. Written against commit `c54440b` on 2026-12-29. Covers [#36](https://github.com/Crooked-One/matts-acc-manager/issues/36) and [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52), and settles [#48](https://github.com/Crooked-One/matts-acc-manager/issues/48).
+Status: approved by the user on 2026-12-30. Written against commit `c54440b` on 2026-12-29. Covers [#36](https://github.com/Crooked-One/matts-acc-manager/issues/36) and [#52](https://github.com/Crooked-One/matts-acc-manager/issues/52), and settles [#48](https://github.com/Crooked-One/matts-acc-manager/issues/48).
 
 Reviewed: 2026-12-29, against the code. The blocks below were run as a prototype.
 

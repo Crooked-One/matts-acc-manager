@@ -6,6 +6,8 @@ Status: **approved** by the user on 2026-12-25, with option a) for Q1 to Q4 and 
 
 Reviewed: 2026-12-26, trimmed. Sections keep their numbers. The mock-ups of section 3 are still here. The other sections and the other UX and R numbers are in git: `git show 9250384:docs/connected-drivers-ux.md`.
 
+The short status texts are those of [settings-not-live-ux.md](settings-not-live-ux.md) 6.1, in title case since #36 and #52.
+
 ## 1. The problem
 
 The panel is called Connected drivers, but before #51 it listed the rows of the entry list, which says who has a reserved place. It never looked at who was there.
@@ -53,7 +55,7 @@ live
 ```
 CLIENTS ONLINE
 —
-setup needed, see Connected drivers
+Setup Needed, See Connected Drivers
 
 +------------------------------------------------------------+
 | CONNECTED DRIVERS                                          |
@@ -70,8 +72,8 @@ The button opens the steps below it, in the panel, for Unraid, Docker Compose, `
 
 | When | Panel | Clients Online |
 | --- | --- | --- |
-| Server stopped, crashed, paused or being restarted by Docker | The server is not running. | **0** · server not running |
-| Docker not connected, not answering, or the container not found | The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above. | **—** · unknown |
+| Server stopped, crashed, paused or being restarted by Docker | The server is not running. | **0** · Server Not Running |
+| Docker not connected, not answering, or the container not found | The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above. | **—** · Unknown |
 
 ### 3.4 The rest of the Dashboard
 
@@ -91,22 +93,22 @@ The first state in this order that applies is shown.
 
 | # | State | Panel | Clients Online, value · line below |
 | --- | --- | --- | --- |
-| 1 | Page just opened, or back after more than 15 seconds, until the first answer | Checking who is online… | … · checking |
-| 2 | Signed out while the page was open | You are signed out. Sign in again and this page carries on, with your unsaved changes. **[Sign In]** | — · unknown |
-| 3 | The page gets no answer from the app | ACC Manager does not answer, so this page cannot tell who is online. Trying again… | — · unknown |
-| 4 | Docker not reachable, or container not found | As in 3.3 | — · unknown |
-| 5 | Container not running | The server is not running. | 0 · server not running |
-| 6 | `--tty` missing | As in 3.2 and 5.6 | — · setup needed, see Connected drivers |
-| 7 | Docker works, but the container's output cannot be read | The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager. | — · unknown |
-| 8 | Nobody online | Nobody is on the server. | 0 · live |
-| 9 | Drivers online | One row each, then the line about connections, if any | number · live |
+| 1 | Page just opened, or back after more than 15 seconds, until the first answer | Checking who is online… | … · Checking |
+| 2 | Signed out while the page was open | You are signed out. Sign in again and this page carries on, with your unsaved changes. **[Sign In]** | — · Unknown |
+| 3 | The page gets no answer from the app | ACC Manager does not answer, so this page cannot tell who is online. Trying again… | — · Unknown |
+| 4 | Docker not reachable, or container not found | As in 3.3 | — · Unknown |
+| 5 | Container not running | The server is not running. | 0 · Server Not Running |
+| 6 | `--tty` missing | As in 3.2 and 5.6 | — · Setup Needed, See Connected Drivers |
+| 7 | Docker works, but the container's output cannot be read | The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager. | — · Unknown |
+| 8 | Nobody online | Nobody is on the server. | 0 · Live |
+| 9 | Drivers online | One row each, then the line about connections, if any | number · Live |
 
 - A server that is starting is in state 8. Nobody can be on it yet, so that is true.
 - The setup text is the exception when you come back: it stays until the first answer, also after more than 15 seconds. It holds no list and no number, and somebody who comes back from Unraid must find the steps open (5.3).
 - State 1 is also shown when the app's first reading of the output takes longer than 9 seconds.
 - State 5 covers every status of the container except running, also when Docker counts a paused or restarting container as running. The exact word is under Game container, as today.
 - **One missed update changes nothing.** Only when there was no good answer for 15 seconds does the list give way to state 3, 4 or 7. When answers come again, the list returns by itself.
-- While signed out, the Game container line says "status unknown", as the sidebar does today when Docker cannot be reached. It is the one new text there.
+- While signed out, the Game container line says "Status Unknown", as the sidebar does today when Docker cannot be reached. It is the one new text there.
 - Sign In opens the sign-in page in a new browser tab. Before #51, any request without a valid session sent the whole page to the sign-in. If that happened by itself while the Dashboard is open, unsaved changes in other tabs would be lost without a click.
 
 ### 5.2 One row
@@ -155,7 +157,7 @@ The steps and the warning are in `README.md`, under "Show who is online", and th
 
 | # | What | Source |
 | --- | --- | --- |
-| R4 | The texts for each Docker problem under Game container and in the sidebar stay. Only "status unknown" while signed out is new (5.1) | `loadDockerStatus()`; `docker_ctl.py` |
+| R4 | The texts for each Docker problem under Game container and in the sidebar stay. Only "Status Unknown" while signed out is new (5.1) | `loadDockerStatus()`; `docker_ctl.py` |
 | R6 | A slow or dead Docker does not hold up the rest of the Dashboard | `loadDashboard()` does not wait for the Docker status |
 | R10 | Everything about drivers needs a sign-in | Login middleware in `main.py`; `test_live.py` |
 | R11 | A click that needs a sign-in still leads to the sign-in page | `api()` in `app.js` |

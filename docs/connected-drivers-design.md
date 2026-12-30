@@ -164,14 +164,16 @@ A driver is listed at "Sent handshake response", with the name and model of "New
 - Clients Online is one element that lives as long as the page. `loadDashboard()` puts it between the other cards, so auto-refresh cannot show another number. When `/api/live` fails, it stays beside the error.
 - If the focus is on Show Setup Steps or Sign In and the button goes, the heading gets the focus, without scrolling.
 - The line about connections is not part of the list, so a screen reader counts only drivers.
-- A paused or restarting container has a red dot and "server stopped" in the sidebar, on every tab. Today it says "server running", next to "paused".
+- A paused or restarting container has a red dot and "Server Stopped" in the sidebar, on every tab. Before #51 it said "server running", next to "paused".
+
+The texts are those of [settings-not-live-ux.md](settings-not-live-ux.md) 6.1, in title case since #36 and #52.
 
 | Status lines | Game container | Sidebar |
 | --- | --- | --- |
 | Docker answered, or gave a reason | As today | As today |
-| Checking | checking… | checking… |
-| No answer, with an error | ⚠ and the error, as today | ⚠ status unavailable, as today |
-| Signed out, or no answer and no error | status unknown | status unknown |
+| Checking | Checking… | Checking… |
+| No answer, with an error | ⚠ and the error, as today | Status Unavailable |
+| Signed out, or no answer and no error | Status Unknown | Status Unknown |
 
 **Traps:**
 
