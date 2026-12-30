@@ -587,6 +587,11 @@ def _compared(name: str, known: bool, before: bytes | None, now: bytes | None) -
 
 ```python file=app/config_store.py
 <<<<<<<
+from .safe_files import WriteFailed, write_files
+=======
+from .safe_files import UNCHANGED, WriteFailed, write_files
+>>>>>>>
+<<<<<<<
 import threading
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -663,8 +668,12 @@ class ConfigUnreadable(ValueError):
         """Write these files, all or none. Returns the backups. Every write goes through here."""
         with self.lock:
             self.look()
-            kept = write_files({name: (self.path_for(name), content) for name, content in contents.items()},
-                               self._backup if backup else None)
+            try:
+                kept = write_files({name: (self.path_for(name), content) for name, content in contents.items()},
+                                   self._backup if backup else None)
+            except WriteFailed as e:  # some files can hold the new content all the same
+                self.look([name for name, state in e.states.items() if state != UNCHANGED])
+                raise
             self.look(contents)
             return kept
 
@@ -1035,7 +1044,7 @@ Log lines: "restored running settings — settings, event"; "could not restore r
 
 **Traps**
 
-- **Two orders matter in `_put()`:** look, write, look, all under the store's lock. Without the first look, an edit made outside the app just before a save would be taken for the save.
+- **Two orders matter in `_put()`:** look, write, look, all under the store's lock. Without the first look, an edit made outside the app just before a save would be taken for the save. The second look also comes when the write failed: a file that could not be put back is a change by the app, and the files left unchanged are not.
 - **`inspect()` is shared** by the background loop and `online.py`, so that no page can see a new start before `running.py` does. Nobody else may call `DockerCtl.inspect()` for a status that is shown.
 - **An exited container still has the `StartedAt` of its last run.** A start is taken over only while Docker says "running".
 - **`cfg/current/` of the run before** can be written or first seen after the new start. `_mark_is_new()` says what makes it count.
