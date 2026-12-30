@@ -82,8 +82,10 @@ def closed(b) -> None:
 
 
 def open_list(b) -> None:
+    """Open the dialog and wait for its content: the list, or the reason why there is none. Close is there before that."""
     block(b).click()
     in_dialog(b, CLOSE).wait_for()
+    b.dialog().get_by_text("Checking the server…").wait_for(state="detached")
 
 
 def has_focus(b) -> str:

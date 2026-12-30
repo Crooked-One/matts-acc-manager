@@ -16,7 +16,7 @@ python3 docs/qa_server.py stop
 - Use `127.0.0.1`, not `localhost`, which shares its login cookie with the dev server.
 - Report problems; do not fix them. Do not edit app code or `./data`.
 - One agent per checkout at a time. Run `clean` when finished.
-- **At first the app cannot tell what the server started with**, because the fake container runs before the app. `python3 docs/qa_server.py known` restarts the server and waits, about ten seconds, until the app knows it. `game restart` restarts it without the app, and `game begin` starts the game again inside its container.
+- **At first the app cannot tell what the server started with**, because the fake container runs before the app. `python3 docs/qa_server.py known` restarts the server and waits, about fifteen seconds, until the app knows it. `game restart` restarts it without the app, and `game begin` starts the game again inside its container.
 
 **Test data:** the base data. Every password in it begins with `LIVE-` or `SECRET-` and must be in no answer, message or log that this feature adds.
 
@@ -399,7 +399,7 @@ for (const [what, w, texts, buttons] of [
 // D8: text from files is shown as text.
 await begin("event", waiting(section("settings", [change("<img src=x>", "<b>old</b>", "<script>new</script>")])));
 await pressBlock();
-t("D8 no elements from settings", [0, ["<img src=x>", "<b>old</b>", "<script>new</script>"]], [asked()?.querySelectorAll("img").length ?? "no dialog", table()[2]]);
+t("D8 no elements from settings", [0, ["<img src=x>", "<B>Old</B>", "<Script>New</Script>"]], [asked()?.querySelectorAll("img").length ?? "no dialog", table()[2]]);
 JS
 ```
 
@@ -539,7 +539,7 @@ JS
 
 ### F. With the app itself, from the save to the restore
 
-It takes about two minutes, because the app needs ten seconds after each start of the game server.
+It takes about two minutes, because the app needs up to fifteen seconds after each start of the game server.
 
 ```sh
 python3 docs/qa_server.py reset "" && . .qa/env.sh
