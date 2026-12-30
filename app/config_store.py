@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 
 from .config_compare import COMBINED, canonical, combine, compare, same
 from .config_rules import MAX_DEPTH, ConfigProblems, check_file, problem, too_deep, true_false
-from .safe_files import WriteFailed, write_files
+from .safe_files import UNCHANGED, WriteFailed, write_files
 
 # Logical name -> filename in the cfg folder
 CONFIG_FILES: dict[str, str] = {
@@ -253,8 +253,12 @@ class ConfigStore:
         """Write these files, all or none. Returns the backups. Every write goes through here."""
         with self.lock:
             self.look()
-            kept = write_files({name: (self.path_for(name), content) for name, content in contents.items()},
-                               self._backup if backup else None)
+            try:
+                kept = write_files({name: (self.path_for(name), content) for name, content in contents.items()},
+                                   self._backup if backup else None)
+            except WriteFailed as e:  # some files can hold the new content all the same
+                self.look([name for name, state in e.states.items() if state != UNCHANGED])
+                raise
             self.look(contents)
             return kept
 
