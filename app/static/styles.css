@@ -116,6 +116,7 @@ button.danger:hover { border-color: var(--err); color: var(--err); }
 button.small { padding: 4px 9px; font-size: .8rem; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .save-bar { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+.save-bar .fading { opacity: 0; transition: opacity .5s; }
 .auto { color: var(--muted); font-size: .82rem; display: flex; gap: 6px; align-items: center; }
 
 /* ---------- misc ---------- */
