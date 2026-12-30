@@ -704,6 +704,9 @@ async function togglePreview(p, card, btn) {
       if (!rows.length) continue;
       changes += rows.length;
       box.appendChild(el("div", { class: "diff-section" }, sectionLabel(section)));
+      if (!(section in current)) { // the answer leaves out the files that do not exist
+        box.appendChild(el("div", { class: "muted" }, `The file ${section}.json does not exist. Applying will create it.`));
+      }
       for (const r of rows.slice(0, MAX_PREVIEW_ROWS)) box.appendChild(diffRow(r));
       if (rows.length > MAX_PREVIEW_ROWS) box.appendChild(el("div", { class: "muted" }, `…and ${rows.length - MAX_PREVIEW_ROWS} more`));
     }

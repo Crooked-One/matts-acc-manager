@@ -35,12 +35,12 @@ from .auth import (
     COOKIE_NAME, DEFAULT_PASSWORD, DEFAULT_USER, SESSION_TTL_SECONDS, AuthFileDamaged, AuthManager,
 )
 from .config_rules import ConfigProblems, check_all, problem, read_as_off
-from .config_store import CONFIG_FILES, ConfigChanged, ConfigStore, ConfigUnreadable
+from .config_store import CONFIG_FILES, NO_FILE, ConfigChanged, ConfigStore, ConfigUnreadable
 from .docker_ctl import DockerCtl
 from .live_store import LiveStore
 from .preset_store import PresetStore, slugify
 from .preset_transfer import (
-    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN,
+    FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN, PORTABLE_SETTINGS,
     build_export, clean_text, parse_import,
 )
 from .safe_files import CHANGED, UNKNOWN, WriteFailed
@@ -616,13 +616,16 @@ def presets_apply(name: str, request: Request):
     with store.lock:
         for section, values in configs.items():
             try:
-                current = store.read(section)
+                current, version = store.read_with_version(section)
             except ConfigUnreadable as e:
                 problems.append(problem(section, "", str(e)))
                 continue
             if not isinstance(current, dict):
                 problems.append(problem(section, "", "must be a JSON object"))
                 continue
+            if version == NO_FILE:  # no starting race settings; a new settings.json still needs the server's
+                current = ({k: v for k, v in current.items() if k not in PORTABLE_SETTINGS}
+                           if section == "settings" else {})
             merged[section] = {**current, **values}
         problems += [p for section, values in merged.items() for p in store.validate(section, values)]
         if problems:
