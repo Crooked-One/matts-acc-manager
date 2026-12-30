@@ -90,10 +90,11 @@ def player(n: int) -> str:
 
 
 class Container:
-    """Its own clock starts at `now` and moves only when something is printed or with wait()."""
+    """Its own clock starts at `now` and moves only when something is printed or with wait(). It can so
+    run ahead of the real time. With `real`, Docker's StartedAt is the real time all the same."""
 
-    def __init__(self, now: dt.datetime | None = None, tty: bool = True, name: str = "game"):
-        self.name, self.tty, self.generation = name, tty, 0
+    def __init__(self, now: dt.datetime | None = None, tty: bool = True, name: str = "game", *, real: bool = False):
+        self.name, self.tty, self.real, self.generation = name, tty, real, 0
         self.clock = now or dt.datetime(2026, 1, 2, 3, 4, 5, 250_000, UTC)
         self.create()
 
@@ -108,7 +109,10 @@ class Container:
 
     def start(self, *, silent: bool = False, after: float = 1) -> None:
         """Docker starts the container. With `silent`, the game has not printed anything yet."""
-        self.wait(after)
+        if self.real:
+            self._back_to(dt.datetime.now(UTC))
+        else:
+            self.wait(after)
         self.status, self.started = "running", self._stamp()
         self.online: dict[int, str] = {}  # connection -> ID
         self._cars = count(1001)
@@ -120,6 +124,7 @@ class Container:
 
     def begin(self) -> None:
         """The game itself starts, or starts again inside its container."""
+        self.begun = self._stamp()  # tells the fake Docker that the game writes cfg/current/ now
         self.online.clear()
         self.say_plain(*BEFORE_START)
         self.wait(1)
@@ -157,6 +162,14 @@ class Container:
     # ---------- printing ----------
     def wait(self, seconds: float) -> None:
         self.clock += dt.timedelta(seconds=seconds)
+
+    def _back_to(self, now: dt.datetime) -> None:
+        """Set the clock back to `now`. What was printed ahead of it is from before, so it gets a time before."""
+        for i, line in enumerate(self.lines):
+            if self._seconds(line) >= now.timestamp():
+                self.clock = now - dt.timedelta(microseconds=len(self.lines) - i)
+                self.lines[i] = self._stamp().encode() + b" " + line.split(b" ", 1)[1]
+        self.clock = now
 
     def _stamp(self) -> str:
         return f"{self.clock:%Y-%m-%dT%H:%M:%S.%f}123Z"

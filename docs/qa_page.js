@@ -89,6 +89,15 @@ class Element {
   }
   append(...nodes) { for (const n of nodes) this.appendChild(typeof n === "object" && n ? n : new Text(n)); }
   remove() { this.parentNode?._drop(this); }
+  replaceWith(...nodes) {
+    const parent = this.parentNode;
+    if (!parent) return;
+    const after = parent.childNodes.slice(parent.childNodes.indexOf(this) + 1);
+    this.remove();
+    parent.append(...nodes);
+    for (const n of after) if (!nodes.includes(n)) parent.appendChild(n); // a node that is there moves to the end
+  }
+  get isConnected() { let n = this; while (n.parentNode) n = n.parentNode; return n === document; }
   get textContent() { return this.childNodes.map((n) => n.textContent).join(""); }
   set textContent(v) { this._clear(); if (v !== "" && v != null) this.appendChild(new Text(v)); }
   _clear() { for (const n of [...this.childNodes]) this._drop(n); }
@@ -244,6 +253,10 @@ const file = (name) => path.join(QA, "data/cfg", name + ".json");
 const body = (tab) => document.querySelector("#body-" + tab);
 let failed = false;
 const helpers = {
+  /* Beside Save after a save that worked, while the game server runs. "Saved ✓" is only for a tab that is
+     known to be live, so in a fresh test copy it comes only after knownStart(). */
+  GOES_LIVE: "Saved. Goes live when the server restarts.",
+  PARTLY: "⚠ Partly Saved. What was saved goes live when the server restarts.",
   /* t(ID, expected, actual): prints PASS or FAIL. Types count: 3 and "3" differ. */
   t(id, expected, actual) {
     const ok = JSON.stringify(expected) === JSON.stringify(actual);
@@ -284,6 +297,9 @@ const helpers = {
   opened,
   /* game("join", "Jane Doe", 64, 36): see "game" in qa_server.py. Returns what it prints. */
   game: (...args) => execFileSync("python3", ["docs/qa_server.py", "game", ...args.map(String)], { cwd: ROOT, encoding: "utf8" }).trim(),
+  /* Until the app knows which settings the game server started with: see "known" in qa_server.py. Takes ten
+     seconds, if it is not so already. Returns "live", or what the app says instead. */
+  knownStart: () => execFileSync("python3", ["docs/qa_server.py", "known"], { cwd: ROOT, encoding: "utf8" }).trim(),
   /* Change a field as a user would. Returns false when the page does not let them. */
   edit(field, value) {
     for (let e = field; e; e = e.parentNode) if (e.inert || e.disabled || e._classes?.().includes("hidden")) return false;

@@ -22,12 +22,14 @@ A file with steps:
         b.write("event", EVENT)           # the live file, without the app
         b.open("event")                   # a fresh page on that tab
         b.save()
-        b.t("the note", "Saved ✓", b.beside())
+        b.t("the note", GOES_LIVE, b.beside())
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib
+import io
 import json
 import re
 import sys
@@ -38,10 +40,13 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import qa_server  # noqa: E402
 from qa_server import DATA, PASSWORD, QA, URL, USER, alive, configs, put_json, use_app_python  # noqa: E402
 
-__all__ = ["step", "Browser", "DATA", "URL", "PASSWORD", "YELLOW", "LIVE", "copy", "json", "qa_server", "re"]
+__all__ = ["step", "Browser", "DATA", "URL", "PASSWORD", "YELLOW", "LIVE", "GOES_LIVE", "PARTLY", "copy", "json", "qa_server", "re"]
 SHOTS = QA / "shots"
 YELLOW = "rgb(217, 164, 65)"  # the colour of warnings
 LIVE = configs("LIVE", "monza", "GT4", 1, 17, 9500)  # the live files of the test data
+# Beside Save, while the game server runs. "Saved ✓" is only for a tab that is known to be live: see known_start().
+GOES_LIVE = "Saved. Goes live when the server restarts."
+PARTLY = "⚠ Partly Saved. What was saved goes live when the server restarts."
 NO_SAVE_BAR = ("dashboard", "presets", "results", "account")
 SLOW = """() => { const f = window.fetch;
   window.fetch = async (...a) => { try { return await f(...a); } finally { await new Promise((r) => setTimeout(r, 350)); } }; }"""
@@ -145,12 +150,28 @@ class Browser:
         for name, value in LIVE.items():
             self.write(name, value)
         qa_server.preset("source", "source", "Source Preset", configs("SECRET", "spa", "GT3", 1, 23, 9700))
-        (QA / "docker-mode").write_text("ok")
+        self.docker("ok")
         qa_server.new_container()
         if feature:
             fixture = qa_server.load_feature(feature)
             fixture.seed(qa_server)
             return fixture
+
+    def game(self, *what) -> str:
+        """Let something happen on the game server: see "game" in qa_server.py. Returns what it prints."""
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            qa_server.game(*map(str, what))
+        return out.getvalue().strip()
+
+    def docker(self, mode: str) -> None:
+        """Choose how the fake Docker behaves. seed() and the end of the step put it back to ok."""
+        with contextlib.redirect_stdout(io.StringIO()):
+            qa_server.docker(mode)
+
+    def known_start(self) -> None:
+        """Until the app knows which settings the game server started with: see "known" in qa_server.py. It takes
+        ten seconds, if it is not so already. Call it after seed() or write()."""
+        self.t("the app knows what the game server started with", "live", qa_server.known_start())
 
     # ---- the page ----
     def size(self, width: int, height: int = 800) -> None:
@@ -323,6 +344,7 @@ def main() -> None:
                 except Error:
                     pass
             context.close()
+            b.docker("ok")
             (DATA / "auth.json").write_bytes(sign_in)  # a step may change the password
         chrome.close()
     sys.exit(1 if bad else 0)
