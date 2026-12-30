@@ -42,9 +42,25 @@ body {
 /* ---------- sidebar footer (quick restart) ---------- */
 .sidebar-footer {
   display: flex; flex-direction: column; gap: 9px;
-  padding: 14px 8px 4px; border-top: 1px solid var(--border);
+  padding: 14px 0 4px; border-top: 1px solid var(--border); /* as wide as the tab names, for the longest text */
 }
-.sidebar-status { font-size: .78rem; display: flex; align-items: center; gap: 7px; }
+/* The server status and the settings, two lines in one box. The same box with or without being a
+   button, so nothing moves when it changes. */
+.status-block {
+  display: block; position: relative; width: 100%; min-height: 54px; margin: 0; padding: 8px; text-align: left;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--muted); font-family: inherit; font-size: .75rem;
+}
+.status-row { display: flex; align-items: flex-start; gap: 7px; line-height: 18px; }
+.status-row > :last-child { min-width: 0; } /* a text that wraps goes on under itself, not under the light */
+.status-row .dot { margin: 4.5px 0 0; flex-shrink: 0; }
+button.status-block::after {
+  content: "›"; position: absolute; right: 11px; top: 50%; transform: translateY(-50%);
+  font-size: 1.15rem; line-height: 1;
+}
+.status-block.waiting { border-color: #8a6a24; }
+.status-block.waiting::after, .status-block.waiting .status-row + .status-row { color: #d9a441; }
+#nav .tab-dot { margin: 0 0 0 auto; flex-shrink: 0; }
 .restart-btn {
   width: 100%; padding: 11px 12px; font-size: .9rem; font-weight: 600;
   background: #c4432e; border: 1px solid #c4432e; color: #fff;
@@ -115,7 +131,7 @@ button.primary:hover { filter: brightness(1.1); }
 button.danger:hover { border-color: var(--err); color: var(--err); }
 button.small { padding: 4px 9px; font-size: .8rem; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.save-bar { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+.save-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 16px; }
 .save-bar .fading { opacity: 0; transition: opacity .5s; }
 .auto { color: var(--muted); font-size: .82rem; display: flex; gap: 6px; align-items: center; }
 
@@ -230,6 +246,22 @@ textarea.editor {
 .needs-fixing { color: #d9a441; }
 .repair-warning ~ .row button:disabled { opacity: .5; cursor: not-allowed; } /* Form, in repair mode */
 
+/* ---------- settings that are not live (dialog) ---------- */
+.live-dialog { width: min(700px, calc(100vw - 28px)); }
+.live-list { max-height: 40vh; overflow-y: auto; margin: 12px 0; padding-top: 0; }
+.live-list table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.live-list th, .live-list td { text-align: left; padding: 4px 8px 4px 0; vertical-align: top; overflow-wrap: anywhere; font-weight: 400; }
+.live-list thead th {
+  position: sticky; top: 0; background: #0b0e11; padding: 9px 8px 6px 0;
+  font-size: .72rem; color: var(--muted); border-bottom: 1px solid var(--border);
+}
+.live-list .sec th { padding-top: 12px; }
+.live-list .sec-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.live-list .sec-row strong { font-size: .68rem; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
+.live-list td.saved { color: var(--ok); font-weight: 600; }
+.live-list .note { color: var(--muted); }
+.live-list .note.warn { color: #d9a441; }
+
 /* ---------- a save that would undo newer changes (dialog) ---------- */
 .newer-dialog { width: min(700px, calc(100vw - 28px)); } /* room for four long buttons in one row */
 .newer-changes { max-height: 40vh; overflow-y: auto; margin: 12px 0; position: relative; } /* holds .sr-only */
@@ -262,6 +294,7 @@ textarea.editor {
 }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--err); } .dot.warn { background: #d9a441; }
+.dot.idle { background: #6b7783; }
 
 /* ---------- activity feed ---------- */
 .activity-row {
@@ -361,7 +394,7 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
 .login-hint { margin: 0; font-size: .76rem; text-align: center; line-height: 1.5; }
 
 @media (max-width: 760px) {
-  /* Stack layout; sidebar becomes a two-row header: brand + restart on top,
+  /* Stack layout; sidebar becomes a three-row header: brand + restart on top, the status block,
      swipeable tab bar below — nothing important is hidden off-screen. */
   .layout { flex-direction: column; }
   .sidebar {
@@ -371,11 +404,9 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
     border-right: none; border-bottom: 1px solid var(--border);
   }
   .brand { flex: 1; min-width: 0; }
-  .sidebar-footer {
-    flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center;
-    border-top: none; padding: 0; gap: 10px;
-  }
-  .sidebar-status { white-space: nowrap; }
+  .sidebar-footer { display: contents; } /* its two parts go into different rows */
+  .status-block { order: 2; font-size: .82rem; }
+  #nav .tab-dot { margin-left: 0; }
   .restart-btn { width: auto; white-space: nowrap; }
   #nav {
     order: 3; width: 100%; flex: none; flex-direction: row;
@@ -400,6 +431,13 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   .diff-key { flex-basis: 100%; }
   .newer-changes .diff-row { gap: 2px 10px; padding: 7px 0; } /* a name is closer to its own value than to the next name */
   .newer-changes .diff-sides { flex-basis: 100%; }
+  /* The list of changes: the name above both values, each with its column's name. */
+  .live-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .live-list tr { display: block; padding: 5px 0; }
+  .live-list th, .live-list td { display: block; padding: 1px 0; }
+  .live-list td[data-c] { display: inline-block; margin-right: 16px; }
+  .live-list td[data-c]::before { content: attr(data-c) " "; color: var(--muted); font-weight: 400; font-size: .78rem; }
+  .live-list .sec button { min-height: 44px; }
   .dialog-actions { flex-direction: column; flex-wrap: nowrap; }
   .dialog-actions button { width: 100%; min-height: 44px; }
 }

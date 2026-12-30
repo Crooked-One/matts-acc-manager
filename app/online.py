@@ -14,6 +14,7 @@ import logging
 import re
 import time
 import unicodedata
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -253,8 +254,9 @@ class DriverList:
 
 
 class WhoIsOnline:
-    def __init__(self, docker: DockerCtl) -> None:
+    def __init__(self, docker: DockerCtl, inspect: Callable[[int], Awaitable[tuple]] | None = None) -> None:
         self.docker = docker
+        self._inspect = inspect or docker.inspect  # RunningSettings.inspect() learns from each answer
         self._task: asyncio.Task | None = None
         self._status: dict[str, Any] = {}
         self._complaint = ""
@@ -267,18 +269,19 @@ class WhoIsOnline:
         self._read_at = 0.0
         self._complete = True  # nothing from before the first line is missing
 
-    async def look(self) -> dict[str, Any]:
-        """The answer for the page. Requests at the same time share one reading."""
+    async def look(self, wait: float = ANSWER_SECONDS) -> dict[str, Any]:
+        """The answer for the page, after `wait` seconds at most. Requests at the same time share one
+        reading."""
         task = self._task
         if task is None or task.done() or task.get_loop() is not asyncio.get_running_loop():
             self._status = {}
             task = self._task = asyncio.create_task(self._look())
         # A long output takes a while the first time. The reading goes on when this stops waiting.
-        done, _ = await asyncio.wait({task}, timeout=ANSWER_SECONDS)
+        done, _ = await asyncio.wait({task}, timeout=wait)
         return task.result() if done else {"state": "checking", "docker": self._status}
 
     async def _look(self) -> dict[str, Any]:
-        status, details = await self.docker.inspect(DOCKER_SECONDS)
+        status, details = await self._inspect(DOCKER_SECONDS)
         self._status = status
         if not status["ok"]:
             return {"state": "unreachable", "docker": status}
