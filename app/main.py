@@ -48,7 +48,7 @@ from .preset_transfer import (
 from .running import ListOutdated, NotRestorable, RunningSettings
 from .safe_files import CHANGED, UNKNOWN, WriteFailed
 
-APP_VERSION = "0.3.2"
+APP_VERSION = "0.3.3"
 
 # A sign-in form holds only a username and a password. The body is read by hand
 # (below) so that a stranger cannot make the server parse a file upload, or a

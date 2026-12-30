@@ -1,6 +1,6 @@
 # Matt's ACC Manager
 
-**Version 0.3.2** — a web dashboard for managing an **Assetto Corsa
+**Version 0.3.3** — a web dashboard for managing an **Assetto Corsa
 Competizione** dedicated server running in Docker on Unraid, so you can stop
 hand-editing JSON config files.
 
@@ -66,8 +66,9 @@ hand-editing JSON config files.
   ACC server image) whose files live in a folder containing `cfg/`, `log/`
   and `results/` subfolders.
 - (Optional) the Docker socket mounted. Without it the app cannot start, stop or
-  restart the game container, and cannot show who is online. Everything else
-  works.
+  restart the game container, and cannot show who is online or which saved
+  settings are not live. Everything else works. The socket gives full control of
+  Docker, so a [socket proxy](#docker-socket-proxy-recommended) is recommended.
 - (Optional) a TTY for the game server's container, to show who is online: see
   [Show who is online](#show-who-is-online).
 
@@ -193,15 +194,20 @@ Restart Server in this app is not enough, because a restart keeps the old
 container settings. Once the game server runs with the new setting, the
 **Connected drivers** panel shows the drivers by itself.
 
-### Docker socket proxy (optional)
+### Docker socket proxy (recommended)
 
-If you give ACC Manager a filtered Docker socket instead of the real one, the
-filter must allow these five requests. Replace `AssettoCorsaCompetizione` with
-the name of your game container.
+The app works with the real Docker socket, but whoever can use that socket can
+control every container and, through Docker, the whole server. Mounting it
+read-only does not change that. A socket proxy sits in between and passes on
+only the requests you allow. This matters most if the app can be reached from
+the internet.
+
+ACC Manager needs these five requests and no others. Replace
+`AssettoCorsaCompetizione` with the name of your game container.
 
 | Method | Path | Needed for |
 | --- | --- | --- |
-| `GET` | `/containers/AssettoCorsaCompetizione/json` | The state of the game container; also needed to show who is online |
+| `GET` | `/containers/AssettoCorsaCompetizione/json` | The state of the game container; also needed to show who is online and which saved settings are not live |
 | `GET` | `/containers/AssettoCorsaCompetizione/logs` | Showing who is online |
 | `POST` | `/containers/AssettoCorsaCompetizione/start` | The Start button |
 | `POST` | `/containers/AssettoCorsaCompetizione/stop` | The Stop button |
@@ -211,6 +217,7 @@ For example, as parameters of
 [wollomatic/socket-proxy](https://github.com/wollomatic/socket-proxy):
 
 ```text
+-proxysocketendpoint=/proxy/docker.sock
 -allowGET=/containers/AssettoCorsaCompetizione/(json|logs)
 -allowPOST=/containers/AssettoCorsaCompetizione/(start|stop|restart)
 ```
@@ -218,11 +225,16 @@ For example, as parameters of
 Put each one in single quotes in a shell or a Compose file.
 
 - The proxy must offer a Unix socket, because the app cannot use a TCP address.
-  Map that socket to `/var/run/docker.sock` in the container of ACC Manager.
+  In the example, `-proxysocketendpoint` does that. `/proxy` is a folder or volume
+  that you map into both containers. The proxy must be able to write in it.
+- In the container of ACC Manager, set `DOCKER_SOCKET` to `/proxy/docker.sock` and
+  remove the mapping of the real `/var/run/docker.sock`. Only the proxy gets that one,
+  and its user must be allowed to use it.
 - `logs` gives ACC Manager all output of the game container, which includes the
   names and Steam IDs of drivers.
-- After a change to the proxy, restart ACC Manager too. The proxy may have made
-  a new socket, and the app would still have the old one.
+- Map the folder and not the socket file itself. If the proxy makes a new socket,
+  the app then finds it. With the file mapped, ACC Manager would keep the old one
+  until you restart it.
 
 ## Optional: HTTPS via a SWAG reverse proxy
 
@@ -282,7 +294,7 @@ password.
 | `ACC_DATA_DIR` | `./data` | Appdata root of the game server (expects `cfg/`, `log/`, `results/`). |
 | `ACC_CONFIG_DIR` | `<ACC_DATA_DIR>/cfg` | Override for the cfg folder path. |
 | `ACC_DOCKER_CONTAINER` | `AssettoCorsaCompetizione` | Game container name, to control it and to read who is online. |
-| `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket path. |
+| `DOCKER_SOCKET` | `/var/run/docker.sock` | Docker socket path, for example that of a [socket proxy](#docker-socket-proxy-recommended). |
 
 ## Troubleshooting
 
@@ -311,7 +323,7 @@ password.
 - **Connected drivers says it cannot read the game container's output** — look
   in the container log of ACC Manager for "Cannot tell who is online". If the
   reason is `HTTP 403`, a Docker socket proxy refuses the request: allow the
-  paths under [Docker socket proxy](#docker-socket-proxy-optional).
+  paths under [Docker socket proxy](#docker-socket-proxy-recommended).
 
 ## Notes / assumptions
 
