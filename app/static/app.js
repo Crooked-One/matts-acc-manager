@@ -230,11 +230,16 @@ function buttonNote(note, text) {
 }
 
 /* `withVersion`: answer { body, version }, for a config file.
+   `opts.stay`: for a request that no click asked for. Without a session it only fails: leaving the
+   page by itself would discard unsaved changes in the other tabs.
    X-ACC-Manager tells the server that this page sent the request. See _from_another_origin(). */
 async function api(path, opts = {}, withVersion = false) {
   const headers = { "X-ACC-Manager": "1", ...(opts.headers || { "Content-Type": "application/json" }) };
   const r = await fetch(path, { ...opts, headers });
-  if (r.status === 401) { window.location.href = "/login"; throw Object.assign(new Error("Not authenticated"), { status: 401 }); }
+  if (r.status === 401) {
+    if (!opts.stay) window.location.href = "/login";
+    throw Object.assign(new Error("Not authenticated"), { status: 401 });
+  }
   const body = await r.json().catch(() => {
     // Data that was asked for must not be taken as empty: a form would show it as empty settings.
     // After a write there is nothing to show, and a good status is taken as done.
@@ -457,6 +462,7 @@ function showTab(id) {
   // localStorage (covers the post-login redirect, which drops the hash).
   try { localStorage.setItem("acc-tab", id); } catch (e) { /* storage unavailable */ }
   if (location.hash.replace("#", "") !== id) location.hash = id;
+  if (id === "dashboard") resumeWho();
   const tab = CONFIG_TABS.find((t) => t.id === id);
   if (!tab) return;
   // While a tab is saving it stays as it is: renderEditor() updates it afterwards.
@@ -1361,7 +1367,7 @@ function tabIdForFile(file) {
    ============================================================ */
 async function loadDashboard() {
   try {
-    const live = await api("/api/live");
+    const live = await api("/api/live", { stay: true });
     const cards = $("#live-cards");
     cards.innerHTML = "";
     const ev = live.current?.event || {};
@@ -1370,7 +1376,7 @@ async function loadDashboard() {
     cards.append(
       liveCard("Track", ev.track ? prettyName(ev.track) : "—", `${ev.ambientTemp != null ? ev.ambientTemp + "°C" : ""} ${ev.rain > 0 ? "· rain" : ""}`),
       liveCard("Server", st.serverName || "—", st.carGroup || ""),
-      liveCard("Clients Online", live.clients_online != null ? String(live.clients_online) : "—", "from server log"),
+      whoCard,
       liveCard("Results Collected", String(live.results_count ?? 0), live.results_count ? "view in Results tab" : "enable Dump Leaderboards"),
     );
     const log = $("#log-output");
@@ -1378,11 +1384,10 @@ async function loadDashboard() {
     log.scrollTop = log.scrollHeight;
 
     renderActivity(live.events || [], live.health || {});
-    renderClients(live);
 
     // recent results shortcuts
     try {
-      const { results } = await api("/api/live/results");
+      const { results } = await api("/api/live/results", { stay: true });
       const box = $("#recent-results");
       if (results.length) {
         box.innerHTML = "";
@@ -1396,7 +1401,8 @@ async function loadDashboard() {
       }
     } catch { /* results list is optional on the dashboard */ }
   } catch (e) {
-    $("#live-cards").innerHTML = `<div class="card">⚠ ${e.message}</div>`;
+    // Signed out: the panel says so, and the rest stays as it was.
+    if (e.status !== 401) $("#live-cards").replaceChildren(el("div", { class: "card" }, "⚠ " + e.message), whoCard);
   }
   loadDockerStatus();
   loadManagerLog();
@@ -1407,7 +1413,7 @@ async function loadManagerLog() {
   const box = $("#manager-log");
   if (!box) return;
   try {
-    const { lines } = await api("/api/activity?lines=15");
+    const { lines } = await api("/api/activity?lines=15", { stay: true });
     if (!lines.length) {
       box.textContent = "no manager activity yet — config saves, preset changes and restarts show up here";
       box.className = "muted";
@@ -1426,6 +1432,7 @@ async function loadManagerLog() {
       box.appendChild(row);
     }
   } catch (e) {
+    if (e.status === 401) return;
     box.textContent = "⚠ " + e.message;
     box.className = "muted";
   }
@@ -1438,57 +1445,163 @@ function liveCard(label, value, sub) {
     el("div", { class: "sub" }, sub || ""));
 }
 
-/* Connected drivers — the server writes who is connected into its live
-   entry list snapshot (cfg/current/entrylist.txt); the online count comes
-   from the server log. One row per driver, grouped by car slot. */
-function renderClients(live) {
+/* ---------- who is online: Connected drivers, Clients Online and the two status lines ----------
+   All four are drawn from one answer of /api/live/drivers, so they cannot contradict each other.
+   The names come from the output of the game container. The entry list has no part in it: it says
+   who has a reserved place, not who is there. */
+const WHO_EVERY = 5000;     // ms between requests while the Dashboard is on screen
+const WHO_GOOD_FOR = 15000; // an answer older than this is not shown
+const WHO_GIVE_UP = 12000;  // then the next request does not wait for this one
+const who = {
+  good: null, goodAt: 0,  // the last answer that says who is online, or that the server is off or needs the setting
+  bad: null,              // a later answer that does not, or that there was none
+  signedOut: false,
+  since: Date.now(),      // when the Dashboard came on screen
+  asked: 0, waiting: null,
+  stepsOpen: false,
+  drawn: {}, button: null,
+};
+const whoCard = liveCard("Clients Online", "…", "checking");
+/* Not Date.now() - t alone: a clock that is set back must not keep an old answer alive. */
+const within = (t, ms) => Math.abs(Date.now() - t) < ms;
+const dashboardShown = () => !document.hidden && $("#tab-dashboard").classList.contains("active");
+
+const WHO_TEXTS = {
+  checking: ["Checking who is online…", "…", "checking"],
+  "signed-out": ["You are signed out. Sign in again and this page carries on, with your unsaved changes.", "—", "unknown"],
+  "no-answer": ["ACC Manager does not answer, so this page cannot tell who is online. Trying again…", "—", "unknown"],
+  unreachable: ["The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above.", "—", "unknown"],
+  stopped: ["The server is not running.", "0", "server not running"],
+  "no-tty": ["The app cannot show who is online yet. The game server reports joins and leaves minutes late until its container gets one extra setting.", "—", "setup needed, see Connected drivers"],
+  unreadable: ["The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager.", "—", "unknown"],
+};
+
+/* What is true now. The first rule that applies counts. */
+function whoNow() {
+  // While nobody can see the page, it holds no list and no number, so none can flash up on return.
+  if (document.hidden && who.good && who.good.state !== "no-tty") return { state: "checking" };
+  if (who.signedOut) return { state: "signed-out" };
+  if (who.good && within(who.goodAt, WHO_GOOD_FOR)) return who.good;
+  if (who.bad) return who.bad;
+  return { state: within(who.since, WHO_GOOD_FOR) ? "checking" : "no-answer" };
+}
+
+async function askWho() {
+  if (who.waiting && within(who.asked, WHO_GIVE_UP)) return;
+  const mine = who.waiting = {};
+  who.asked = Date.now();
+  let answer;
+  try {
+    answer = await api("/api/live/drivers", { stay: true });
+    if (answer?.state !== "online" && !WHO_TEXTS[answer?.state]) throw new Error("The server's reply could not be read");
+  } catch (e) {
+    answer = { state: e.status === 401 ? "signed-out" : "no-answer", error: e.message };
+  }
+  if (who.waiting !== mine) return; // a newer request has taken over
+  who.waiting = null;
+  if (!within(who.asked, WHO_GIVE_UP)) return askWho(); // the computer slept: the answer can be hours old
+  who.signedOut = answer.state === "signed-out";
+  if (["online", "stopped", "no-tty"].includes(answer.state)) {
+    Object.assign(who, { good: answer, goodAt: Date.now(), bad: null });
+    if (answer.state === "online") who.stepsOpen = false; // the setting is there
+  } else if (who.signedOut) Object.assign(who, { good: null, bad: null });
+  else who.bad = answer;
+  drawWho();
+}
+
+/* The Dashboard, or the browser tab with it, comes on screen. */
+function resumeWho() {
+  who.since = Date.now();
+  if (who.good?.state === "no-tty") who.goodAt = who.since; // no list, and the steps may be open
+  if (!within(who.goodAt, WHO_GOOD_FOR)) who.good = null;
+  if (!within(who.asked, WHO_GOOD_FOR)) Object.assign(who, { bad: null, signedOut: false });
+  drawWho();
+  askWho();
+}
+
+function whoTick() {
+  if (!dashboardShown()) return;
+  if (!within(who.asked, WHO_EVERY)) askWho();
+  drawWho(); // an old answer goes, also when no new one comes
+}
+
+/* Changes only what differs from what is there, so that marked text stays marked. */
+function drawWho() {
+  const now = whoNow();
+  const draw = (part, key, how) => {
+    if (who.drawn[part] === (key = JSON.stringify(key))) return;
+    who.drawn[part] = key;
+    how();
+  };
+  const [, number, below] = WHO_TEXTS[now.state] || ["", String(now.clients), "live"];
+  draw("card", [number, below], () => {
+    whoCard.querySelector(".value").textContent = number;
+    whoCard.querySelector(".sub").textContent = below;
+  });
+  draw("panel", [now.state, now.clients, now.drivers], () => drawWhoPanel(now));
+  if (dashboardShown()) draw("lines", [now.state, now.docker, now.error], () => drawDockerStatus(now));
+}
+
+function drawWhoPanel(now) {
   const box = $("#clients-list");
-  const note = $("#clients-note");
-  if (!box) return;
-  const entries = live.current?.entrylist?.entries || [];
-  const online = live.clients_online;
-  if (note) note.textContent = online != null ? `${online} client(s) online per server log` : "";
+  const hadFocus = who.button && document.activeElement === who.button;
+  who.button = null;
+  const text = WHO_TEXTS[now.state]?.[0];
+  if (now.state === "no-tty") box.replaceChildren(el("p", { class: "setup-text muted" }, text), ...setupSteps());
+  else if (now.state === "signed-out") {
+    who.button = el("button", { class: "setup-btn", onclick: () => window.open("/login", "_blank", "noopener") }, "Sign In");
+    box.replaceChildren(el("p", { class: "setup-text muted" }, text), who.button);
+  } else if (text || !now.clients) box.replaceChildren(el("div", { class: "muted" }, text || "Nobody is on the server."));
+  else box.replaceChildren(...driverRows(now));
+  if (hadFocus) $("#clients-title").focus({ preventScroll: true });
+}
 
-  const rows = [];
-  for (const e of entries) {
-    const drivers = Array.isArray(e.drivers) && e.drivers.length ? e.drivers : [null];
-    for (const d of drivers) rows.push({ entry: e, driver: d });
-  }
+function driverRows({ clients, drivers }) {
+  // role: Safari does not take a list without bullets as a list
+  const list = el("ul", { class: "clients", role: "list" }, ...drivers.map((d) => {
+    const car = (CARS.find(([v]) => v === d.carModel) || [])[1] || `Car model ${d.carModel}`;
+    return el("li", { class: "client-row" },
+      el("span", { class: "client-name" }, d.name || "Unnamed driver"),
+      d.raceNumber > 0 ? el("span", { class: "chip" }, `#${d.raceNumber}`) : null,
+      d.carModel >= 0 && d.carModel != null ? el("span", { class: "chip" }, car) : null);
+  }));
+  const rest = clients - drivers.length;
+  const line = `${rest}${drivers.length ? " more" : ""} connection${rest === 1 ? "" : "s"} without a driver name`;
+  return [drivers.length ? list : null, rest > 0 ? el("div", { class: "client-row muted" }, line) : null].filter(Boolean);
+}
 
-  box.innerHTML = "";
-  if (!rows.length) {
-    box.className = "muted";
-    box.textContent = online
-      ? `${online} client(s) online, but the server hasn't written driver details to its live entry list yet.`
-      : "No drivers connected yet — they appear here as clients join (live entry list).";
-    return;
-  }
-  box.className = "";
-  const catName = (n) => (DRIVER_CATEGORIES.find(([v]) => v === listValue(DRIVER_CATEGORIES, n)) || [])[1];
-  const carName = (n) => (CARS.find(([v]) => v === listValue(CARS, n)) || [])[1] || `Car ${notInList(n, true)}`;
-  for (const { entry, driver } of rows) {
-    const row = el("div", { class: "client-row" });
-    if (driver) {
-      const name = [driver.firstName, driver.lastName].filter(Boolean).join(" ")
-        || driver.shortName
-        || (driver.playerID ? `Driver ${driver.playerID}` : "Unnamed driver");
-      row.appendChild(el("span", { class: "client-name" }, name));
-      const cat = catName(driver.driverCategory);
-      if (cat) row.appendChild(el("span", { class: "chip cat-" + cat.toLowerCase() }, cat));
-    } else {
-      row.appendChild(el("span", { class: "client-name muted" }, "Open car slot"));
-    }
-    if (entry.raceNumber != null && Number(entry.raceNumber) > 0) {
-      row.appendChild(el("span", { class: "chip" }, `#${entry.raceNumber}`));
-    }
-    if (entry.forcedCarModel != null && Number(entry.forcedCarModel) >= 0) {
-      row.appendChild(el("span", { class: "chip" }, carName(entry.forcedCarModel)));
-    }
-    if (entry.isServerAdmin === 1) {
-      row.appendChild(el("span", { class: "chip cat-platinum" }, "admin"));
-    }
-    box.appendChild(row);
-  }
+/* The README has the same steps in the same words. */
+const SETUP_STEPS = [
+  ["Unraid", [
+    "On the Docker tab, click the icon of the game container and choose Edit.",
+    "Switch on Advanced View at the top right.",
+    "In Extra Parameters, add `--tty`. Keep what is already there, with a space in between.",
+    "Click Apply."]],
+  ["Docker Compose", [
+    "Add `tty: true` to the service of the game server.",
+    "Run `docker compose up -d`."]],
+  ["docker run", [
+    "Remove the game container. The folder it shares with this app stays.",
+    "Create it again with the same command plus `--tty`."]],
+  ["Another tool", "Switch on the container option called TTY, then let the tool create the container again."],
+];
+
+function setupSteps() {
+  const withCode = (tag, text, attrs = {}) => el(tag, attrs, ...text.split("`").map((t, i) => (i % 2 ? el("code", {}, t) : t)));
+  const steps = el("div", { class: "setup-steps", id: "setup-steps" },
+    el("p", { class: "dialog-warning" }, "⚠ Do this while nobody is racing. It disconnects everyone who is on the server."),
+    ...SETUP_STEPS.flatMap(([title, todo]) => [el("h3", {}, title),
+      Array.isArray(todo) ? el("ol", {}, ...todo.map((t) => withCode("li", t))) : withCode("p", todo)]),
+    el("p", { class: "muted" }, "Restart Server in this app is not enough, because a restart keeps the old container settings. Once the game server runs with the new setting, this panel shows the drivers by itself."));
+  const button = who.button = el("button", { class: "setup-btn", "aria-controls": "setup-steps", onclick: () => show(!who.stepsOpen) });
+  const show = (open) => {
+    who.stepsOpen = open;
+    steps.classList.toggle("hidden", !open);
+    button.setAttribute("aria-expanded", String(open));
+    button.textContent = open ? "Hide Setup Steps" : "Show Setup Steps";
+  };
+  show(who.stepsOpen);
+  return [button, steps];
 }
 
 function fmtAge(ms) {
@@ -1525,21 +1638,39 @@ function renderActivity(events, health) {
   }
 }
 
+/* The line under Game container and the one in the sidebar. On the Dashboard they are drawn with the
+   panel, from the same answer. */
 async function loadDockerStatus() {
-  const box = $("#docker-status");
-  const side = $("#sidebar-docker-status");
+  if (dashboardShown()) return askWho();
+  let now;
   try {
-    const s = await api("/api/docker/status");
-    if (s.ok) {
-      box.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>${s.container}: <strong>${s.status}</strong>`;
-      if (side) side.innerHTML = `<span class="dot ${s.running ? "ok" : "bad"}"></span>server ${s.running ? "running" : "stopped"}`;
-    } else {
-      box.replaceChildren(el("span", { class: "dot warn" }), `${s.error}${s.hint ? " — " + s.hint : ""}`);
-      if (side) side.innerHTML = `<span class="dot warn"></span>status unknown`;
-    }
+    now = { docker: await api("/api/docker/status", { stay: true }) };
   } catch (e) {
-    box.textContent = "⚠ " + e.message;
-    if (side) side.textContent = "⚠ status unavailable";
+    now = e.status === 401 ? { state: "signed-out" } : { state: "no-answer", error: e.message };
+  }
+  if (dashboardShown()) return; // meanwhile the panel has taken over
+  who.drawn.lines = null;
+  drawDockerStatus(now);
+}
+
+function drawDockerStatus({ state, docker, error }) {
+  const box = $("#docker-status"), side = $("#sidebar-docker-status");
+  const dot = (kind) => el("span", { class: "dot " + kind });
+  if (docker?.ok) {
+    // Docker counts a paused or restarting container as running. Nobody can play on it.
+    const up = docker.status === "running";
+    box.replaceChildren(dot(up ? "ok" : "bad"), `${docker.container}: `, el("strong", {}, docker.status));
+    side.replaceChildren(dot(up ? "ok" : "bad"), `server ${up ? "running" : "stopped"}`);
+  } else if (docker?.error) {
+    box.replaceChildren(dot("warn"), `${docker.error}${docker.hint ? " — " + docker.hint : ""}`);
+    side.replaceChildren(dot("warn"), "status unknown");
+  } else if (state === "checking") {
+    box.textContent = side.textContent = "checking…";
+  } else if (error) {
+    box.textContent = "⚠ " + error;
+    side.textContent = "⚠ status unavailable";
+  } else {
+    for (const line of [box, side]) line.replaceChildren(dot("warn"), "status unknown");
   }
 }
 
@@ -1757,6 +1888,10 @@ document.addEventListener("click", async (ev) => {
   }
   if (t.id === "btn-results-go") showTab("results");
 });
+
+setInterval(whoTick, 1000);
+// Before the page is hidden its list goes, and it comes back only if it is still new enough.
+document.addEventListener("visibilitychange", () => (dashboardShown() ? resumeWho() : drawWho()));
 
 $("#log-auto").onchange = (ev) => {
   clearInterval(liveTimer);

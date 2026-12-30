@@ -46,16 +46,16 @@
         <div id="docker-status" class="muted">checking…</div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Connected drivers</h2><span id="clients-note" class="muted" style="font-size:.75rem"></span></div>
-        <div id="clients-list" class="muted">waiting for log…</div>
+        <div class="panel-head"><h2 id="clients-title" tabindex="-1">Connected drivers</h2></div>
+        <div id="clients-list"><div class="muted">Checking who is online…</div></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Recent activity</h2><span id="health-chips" class="row"></span></div>
+        <div class="panel-head"><h2>Recent activity</h2><span class="row"><span class="muted" style="font-size:.75rem">can be minutes behind</span><span id="health-chips" class="row"></span></span></div>
         <div id="activity-list" class="muted">waiting for log…</div>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Server log</h2>
-          <label class="auto"><input type="checkbox" id="log-auto"> auto-refresh</label>
+          <span class="row"><span class="muted" style="font-size:.75rem">can be minutes behind</span><label class="auto"><input type="checkbox" id="log-auto"> auto-refresh</label></span>
         </div>
         <pre id="log-output" class="output small">loading…</pre>
       </div>

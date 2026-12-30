@@ -238,11 +238,20 @@ textarea.editor {
   padding: 6px 0; border-bottom: 1px solid #232b34;
 }
 .client-row:last-child { border-bottom: none; }
-.client-name { font-weight: 600; }
-.chip.cat-bronze { color: #d09a6a; }
-.chip.cat-silver { color: #c3ccd4; }
-.chip.cat-gold { color: #e3b45c; }
-.chip.cat-platinum { color: #eef1f4; }
+.client-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.clients { list-style: none; margin: 0; padding: 0; }
+.clients + .client-row { border-top: 1px solid #232b34; }
+.setup-text { margin: 0 0 10px; max-width: 760px; line-height: 1.45; }
+.setup-steps { margin-top: 14px; max-width: 760px; line-height: 1.5; }
+.setup-steps h3 { font-size: .88rem; margin: 14px 0 4px; }
+.setup-steps ol { margin: 0; padding-left: 20px; }
+.setup-steps li { margin: 3px 0; }
+.setup-steps p { margin: 0 0 6px; }
+.setup-steps > p:last-child { margin-top: 14px; }
+.setup-steps code {
+  background: #0b0e11; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px;
+  font-family: Consolas, monospace; overflow-wrap: anywhere;
+}
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; }
 .dot.ok { background: var(--ok); } .dot.bad { background: var(--err); } .dot.warn { background: #d9a441; }
 
@@ -373,7 +382,7 @@ table.editor .warn-cell { width: 1px; padding-right: 0; }
   table.editor input, table.editor select { font-size: 1rem; }
   /* Wide editor tables get a minimum width and scroll inside main */
   table.editor { min-width: 520px; }
-  .login-card button { min-height: 44px; }
+  .login-card button, .setup-btn { min-height: 44px; }
   /* Bigger, easier-to-tap checkboxes */
   .toggle-row input[type="checkbox"], .auto input[type="checkbox"] {
     width: 18px; height: 18px; accent-color: var(--accent);
