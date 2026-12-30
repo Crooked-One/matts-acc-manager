@@ -170,7 +170,7 @@ class Browser:
 
     def known_start(self) -> None:
         """Until the app knows which settings the game server started with: see "known" in qa_server.py. It takes
-        ten seconds, if it is not so already. Call it after seed() or write()."""
+        up to fifteen seconds, if it is not so already. Call it after seed() or write()."""
         self.t("the app knows what the game server started with", "live", qa_server.known_start())
 
     # ---- the page ----

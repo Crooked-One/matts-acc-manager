@@ -503,8 +503,9 @@ def docker(mode: str) -> None:
 
 def known_start() -> str:
     """Restart the game server through the app and wait until the app knows, for every file, what the game
-    has read: 5 seconds after cfg/current/ is written. Nothing to do if that is so already and the saved
-    settings are those of the start. Returns the state that the app reports, or why there is none."""
+    has read: 5 seconds after it first saw cfg/current/ written, which can be up to 5 seconds late, because
+    it looks only every 5 seconds until it has noticed the start. Nothing to do if that is so already and the
+    saved settings are those of the start. Returns the state that the app reports, or why there is none."""
     jar = http.cookiejar.MozillaCookieJar(str(QA / "cookies.txt"))
     jar.load(ignore_discard=True)
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -525,13 +526,13 @@ def known_start() -> str:
             written = (DATA / "cfg/current/configuration.txt").stat().st_mtime
         except OSError:
             return False
-        return started < written < time.time() - 7  # two more, because the app looks once a second
+        return started < written < time.time() - 12  # 5 + 5, a last look within a second, and one to spare
 
     state = ask("/api/running")
     if state.startswith(("HTTP", "no")) or state == "live" and settled():
         return state
     ask("/api/docker", {"action": "restart"})
-    deadline = time.time() + 20
+    deadline = time.time() + 25
     while not settled() and time.time() < deadline:
         time.sleep(0.2)
     return ask("/api/running")

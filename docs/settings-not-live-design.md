@@ -39,7 +39,7 @@ The user's decisions are in the UX document. Everything here is by design.
 | --- | --- | --- |
 | How the app knows what the server started with | It watches the files and compares the time at which it saw them with Docker's `StartedAt` | **Dates of the files and of their backups against `StartedAt`:** needs no watching and works at once after an upgrade. But a copy tool keeps old dates, so an edit after the start can look older than the start; of two edits in a row only the last date is left; network shares have a clock of their own; backups can be deleted. Each of these ends in a wrong "live". **`cfg/current/`:** five of seven files, rewritten by the server in its own form, and drivers may be in its entry list. **The date of the last status change (ctime):** the start scripts of common game containers change owner or rights at each start, which sets it. **A copy only when the app itself restarts the server:** exact, but blind to Unraid, a crash and Docker's automatic restart |
 | Does a restart from the app give more certainty | A little. The app looks at the files directly before it asks Docker, so an edit made outside the app in the last 5 seconds before is known too. Afterwards the same rule applies as for every start | A separate, stronger state for such starts: two rules for one question, and the settings can still change before the server reads them |
-| When the server has read its files | 5 seconds after it wrote `cfg/current/`. What changes before that is "cannot tell" until the next start | **A fixed time after the start:** on a real server between 2 and 13 seconds passed until it wrote them, and a slow disk takes longer. **A line of the server's output:** there is none for Assists and Balance of Performance, and it needs `--tty` |
+| When the server has read its files | 5 seconds after the app first saw that it wrote `cfg/current/`. The app sees that up to 5 seconds late, because `watch()` can still be in its 5-second pause when a start begins; it then looks every second. What changes before that is "cannot tell" until the next start, never "live" | **A fixed time after the start:** on a real server between 2 and 13 seconds passed until it wrote them, and a slow disk takes longer. **A line of the server's output:** there is none for Assists and Balance of Performance, and it needs `--tty` |
 | Whose clock counts | The app's own. Docker runs on the same computer, behind a socket. If the clock is set, the noted times are moved along | Dates of files. They only show that somebody wrote a file again, and in one place that `cfg/current/` is new, after a check that the files are on the same clock |
 | Reading instead of looking at the date | All seven files are read at every look, every 5 seconds. They are a few KB | Reading only after a new date or size: misses an edit that kept both |
 | What is kept | The seven files as they were at the last start, byte for byte, in one file in the data folder | **Only in memory:** every update of the app would lead to "cannot compare". **As backups in `cfg-backups`:** people delete those, and the start is not a save. **Hashes:** cannot be listed or restored |
@@ -1963,7 +1963,7 @@ The sentence about the drivers is drawn again with every new answer, so it is ne
 
 ### 6.1 Behaviours
 
-In Python, with a fake Docker, a folder of files and a clock that the test moves. "Look" is one round of the background loop. "Settled" means that `cfg/current/` was written after the start and 5 seconds have passed.
+In Python, with a fake Docker, a folder of files and a clock that the test moves. "Look" is one round of the background loop. "Settled" means that the app has seen `cfg/current/` written after the start, and that 5 seconds have passed since it saw that.
 
 | # | Situation | Expected |
 | --- | --- | --- |
@@ -2029,7 +2029,8 @@ In a real browser: UX-26 to UX-29 with every state of the block, measured; the d
 
 | Limit | Inside | Outside |
 | --- | --- | --- |
-| Read, after `cfg/current/` was written | A change after 4 s: unclear | After 6 s: a change |
+| Read, after the app saw that `cfg/current/` was written | A change after 4 s: unclear | After 6 s: a change |
+| The same, after the writing itself. The app can see it up to 5 s late, and an edit outside the app up to 1 s after it was made | A change after 4 s: unclear | After 11 s: a change. Between the two it can be either; if unclear, until the next start |
 | `StartedAt` ahead of the app's clock | 1 s: a normal start | 2 s: all unclear |
 | Age of what the page shows | 14 s: shown | 16 s: not shown |
 | Wait before Restart Server restarts | 1.9 s: the answer decides | 2.1 s: it restarts |

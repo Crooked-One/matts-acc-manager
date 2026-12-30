@@ -297,8 +297,8 @@ const helpers = {
   opened,
   /* game("join", "Jane Doe", 64, 36): see "game" in qa_server.py. Returns what it prints. */
   game: (...args) => execFileSync("python3", ["docs/qa_server.py", "game", ...args.map(String)], { cwd: ROOT, encoding: "utf8" }).trim(),
-  /* Until the app knows which settings the game server started with: see "known" in qa_server.py. Takes ten
-     seconds, if it is not so already. Returns "live", or what the app says instead. */
+  /* Until the app knows which settings the game server started with: see "known" in qa_server.py. Takes up to
+     fifteen seconds, if it is not so already. Returns "live", or what the app says instead. */
   knownStart: () => execFileSync("python3", ["docs/qa_server.py", "known"], { cwd: ROOT, encoding: "utf8" }).trim(),
   /* Change a field as a user would. Returns false when the page does not let them. */
   edit(field, value) {
