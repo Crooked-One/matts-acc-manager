@@ -50,6 +50,14 @@ hand-editing JSON config files.
   list.
 - **Race control** — start / restart / stop the game container via the Docker
   socket, straight from the dashboard.
+- **Saved, but not live** — the game reads its settings only when it starts. The
+  app shows on every tab how many saved settings the server is not using yet and
+  lists them. From there you can restart, or restore the settings the server is
+  running with. The app says that it cannot compare them until the game server
+  has started once while the app was running, and whenever it cannot reach
+  Docker. It keeps the settings of the last start in
+  `<data>/running-settings.json`. That file holds the server's passwords, like
+  the files in `cfg/` and `cfg-backups/`, and only the app's user may read it.
 
 ## Requirements
 

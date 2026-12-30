@@ -13,11 +13,12 @@ Env vars:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import parse_qs
@@ -26,7 +27,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from .acc_api import AccApi
@@ -44,6 +45,7 @@ from .preset_transfer import (
     FILE_SUFFIX, MAX_IMPORT_BYTES, MAX_LABEL_LEN, MAX_NAME_LEN, PORTABLE_SETTINGS,
     build_export, clean_text, parse_import,
 )
+from .running import ListOutdated, NotRestorable, RunningSettings
 from .safe_files import CHANGED, UNKNOWN, WriteFailed
 
 APP_VERSION = "0.3.2"
@@ -52,6 +54,8 @@ APP_VERSION = "0.3.2"
 # (below) so that a stranger cannot make the server parse a file upload, or a
 # body of any size, before credentials are checked.
 LOGIN_MAX_BYTES = 8192
+
+LIST_WAITS = 1.0  # seconds for the names of the drivers, when a click waits for the list
 
 MIN_PASSWORD_LEN = 4
 # The answer to every failure that is not about the password itself. The reason goes to the
@@ -69,12 +73,21 @@ store = ConfigStore(CFG_DIR)
 live = LiveStore(DATA_DIR)
 presets = PresetStore(DATA_DIR)
 docker = DockerCtl()
-online = WhoIsOnline(docker)
+running = RunningSettings(store, docker, DATA_DIR)
+online = WhoIsOnline(docker, running.inspect)
 api = AccApi()  # optional HTTP extension point
 auth = AuthManager(DATA_DIR)
 activity = ActivityLog(DATA_DIR)
 
-app = FastAPI(title="Matt's ACC Manager", version=APP_VERSION)
+
+@asynccontextmanager
+async def _while_running(_: FastAPI) -> AsyncIterator[None]:
+    watching = asyncio.create_task(running.watch())
+    yield
+    watching.cancel()
+
+
+app = FastAPI(title="Matt's ACC Manager", version=APP_VERSION, lifespan=_while_running)
 
 
 class NoCacheStatic(BaseHTTPMiddleware):
@@ -128,8 +141,9 @@ class AuthMiddleware(BaseHTTPMiddleware):
     While the login is still admin / admin, a session leads only to the page
     that asks for a new password. API requests get a 401 here too: every version
     of the page answers that by opening /login, which leads on to the new page.
-    With a session, a request that changes presets or applies one must also come from
-    the app's own page or from a script, not from a page of another origin."""
+    With a session, a request that changes presets, applies one, or restarts or restores from
+    the list of changes must also come from the app's own page or from a script, not from a
+    page of another origin."""
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
@@ -140,7 +154,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
             detail, page = "Not authenticated", "/login"
         elif must_change and path not in _FIRST_PASSWORD_PATHS:
             detail, page = "The default password must be changed first", "/new-password"
-        elif (path.startswith("/api/presets") and request.method not in ("GET", "HEAD", "OPTIONS")
+        elif (path.startswith(("/api/presets", "/api/running")) and request.method not in ("GET", "HEAD", "OPTIONS")
               and _from_another_origin(request)):
             return JSONResponse({"detail": _NOT_FROM_THIS_PAGE}, status_code=403)
         else:
@@ -184,6 +198,15 @@ class PresetBody(BaseModel):
 
 class DockerAction(BaseModel):
     action: str
+
+
+class RunningAction(BaseModel):
+    """What the list of changes offers. `seen` names the state that it showed."""
+    seen: str
+
+
+class RunningRestore(RunningAction):
+    sections: list[str] = Field(min_length=1)
 
 
 class PasswordChange(BaseModel):
@@ -402,8 +425,9 @@ def put_config(name: str, body: ConfigUpdate, request: Request):
 def save_config(name: str, body: ConfigSave, request: Request):
     """Save from a tab. 409 if that would undo a change made after the tab loaded the file.
     A route of its own: a server without the check then refuses it instead of saving."""
-    return _write_config(name, request, lambda: store.save(
+    result = _write_config(name, request, lambda: store.save(
         name, body.data, body.version, body.base, body.changed, body.choice, body.seen))
+    return {**result, "live": running.now()}  # for the text beside Save
 
 
 def _write_config(name: str, request: Request, write: Callable[[], dict[str, Any]]) -> dict[str, Any]:
@@ -435,8 +459,18 @@ def live_state():
 
 @app.get("/api/live/drivers")
 async def live_drivers():
-    """Who is online, from the output of the game container. See WhoIsOnline.look()."""
-    return await online.look()
+    """Who is online, from the output of the game container. See WhoIsOnline.look(). `settings` says
+    whether the saved settings are live, for the same answer of Docker."""
+    who = await online.look()
+    return {**who, "settings": await asyncio.to_thread(running.state, who["docker"])}
+
+
+@app.get("/api/live/status")
+async def live_status():
+    """The status and `settings` as above, for pages that do not show who is online. They come from the
+    app's own regular look, so more open pages cause no more work for Docker or the disk."""
+    await running.recent()
+    return await asyncio.to_thread(running.now)
 
 
 @app.get("/api/live/log")
@@ -594,13 +628,15 @@ def presets_delete(name: str, request: Request):
     return result
 
 
-def _apply_failed(e: WriteFailed, title: Any, user: str) -> HTTPException:
+def _many_failed(e: WriteFailed, title: Any, user: str, failed: str, partly: str) -> HTTPException:
+    """The answer and the log line when several files were to be written. `failed` and `partly` begin the
+    log line."""
     if e.unchanged:
-        activity.record("could not apply preset", detail=f"{title} ({e.words}, nothing changed)", user=user)
+        activity.record(failed, detail=f"{title} ({e.words}, nothing changed)", user=user)
         return _disk_refused(e)
     listed = [f"{word}: {', '.join(found)}" for word, state in (("changed", CHANGED), ("not known", UNKNOWN))
               if (found := [section for section, s in e.states.items() if s == state])]
-    activity.record("partly applied preset", detail=f"{title} ({', '.join([e.words, *listed])})", user=user)
+    activity.record(partly, detail=f"{title} ({', '.join([e.words, *listed])})", user=user)
     # Goes into the first sentence. The full stop in "event.json" is not the end of one.
     message = re.sub(r"\.(?= |$)", ", and not all old files could be put back.", str(e), count=1)
     return _disk_refused(e, message, sections=e.states)
@@ -645,7 +681,8 @@ def presets_apply(name: str, request: Request):
         try:
             store.write_many(merged)
         except WriteFailed as e:
-            raise _apply_failed(e, preset.get("name") or name, _user(request)) from e
+            raise _many_failed(e, preset.get("name") or name, _user(request),
+                               "could not apply preset", "partly applied preset") from e
     applied = list(merged)
     activity.record(
         "applied preset",
@@ -669,15 +706,81 @@ async def docker_status():
 
 @app.post("/api/docker")
 async def docker_action(body: DockerAction, request: Request):
-    result = await docker.action(body.action)
+    return await _docker_action(body.action, _user(request))
+
+
+async def _docker_action(action: str, user: str) -> dict[str, Any]:
+    await asyncio.to_thread(running.look)  # an edit outside the app just before this is known to be read
+    result = await docker.action(action)
     if result.get("ok"):
         verbs = {"start": "started", "stop": "stopped", "restart": "restarted"}
-        activity.record(
-            f"{verbs.get(body.action, body.action)} game container",
-            detail=docker.container,
-            user=_user(request),
-        )
+        activity.record(f"{verbs.get(action, action)} game container", detail=docker.container, user=user)
+    await running.refresh()  # so that the page's next question finds the new start
     return result
+
+
+# ---------- saved settings that are not live ----------
+@app.get("/api/running")
+async def running_list():
+    """What /api/live/drivers says, with every difference between the running and the saved settings.
+    Asked for by a click, so it looks now and does not wait long for the names of the drivers."""
+    await asyncio.to_thread(running.look)
+    who = await online.look(wait=LIST_WAITS)
+    return {**who, "settings": await asyncio.to_thread(running.state, who["docker"], True)}
+
+
+def _outdated(reason: str, message: str) -> HTTPException:
+    """409: nothing was done, because the list is no longer true. `reason` is changed or stopped."""
+    return HTTPException(409, {"message": message, "outdated": reason})
+
+
+async def _still_as_listed() -> dict[str, Any] | None:
+    """Docker's refusal if it cannot be asked. Raises 409 if the server is not running."""
+    status, _ = await running.inspect()
+    if not status["ok"]:
+        return status
+    if status["status"] != "running":
+        raise _outdated("stopped", "The server is not running.")
+    return None
+
+
+@app.post("/api/running/restart")
+async def running_restart(body: RunningAction, request: Request):
+    """Restart, if the state is still the one that the list showed. Never starts a server that is
+    stopped. Answers like /api/docker."""
+    refused = await _still_as_listed()
+    if refused:
+        return {"ok": False, "error": refused["error"]}
+    try:
+        await asyncio.to_thread(running.check, body.seen)
+    except ListOutdated as e:
+        raise _outdated("changed", str(e)) from e
+    return await _docker_action("restart", _user(request))
+
+
+@app.post("/api/running/restore")
+async def running_restore(body: RunningRestore, request: Request):
+    """Put back the files that the server started with. Never touches the server."""
+    refused = await _still_as_listed()
+    if refused:
+        raise HTTPException(409, {"message": refused["error"], "outdated": "changed"})
+    return await asyncio.to_thread(_restore, body, _user(request))
+
+
+def _restore(body: RunningRestore, user: str) -> dict[str, Any]:
+    try:
+        restored = running.restore(body.sections, body.seen)
+    except ListOutdated as e:
+        raise _outdated("changed", str(e)) from e
+    except KeyError as e:
+        raise HTTPException(400, "Unknown config section") from e
+    except NotRestorable as e:
+        raise HTTPException(422, str(e)) from e
+    except WriteFailed as e:
+        raise _many_failed(e, ", ".join(e.states), user, "could not restore running settings",
+                           "partly restored running settings") from e
+    activity.record("restored running settings", detail=", ".join(restored), user=user)
+    return {"restored": restored, "live": running.now()}
 
 
 # ---------- UI ----------

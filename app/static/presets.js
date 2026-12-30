@@ -236,12 +236,16 @@ function presetCard(p) {
   return card;
 }
 
-/* Forget cached config tabs after the live config changed, and refresh the open one. */
-function reloadConfigTabs() {
-  for (const k of Object.keys(loadedData)) delete loadedData[k];
-  for (const k of Object.keys(awaited)) delete awaited[k]; // answers on their way can be older than the change
-  const active = $(".tab.active");
-  if (active) { const id = active.id.replace("tab-", ""); const tab = CONFIG_TABS.find((t) => t.id === id); if (tab?.file) loadConfig(tab.file, id); }
+/* Forget cached config tabs after the live config changed, and refresh the open one. `files`: only
+   these; the other tabs keep their edits. `after`: see renderEditor(). */
+function reloadConfigTabs(files = CONFIG_TABS.map((t) => t.file).filter(Boolean), after = undefined) {
+  for (const file of files) {
+    delete loadedData[file];
+    delete awaited[file]; // answers on their way can be older than the change
+  }
+  const tab = CONFIG_TABS.find((t) => files.includes(t.file) && $("#tab-" + t.id).classList.contains("active"));
+  if (tab) loadConfig(tab.file, tab.id, after);
+  askWho(true); // the settings that are not live are others now
 }
 
 /* Apply on a preset's card. `button` gets the focus afterwards: not every browser gives it to a
@@ -438,7 +442,7 @@ async function usePreset(job, apply, restart, stopped) {
     const r = await dockerAction("restart");
     if (!r.ok) problem = r.error || "no response from Docker";
   } catch (e) { problem = e.message; }
-  setTimeout(loadDockerStatus, 1500);
+  askAgain();
   if (!problem) return { done: `“${job.label}” is now active. The server is restarting.` };
   return { title: "Restart not confirmed",
     text: `The preset was ${job.save ? "imported and " : ""}applied, but the restart was not confirmed: ${sentence(problem)} Check the server status on the Dashboard.` };

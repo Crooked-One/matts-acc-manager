@@ -11,6 +11,7 @@ import datetime as dt
 import hashlib
 import json
 import threading
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -97,6 +98,26 @@ def without_old_names(name: str, settings: Any) -> Any:
     return {k: v for k, v in settings.items() if k != "isPrePhaseLocked"}
 
 
+def decode(raw: bytes) -> str:
+    """UTF-16LE with a BOM (what ACC and this app write), UTF-16LE without one,
+    or UTF-8 with or without a BOM (what text editors write). Config text starts
+    with an ASCII character, so UTF-16LE has a zero second byte and UTF-8 never does."""
+    if raw.startswith(b"\xff\xfe"):
+        return raw[2:].decode("utf-16-le", errors="replace")
+    if len(raw) >= 2 and raw[1] == 0:
+        return raw.decode("utf-16-le", errors="replace")
+    return raw.decode("utf-8-sig", errors="replace")
+
+
+def parse_config(name: str, raw: bytes) -> Any:
+    """The settings in a file, for comparing. ValueError if it is not valid JSON or holds what an answer
+    cannot, RecursionError if it is nested far deeper than any save allows."""
+    settings = json.loads(decode(raw))
+    canonical(settings)
+    json.dumps(settings, ensure_ascii=False, allow_nan=False).encode()
+    return without_old_names(name, settings)
+
+
 class ConfigUnreadable(ValueError):
     """A live file that is not valid JSON. `line` and `column` count from 1 in `text`."""
 
@@ -147,6 +168,8 @@ class ConfigStore:
         # Held from reading a file until it is written, by everything that writes one: the
         # routes run in threads. Reentrant, because save() calls write().
         self.lock = threading.RLock()
+        # Called before files are written, and afterwards with their names. See RunningSettings.look().
+        self.look: Callable[[Iterable[str]], None] = lambda wrote=(): None
 
     # ---------- existence ----------
     def path_for(self, name: str) -> Path:
@@ -166,16 +189,7 @@ class ConfigStore:
         return out
 
     # ---------- read ----------
-    @staticmethod
-    def _decode(raw: bytes) -> str:
-        """UTF-16LE with a BOM (what ACC and this app write), UTF-16LE without one,
-        or UTF-8 with or without a BOM (what text editors write). Config text starts
-        with an ASCII character, so UTF-16LE has a zero second byte and UTF-8 never does."""
-        if raw.startswith(b"\xff\xfe"):
-            return raw[2:].decode("utf-16-le", errors="replace")
-        if len(raw) >= 2 and raw[1] == 0:
-            return raw.decode("utf-16-le", errors="replace")
-        return raw.decode("utf-8-sig", errors="replace")
+    _decode = staticmethod(decode)
 
     def read(self, name: str) -> dict[str, Any]:
         return self.read_with_version(name)[0]
@@ -207,12 +221,9 @@ class ConfigStore:
         except OSError as e:
             raise ValueError(f"{p.name} could not be checked, so nothing was saved: {e.strerror}") from e
         try:
-            settings = json.loads(self._decode(raw))
-            canonical(settings)  # refuses what compare() could not go through
-            json.dumps(settings, ensure_ascii=False, allow_nan=False).encode()  # what an answer cannot hold
+            settings = parse_config(name, raw)
         except (ValueError, RecursionError):
             return Live(UNREADABLE, _bytes_version(raw))
-        settings = without_old_names(name, settings)
         return Live(CHANGED, _settings_version(settings), settings)
 
     def read_all_present(self) -> dict[str, Any]:
@@ -238,12 +249,24 @@ class ConfigStore:
             dest = self.backup_dir / f"{p.stem}.{stamp}_{n:02}{p.suffix}"  # "_" sorts after "."
         return dest
 
+    def _put(self, contents: dict[str, bytes], backup: bool = True) -> dict[str, Path | None]:
+        """Write these files, all or none. Returns the backups. Every write goes through here."""
+        with self.lock:
+            self.look()
+            kept = write_files({name: (self.path_for(name), content) for name, content in contents.items()},
+                               self._backup if backup else None)
+            self.look(contents)
+            return kept
+
+    def put_back(self, contents: dict[str, bytes]) -> None:
+        """Put old files back as they were, also with settings that a save would refuse. Raises WriteFailed."""
+        self._put(contents)
+
     def write(self, name: str, data: dict[str, Any], backup: bool = True) -> dict[str, Any]:
         """Check and write one config file as UTF-16LE with BOM. Raises ConfigProblems, or
         WriteFailed when the disk refuses it."""
         content = self._content(name, data)
-        with self.lock:
-            kept = write_files({name: (self.path_for(name), content)}, self._backup if backup else None)[name]
+        kept = self._put({name: content}, backup)[name]
         return {"written": str(self.path_for(name)), "bytes": len(content), "backup": str(kept) if kept else None}
 
     def _content(self, name: str, data: dict[str, Any]) -> bytes:
@@ -315,9 +338,7 @@ class ConfigStore:
         problems = [p for name, data in changes.items() for p in self.validate(name, data)]
         if problems:
             raise ConfigProblems(problems)
-        contents = {name: (self.path_for(name), self._content(name, data)) for name, data in changes.items()}
-        with self.lock:
-            write_files(contents, self._backup)
+        self._put({name: self._content(name, data) for name, data in changes.items()})
 
     # ---------- validation: the rules are in config_rules.py ----------
     def validate(self, name: str, data: Any) -> list[dict[str, str]]:

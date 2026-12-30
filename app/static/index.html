@@ -25,7 +25,7 @@
     </div>
     <nav id="nav"></nav>
     <div class="sidebar-footer">
-      <div id="sidebar-docker-status" class="sidebar-status muted">checking…</div>
+      <div id="status-block" class="status-block"><span class="status-row"><span class="dot idle"></span><span id="sidebar-docker-status">Checking…</span></span><span class="status-row"><span class="dot idle"></span><span id="sidebar-settings-status">Checking Settings…</span></span></div>
       <button data-docker="restart" class="restart-btn" title="Restart the ACC game container — applies any config changes you've saved">Restart Server</button>
     </div>
   </aside>
@@ -43,7 +43,7 @@
             <button data-docker="stop">Stop</button>
           </div>
         </div>
-        <div id="docker-status" class="muted">checking…</div>
+        <div id="docker-status" class="muted">Checking…</div>
       </div>
       <div class="panel">
         <div class="panel-head"><h2 id="clients-title" tabindex="-1">Connected drivers</h2></div>
@@ -75,6 +75,7 @@
 
 <div id="toast" class="toast hidden"></div>
 <script src="/static/presets.js"></script>
+<script src="/static/running.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>
