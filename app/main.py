@@ -587,7 +587,8 @@ def presets_delete(name: str, request: Request):
         result = presets.delete(name)
     except FileNotFoundError as e:
         raise HTTPException(404, str(e)) from e
-    activity.record("deleted preset", detail=name, user=_user(request))
+    # The file's name, not the one in the address, which can hold a line break.
+    activity.record("deleted preset", detail=Path(result["deleted"]).stem, user=_user(request))
     return result
 
 
