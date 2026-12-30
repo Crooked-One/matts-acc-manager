@@ -123,7 +123,7 @@ const refuse = async (id, tab, file, typed, corrected, names) => {
   t(`${id} the form keeps what was typed`, typed, Object.fromEntries(Object.keys(typed).map((k) => [k, at(k).value])));
   t(`${id} the file is unchanged`, [], diff(was, cfg(file)));
   for (const [key, value] of Object.entries(corrected)) edit(at(key), value);
-  t(`${id} corrected, it saves`, ["Saved ✓", ""], [await save(tab), dialog()]);
+  t(`${id} corrected, it saves`, [GOES_LIVE, ""], [await save(tab), dialog()]);
 };
 await refuse("G3 Race Weekend", "event", "event", { rain: "5", ambientTemp: "-12.5", hour: "10.5" }, { rain: "0.45", hour: "10" },
   ["Race Weekend — rain: must be a number from 0 to 1", "Race Weekend — Session 1 › hourOfDay: must be a whole number from 0 to 23"]);
@@ -169,7 +169,7 @@ t("G10 Advanced JSON: refused, the text and the file are kept", ["⚠ Not Saved"
 // New rows and cards, as the app adds them, are within the limits.
 for (const [tab, add] of [["event", "+ Add Session"], ["entrylist", "+ Add Car Entry"], ["bop", "+ Add BoP Entry"]]) {
   button(await open(tab), add).click();
-  t(`G11 ${add}: a new row saves`, ["Saved ✓", ""], [await save(tab), dialog()]);
+  t(`G11 ${add}: a new row saves`, [GOES_LIVE, ""], [await save(tab), dialog()]);
 }
 JS
 python3 docs/qa_server.py reset value_ranges >/dev/null; . .qa/env.sh
@@ -197,7 +197,7 @@ t("G13 no custom value is left in the lists", false, ["cloudLevel", "weatherRand
 // Cloud level 0.37 is a custom value within the limits.
 setCfg("event", { ...cfg("event"), cloudLevel: 0.37 });
 body = await open("event");
-t("G14 cloud level 0.37: no warning, saved as it is", ["", "0.37 (Custom Value)", "Saved ✓", 0.37], [warning(), shown(lists("event", "cloudLevel")[0]), await save("event"), cfg("event").cloudLevel]);
+t("G14 cloud level 0.37: no warning, saved as it is", ["", "0.37 (Custom Value)", GOES_LIVE, 0.37], [warning(), shown(lists("event", "cloudLevel")[0]), await save("event"), cfg("event").cloudLevel]);
 
 // Presets page.
 body = await open("presets");

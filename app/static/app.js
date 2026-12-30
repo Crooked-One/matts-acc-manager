@@ -281,6 +281,7 @@ function apiError(status, body) {
   err.unreadable = obj?.unreadable || null;
   err.changed = obj?.changed || null;
   err.disk = obj?.disk || null;
+  err.outdated = obj?.outdated || null; // the list of changes is no longer true: "changed" or "stopped"
   return err;
 }
 
@@ -557,7 +558,7 @@ function mustLoad(name) {
   return !(name in loadedData) || (loadedData[name] === null && !unsavedIn[name]?.());
 }
 
-async function loadConfig(name, tabId) {
+async function loadConfig(name, tabId, after) {
   delete unsavedIn[name]; // it reads the controls that are removed here
   $("#body-" + tabId).innerHTML = '<p class="muted">loading…</p>';
   const mine = awaited[name] ??= {};
@@ -565,7 +566,7 @@ async function loadConfig(name, tabId) {
   try { read = await readConfig(name); } catch (e) { error = e; }
   if (awaited[name] !== mine) return; // another load has filled the tab, or the file has changed since
   if (error) showLoadError(name, tabId, error);
-  else showConfig(name, tabId, read);
+  else showConfig(name, tabId, read, after);
 }
 
 /* Read a config file without touching its tab: { data, version, unreadable, problems }. The version
@@ -587,6 +588,7 @@ async function readConfig(name) {
 
 /* Fill a tab with what readConfig() returned. `after`: see renderEditor(). */
 function showConfig(name, tabId, read, after) {
+  delete savedNotes[name]; // its text goes with the old tab
   loadedData[name] = read.unreadable ? null : read.data;
   delete awaited[name]; // a later answer must not replace what is typed from here on
   delete unsavedIn[name];
@@ -607,7 +609,7 @@ function showLoadError(name, tabId, e) {
 /* `unreadable` ({message, line, column, text, version}) opens repair mode for a file that is not
    valid JSON. `problems` ({problems, count}) lists invalid values in a file that reads.
    At most one of the two is set. `after`, when an answer to the save dialog led here: `inJson` shows
-   Advanced JSON, `state` is the text beside Save, `focus` is "save" or "view". */
+   Advanced JSON, `saved` ({ live, partly }) is for the text beside Save, `focus` is "save" or "view". */
 function renderEditor(name, tabId, { data, version, unreadable, problems }, after = {}) {
   const body = $("#body-" + tabId);
   body.innerHTML = "";
@@ -702,13 +704,29 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   const saveBar = el("div", { class: "save-bar" });
   const saveBtn = el("button", { class: "primary" }, "Save");
-  const state = el("span", { class: "muted" });
+  const state = el("span", { class: "muted", role: "status" });
+  const reviewBtn = el("button", { type: "button", class: "hidden", onclick: (ev) => openChanges(ev, null, reviewBtn, tabId) }, "Review and Restart");
+  // Every text beside Save goes through one of these two, so the button never outlives its text.
+  const note = (text) => {
+    delete savedNotes[name];
+    reviewBtn.classList.add("hidden");
+    buttonNote(state, text);
+  };
+  const noteSaved = (live, partly) => {
+    const said = savedText(name, live?.settings, partly);
+    note(said.text);
+    reviewBtn.classList.toggle("hidden", !said.review);
+    if (said.stays) savedNotes[name] = { ...said, clear: () => note("") };
+    if (!live) return;
+    takeWho(live); // the block and the dots,
+    if (who.waiting) askWho(true); // and an answer from before the save must not undo them
+  };
   // The question about what a save removes, with what was to be saved, that the user said yes to: `asked`
   // for the save under way, `agreed` after one that was not confirmed. The same save asks it only once.
   let asked = null, agreed = null;
   saveBtn.onclick = async (ev) => {
     const inJson = jsonShown();
-    if (!inJson && !numbersReadable("Not saved")) { buttonNote(state, "⚠ Not Saved"); return; }
+    if (!inJson && !numbersReadable("Not saved")) { note("⚠ Not Saved"); return; }
     const out = inJson ? readText() : collectForm(name, data, base);
     if (out === undefined) return;
     // Advanced JSON replaces the whole file, so say what would disappear. A form save does so
@@ -762,12 +780,12 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   /* Send a save. If it would undo a newer change, nothing is written and the user is asked. */
   const send = async (out, inJson, changed) => {
-    buttonNote(state, "Saving…");
+    note("Saving…");
     const unlock = lock();
     let reply;
     try { reply = await put(out, changed).finally(unlock); } catch (e) {
       if (!e.changed) { saveFailed(e, inJson); return; }
-      buttonNote(state, "⚠ Not Saved");
+      note("⚠ Not Saved");
       // A preset applied meanwhile took this tab out of the cache. It stays as it is while the user decides.
       loadedData[name] ??= saved;
       askAboutNewer(question(out, inJson, changed, e.changed));
@@ -781,7 +799,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
     const outdated = unreadable || !(name in loadedData); // not there: a preset was applied meanwhile
     delete awaited[name]; // a load from before this save has the old settings
     loadedData[name] = out;
-    buttonNote(state, "Saved ✓");
+    noteSaved(reply.live);
     toast(name + " saved", "ok");
     // Also load it again when the server wrote something else than was sent.
     if (outdated || problems || reply.corrected) { loadConfig(name, tabId); return; } // drop the warning, show the normal form
@@ -804,12 +822,12 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       // changes again. The server compares them with the file and asks only about changes of others.
       loadedData[name] ??= saved; // a preset applied meanwhile took it out: keep the edits
       agreed = asked;
-      buttonNote(state, "⚠ Save Not Confirmed");
+      note("⚠ Save Not Confirmed");
       showMessage("Save not confirmed", [notKnown(`${name}.json was saved`),
         `${kept} Select Save again to be sure. If ${inJson ? "it was" : "they were"} already saved, this does no harm.`,
         "If this message comes back, check the connection to the server, for example a proxy."], saveBtn);
     } else if (e.disk) {
-      buttonNote(state, "⚠ Not Saved");
+      note("⚠ Not Saved");
       if (e.disk.version) version = e.disk.version; // the file as this save left it: nobody else changed it
       showMessage(...(e.disk.unchanged
         ? ["Not saved", [`${e.message} Nothing was saved${e.disk.existed ? ", and the old file is unchanged" : ""}.`,
@@ -817,10 +835,10 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
         : ["Save failed", [`${e.message} The old file could not be put back and may be damaged.`,
           `${kept} Keep this tab open. ${e.disk.advice}, then save again. A copy of the old file is in cfg-backups.`]]), saveBtn);
     } else if (e.problems) {
-      buttonNote(state, "⚠ Not Saved");
+      note("⚠ Not Saved");
       showProblems("Not saved", e, kept, configLabel);
     } else {
-      buttonNote(state, "⚠ " + e.message);
+      note("⚠ " + e.message);
       toast("Save failed: " + e.message, "err");
     }
   };
@@ -839,15 +857,15 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
         return () => savedAs(out, inJson, reply);
       },
       async saveUnconflicted() {
-        await answered("unconflicted");
+        const { live } = await answered("unconflicted");
         // The changes are in the file from here on, so a failure below must not look like a failed save.
         let read, error;
         try { read = await readConfig(name); } catch (e) { error = e; }
         return () => {
           if (partly) toast("Some of your changes were not saved", "err");
           else toast("Your changes were added to the newer settings", "ok");
-          if (error) { showLoadError(name, tabId, error); return; }
-          showConfig(name, tabId, read, { inJson, state: partly ? "⚠ Partly Saved" : "Saved ✓", focus: "save" });
+          if (error) { showLoadError(name, tabId, error); askWho(true); return; }
+          showConfig(name, tabId, read, { inJson, saved: { live, partly }, focus: "save" });
         };
       },
       async load() {
@@ -859,7 +877,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       },
     };
   };
-  saveBar.append(saveBtn, state);
+  saveBar.append(saveBtn, state, reviewBtn);
 
   const show = (json) => {
     jsonWrap.classList.toggle("hidden", !json);
@@ -908,7 +926,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
 
   body.append(mode, formWrap, jsonWrap, saveBar);
   // After an edit, "Saved" is no longer true. The other texts report something still to be done.
-  const editedSinceSave = () => { if (state.textContent === "Saved ✓") buttonNote(state, ""); };
+  const editedSinceSave = () => { if (state.textContent === "Saved ✓" || savedNotes[name]) note(""); };
   formWrap.addEventListener("input", editedSinceSave);
   jsonWrap.addEventListener("input", editedSinceSave);
 
@@ -927,7 +945,7 @@ function renderEditor(name, tabId, { data, version, unreadable, problems }, afte
       : formValues() !== values || unreadableNumbers(name, formWrap).length > 0);
     if (after.inJson) show(true);
   }
-  if (after.state) buttonNote(state, after.state);
+  if (after.saved) noteSaved(after.saved.live, after.saved.partly);
   if (after.focus === "save") saveBtn.focus({ preventScroll: true });
   if (after.focus === "view") (jsonShown() ? jsonBtn : formBtn).focus({ preventScroll: true });
 }
@@ -1540,7 +1558,7 @@ async function loadDashboard() {
     // Signed out: the panel says so, and the rest stays as it was.
     if (e.status !== 401) $("#live-cards").replaceChildren(el("div", { class: "card" }, "⚠ " + e.message), whoCard);
   }
-  loadDockerStatus();
+  askWho();
   loadManagerLog();
 }
 
@@ -1581,35 +1599,41 @@ function liveCard(label, value, sub) {
     el("div", { class: "sub" }, sub || ""));
 }
 
-/* ---------- who is online: Connected drivers, Clients Online and the two status lines ----------
-   All four are drawn from one answer of /api/live/drivers, so they cannot contradict each other.
+/* ---------- what is true now: who is online, the server status and the settings that are not live ----------
+   One clock asks for all of it, on every tab. On the Dashboard, and while the list of changes is open,
+   everything comes from one answer of /api/live/drivers. Other tabs need no names, so they ask
+   /api/live/status, which costs the server nothing. Status, settings and dots are always drawn from
+   the same answer (who.side), so they cannot contradict each other.
    The names come from the output of the game container. The entry list has no part in it: it says
    who has a reserved place, not who is there. */
-const WHO_EVERY = 5000;     // ms between requests while the Dashboard is on screen
+const WHO_EVERY = 5000;     // ms between requests while the page is on screen
 const WHO_GOOD_FOR = 15000; // an answer older than this is not shown
 const WHO_GIVE_UP = 12000;  // then the next request does not wait for this one
 const who = {
   good: null, goodAt: 0,  // the last answer that says who is online, or that the server is off or needs the setting
   bad: null,              // a later answer that does not, or that there was none
+  side: null, sideAt: 0,  // the last answer that knows the container: { docker, settings }
+  sideBad: null,          // a later answer that does not, or that there was none
   signedOut: false,
-  since: Date.now(),      // when the Dashboard came on screen
+  since: Date.now(),      // when the page or the Dashboard came on screen
   asked: 0, waiting: null,
   stepsOpen: false,
   drawn: {}, button: null,
 };
-const whoCard = liveCard("Clients Online", "…", "checking");
+const whoCard = liveCard("Clients Online", "…", "Checking");
 /* Not Date.now() - t alone: a clock that is set back must not keep an old answer alive. */
 const within = (t, ms) => Math.abs(Date.now() - t) < ms;
 const dashboardShown = () => !document.hidden && $("#tab-dashboard").classList.contains("active");
+const needsDrivers = () => dashboardShown() || Boolean($(".live-dialog"));
 
 const WHO_TEXTS = {
-  checking: ["Checking who is online…", "…", "checking"],
-  "signed-out": ["You are signed out. Sign in again and this page carries on, with your unsaved changes.", "—", "unknown"],
-  "no-answer": ["ACC Manager does not answer, so this page cannot tell who is online. Trying again…", "—", "unknown"],
-  unreachable: ["The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above.", "—", "unknown"],
-  stopped: ["The server is not running.", "0", "server not running"],
-  "no-tty": ["The app cannot show who is online yet. The game server reports joins and leaves minutes late until its container gets one extra setting.", "—", "setup needed, see Connected drivers"],
-  unreadable: ["The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager.", "—", "unknown"],
+  checking: ["Checking who is online…", "…", "Checking"],
+  "signed-out": ["You are signed out. Sign in again and this page carries on, with your unsaved changes.", "—", "Unknown"],
+  "no-answer": ["ACC Manager does not answer, so this page cannot tell who is online. Trying again…", "—", "Unknown"],
+  unreachable: ["The app cannot tell who is online, because it cannot reach the game container. The reason is under Game container above.", "—", "Unknown"],
+  stopped: ["The server is not running.", "0", "Server Not Running"],
+  "no-tty": ["The app cannot show who is online yet. The game server reports joins and leaves minutes late until its container gets one extra setting.", "—", "Setup Needed, See Connected Drivers"],
+  unreadable: ["The app cannot tell who is online, because it cannot read the game container's output. The reason is in the container log of ACC Manager.", "—", "Unknown"],
 };
 
 /* What is true now. The first rule that applies counts. */
@@ -1622,21 +1646,40 @@ function whoNow() {
   return { state: within(who.since, WHO_GOOD_FOR) ? "checking" : "no-answer" };
 }
 
-async function askWho() {
-  if (who.waiting && within(who.asked, WHO_GIVE_UP)) return;
+/* The status and the settings that are true now, by the same rule. */
+function sideNow() {
+  if (who.signedOut) return { state: "signed-out" };
+  if (who.side && within(who.sideAt, WHO_GOOD_FOR)) return who.side;
+  if (who.sideBad) return who.sideBad;
+  return { state: within(who.since, WHO_GOOD_FOR) ? "checking" : "no-answer" };
+}
+
+/* `fresh`: something was just changed here, so an answer on its way is out of date. */
+async function askWho(fresh = false) {
+  if (!fresh && who.waiting && within(who.asked, WHO_GIVE_UP)) return;
   const mine = who.waiting = {};
   who.asked = Date.now();
+  const drivers = needsDrivers();
   let answer;
   try {
-    answer = await api("/api/live/drivers", { stay: true });
-    if (answer?.state !== "online" && !WHO_TEXTS[answer?.state]) throw new Error("The server's reply could not be read");
+    answer = await api(drivers ? "/api/live/drivers" : "/api/live/status", { stay: true });
+    if (drivers ? answer?.state !== "online" && !WHO_TEXTS[answer?.state] : !isRow(answer?.docker)) throw new Error(UNREADABLE);
   } catch (e) {
     answer = { state: e.status === 401 ? "signed-out" : "no-answer", error: e.message };
   }
   if (who.waiting !== mine) return; // a newer request has taken over
   who.waiting = null;
   if (!within(who.asked, WHO_GIVE_UP)) return askWho(); // the computer slept: the answer can be hours old
+  takeWho(answer);
+}
+
+/* An answer of /api/live/drivers, /api/live/status or /api/running, or what stands for a missing one. */
+function takeWho(answer) {
   who.signedOut = answer.state === "signed-out";
+  if (who.signedOut) Object.assign(who, { side: null, sideBad: null });
+  else if (answer.docker?.ok) Object.assign(who, { side: answer, sideAt: Date.now() - (answer.age || 0) * 1000, sideBad: null });
+  else who.sideBad = answer.docker?.error || answer.error ? answer : { state: "checking" };
+  if (!answer.state) { drawWho(); return; } // it says nothing about drivers
   if (["online", "stopped", "no-tty"].includes(answer.state)) {
     Object.assign(who, { good: answer, goodAt: Date.now(), bad: null });
     if (answer.state === "online") who.stepsOpen = false; // the setting is there
@@ -1645,9 +1688,17 @@ async function askWho() {
   drawWho();
 }
 
-/* The Dashboard, or the browser tab with it, comes on screen. */
+/* What the page knew about the server is no longer true, for example after a restart. */
+function askAgain() {
+  Object.assign(who, { good: null, bad: null, side: null, sideBad: null, since: Date.now() });
+  drawWho();
+  askWho(true);
+}
+
+/* The Dashboard, or the browser tab, comes on screen. */
 function resumeWho() {
   who.since = Date.now();
+  if (!within(who.sideAt, WHO_GOOD_FOR)) Object.assign(who, { side: null, sideBad: null });
   if (who.good?.state === "no-tty") who.goodAt = who.since; // no list, and the steps may be open
   if (!within(who.goodAt, WHO_GOOD_FOR)) who.good = null;
   if (!within(who.asked, WHO_GOOD_FOR)) Object.assign(who, { bad: null, signedOut: false });
@@ -1656,7 +1707,7 @@ function resumeWho() {
 }
 
 function whoTick() {
-  if (!dashboardShown()) return;
+  if (document.hidden) return;
   if (!within(who.asked, WHO_EVERY)) askWho();
   drawWho(); // an old answer goes, also when no new one comes
 }
@@ -1669,13 +1720,20 @@ function drawWho() {
     who.drawn[part] = key;
     how();
   };
-  const [, number, below] = WHO_TEXTS[now.state] || ["", String(now.clients), "live"];
+  const [, number, below] = WHO_TEXTS[now.state] || ["", String(now.clients), "Live"];
   draw("card", [number, below], () => {
     whoCard.querySelector(".value").textContent = number;
     whoCard.querySelector(".sub").textContent = below;
   });
   draw("panel", [now.state, now.clients, now.drivers], () => drawWhoPanel(now));
-  if (dashboardShown()) draw("lines", [now.state, now.docker, now.error], () => drawDockerStatus(now));
+  if (document.hidden) return;
+  $(".live-dialog")?._drivers?.(); // the number of drivers in the open list of changes
+  const side = sideNow();
+  draw("lines", [side.state, side.docker, side.error, side.settings], () => {
+    drawDockerStatus(side);
+    drawTabDots(side);
+    dropUntrueNotes(side);
+  });
 }
 
 function drawWhoPanel(now) {
@@ -1774,39 +1832,64 @@ function renderActivity(events, health) {
   }
 }
 
-/* The line under Game container and the one in the sidebar. On the Dashboard they are drawn with the
-   panel, from the same answer. */
-async function loadDockerStatus() {
-  if (dashboardShown()) return askWho();
-  let now;
-  try {
-    now = { docker: await api("/api/docker/status", { stay: true }) };
-  } catch (e) {
-    now = e.status === 401 ? { state: "signed-out" } : { state: "no-answer", error: e.message };
-  }
-  if (dashboardShown()) return; // meanwhile the panel has taken over
-  who.drawn.lines = null;
-  drawDockerStatus(now);
-}
-
-function drawDockerStatus({ state, docker, error }) {
-  const box = $("#docker-status"), side = $("#sidebar-docker-status");
+/* The line under Game container and the block in the sidebar. */
+function drawDockerStatus({ state, docker, error, settings }) {
+  const box = $("#docker-status");
   const dot = (kind) => el("span", { class: "dot " + kind });
+  let line;
   if (docker?.ok) {
     // Docker counts a paused or restarting container as running. Nobody can play on it.
     const up = docker.status === "running";
-    box.replaceChildren(dot(up ? "ok" : "bad"), `${docker.container}: `, el("strong", {}, docker.status));
-    side.replaceChildren(dot(up ? "ok" : "bad"), `server ${up ? "running" : "stopped"}`);
+    box.replaceChildren(dot(up ? "ok" : "bad"), `${docker.container}: `, el("strong", {}, titleCase(docker.status)));
+    line = up ? ["ok", "Server Running"] : ["bad", "Server Stopped"];
   } else if (docker?.error) {
     box.replaceChildren(dot("warn"), `${docker.error}${docker.hint ? " — " + docker.hint : ""}`);
-    side.replaceChildren(dot("warn"), "status unknown");
+    line = ["warn", "Status Unknown"];
   } else if (state === "checking") {
-    box.textContent = side.textContent = "checking…";
-  } else if (error) {
-    box.textContent = "⚠ " + error;
-    side.textContent = "⚠ status unavailable";
+    line = ["idle", box.textContent = "Checking…"];
   } else {
-    for (const line of [box, side]) line.replaceChildren(dot("warn"), "status unknown");
+    box.replaceChildren(...(error ? ["⚠ " + error] : [dot("warn"), "Status Unknown"]));
+    line = ["warn", error ? "Status Unavailable" : "Status Unknown"];
+  }
+  drawStatusBlock(line, settingsLine(settings, state));
+}
+
+/* The second line of the block: light, text, and whether the block is a button. */
+function settingsLine(settings, state) {
+  if (settings?.state === "waiting") return ["warn", `${settings.count} Change${settings.count === 1 ? "" : "s"} Not Live`, true];
+  if (settings?.state === "live") return ["ok", "Saved Settings Are Live", false];
+  if (settings?.state === "stopped") return ["idle", "Saved Settings Load on Start", false];
+  if (settings?.state === "checking" || (!settings && state === "checking")) return ["idle", "Checking Settings…", false];
+  return ["idle", "Can't Compare Settings", true];
+}
+
+function drawStatusBlock(server, [kind, text, isButton]) {
+  let block = $("#status-block");
+  if ((block.localName === "button") !== isButton) {
+    const hadFocus = document.activeElement === block;
+    const next = isButton
+      ? el("button", { type: "button", id: "status-block", onclick: (ev) => openChanges(ev) })
+      : el("div", { id: "status-block" });
+    next.append(...block.childNodes);
+    block.replaceWith(next);
+    block = next;
+    if (hadFocus) $(".sidebar .restart-btn").focus({ preventScroll: true });
+  }
+  block.className = "status-block" + (kind === "warn" ? " waiting" : "");
+  if (isButton) block.setAttribute("aria-label", `${server[1]}, ${text}`);
+  [[server[0], "#sidebar-docker-status", server[1]], [kind, "#sidebar-settings-status", text]].forEach(([light, id, words], i) => {
+    block.children[i].children[0].className = "dot " + light;
+    $(id).textContent = words;
+  });
+}
+
+/* A dot on each tab whose settings are not live. It says nothing about unsaved edits. */
+function drawTabDots({ settings }) {
+  for (const { id, file } of CONFIG_TABS) {
+    const button = $(`#nav button[data-tab="${id}"]`), there = button.querySelector(".tab-dot");
+    const wanted = Boolean(file && settings?.changed.includes(file));
+    if (wanted && !there) button.append(el("span", { class: "dot warn tab-dot", role: "img", title: "Changes Not Live", "aria-label": "Changes Not Live" }));
+    if (!wanted) there?.remove();
   }
 }
 
@@ -2030,29 +2113,32 @@ window.addEventListener("hashchange", () => {
 });
 
 const DOCKER_DONE = { start: ["Start", "started"], stop: ["Stop", "stopped"], restart: ["Restart", "restarted"] };
-document.addEventListener("click", async (ev) => {
+document.addEventListener("click", (ev) => {
   const t = ev.target, action = t.dataset.docker;
-  if (action) {
-    try {
-      const res = await dockerAction(action);
-      toast(res.ok ? `${action} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
-      setTimeout(loadDockerStatus, 1500);
-    } catch (e) {
-      if (e.unconfirmed) {
-        const [label, done] = DOCKER_DONE[action];
-        showMessage(`${label} not confirmed`, [notKnown(`the game server was ${done}`),
-          "Check the server status on the Dashboard before you try again."
-          + (action === "restart" ? " Another restart disconnects anyone connected." : "")], t);
-        setTimeout(loadDockerStatus, 1500);
-      } else toast("Docker action failed: " + e.message, "err");
-    }
-  }
+  if (action === "restart") restartServer(t, ev);
+  else if (action) runDocker(action, t);
   if (t.id === "btn-results-go") showTab("results");
 });
 
+async function runDocker(action, button) {
+  try {
+    const res = await dockerAction(action);
+    toast(res.ok ? `${action} sent to game container` : `⚠ ${res.error}`, res.ok ? "ok" : "err");
+    askAgain();
+  } catch (e) {
+    if (e.unconfirmed) {
+      const [label, done] = DOCKER_DONE[action];
+      showMessage(`${label} not confirmed`, [notKnown(`the game server was ${done}`),
+        "Check the server status on the Dashboard before you try again."
+        + (action === "restart" ? " Another restart disconnects anyone connected." : "")], button);
+      askAgain();
+    } else toast("Docker action failed: " + e.message, "err");
+  }
+}
+
 setInterval(whoTick, 1000);
 // Before the page is hidden its list goes, and it comes back only if it is still new enough.
-document.addEventListener("visibilitychange", () => (dashboardShown() ? resumeWho() : drawWho()));
+document.addEventListener("visibilitychange", () => (document.hidden ? drawWho() : resumeWho()));
 
 $("#log-auto").onchange = (ev) => {
   clearInterval(liveTimer);

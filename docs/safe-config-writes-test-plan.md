@@ -82,7 +82,7 @@ await choose("Close");
 t("B2 closed: the focus is on Save, the edit and the mark as unsaved stay", ["no dialog", "Save", "33", ["Race Weekend"], false, 24],
   [title(), focus(), temp().value, unsavedTabs(), inText("event"), cfg("event").ambientTemp]);
 await clear(); await press("event");
-t("B2 once the cause is gone, Save works without a question", ["Saved ✓", "no dialog", "event saved", 33, []], [beside("event"), title(), toastText(), cfg("event").ambientTemp, unsavedTabs()]);
+t("B2 once the cause is gone, Save works without a question", [GOES_LIVE, "no dialog", "event saved", 33, []], [beside("event"), title(), toastText(), cfg("event").ambientTemp, unsavedTabs()]);
 
 // Advanced JSON.
 await type33(); button(body("event"), "Advanced JSON").click();
@@ -91,7 +91,7 @@ t("B3 Advanced JSON", ["Not saved", [`${DENIED("event.json")} ${UNCHANGED}`, `${
 await choose("Close");
 t("B3 Advanced JSON: the text and the view stay", ["⚠ Not Saved", true, 31, "Save"], [beside("event"), inText("event"), JSON.parse(area("event").value).ambientTemp, focus()]);
 await clear(); await press("event");
-t("B3 Advanced JSON: then it is saved", ["Saved ✓", "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
+t("B3 Advanced JSON: then it is saved", [GOES_LIVE, "no dialog", 31], [beside("event"), title(), cfg("event").ambientTemp]);
 
 // Repair.
 await clear(); setCfg("event", "{ broken"); await open("event"); edit(area("event"), JSON.stringify({ ...LIVE, ambientTemp: 32 }));
@@ -108,7 +108,7 @@ t("B5 missing file: no word about an old one", ["Not saved", [`${DENIED("bop.jso
 await clear();
 t("B5 missing file: still missing", "", disk(".qa/data/cfg/bop.json"));
 await press("bop");
-t("B5 missing file: then it is made", ["Saved ✓", "no dialog", []], [beside("bop"), title(), cfg("bop").entries]);
+t("B5 missing file: then it is made", [GOES_LIVE, "no dialog", []], [beside("bop"), title(), cfg("bop").entries]);
 
 // The backup.
 await type33(); closed("cfg-backups"); await press("event");
@@ -146,7 +146,7 @@ t("B8 not put back: the dialog", DAMAGED, shows());
 await choose("Close");
 t("B8 not put back: beside Save, no toast, the edit stays", ["⚠ Not Saved", "", "33", "Save"], [beside("event"), toastText(), temp().value, focus()]);
 await clear(); await press("event");
-t("B8 not put back: the next save asks nothing", ["Saved ✓", "no dialog", 33], [beside("event"), title(), degrees()]);
+t("B8 not put back: the next save asks nothing", [GOES_LIVE, "no dialog", 33], [beside("event"), title(), degrees()]);
 await damaged(false); await choose("Close"); await clear(); await press("event");
 t("B8 without a version, the next save asks", true, title().startsWith("Not saved: Race Weekend"));
 await clear();
@@ -172,7 +172,7 @@ async function bothSave(id) {
   await clear(); await go("event");
   const seen = [temp().value, unsavedTabs()], first = await save("event");
   await go("assistRules"); seen.push(steer().value);
-  t(`${id}: both edits are there and can be saved`, [["33", ["Race Weekend", "Assists"], "44"], "Saved ✓", "Saved ✓", "no dialog", "monza", 33, 44],
+  t(`${id}: both edits are there and can be saved`, [["33", ["Race Weekend", "Assists"], "44"], GOES_LIVE, GOES_LIVE, "no dialog", "monza", 33, 44],
     [seen, first, await save("assistRules"), title(), cfg("event").track, cfg("event").ambientTemp, cfg("assistRules").stabilityControlLevelMax]);
   const assists = cfg("assistRules"); assists.stabilityControlLevelMax = 0; setCfg("assistRules", assists);
 }
@@ -322,7 +322,7 @@ Only what the command line cannot show.
 
 ### M. In a real browser
 
-A script does W5: an apply that the disk refuses, with changes in two tabs. It is in [safe_config_writes.py](qa_steps/safe_config_writes.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat it by hand. After a failure look at `.qa/shots/FAIL-W5.png`.
+A script does W1 (a save that the disk refuses), W5 (an apply that it refuses, with changes in two tabs) and W8 (saves and an apply without anything refused). They are in [safe_config_writes.py](qa_steps/safe_config_writes.py); [qa_browser.py](qa_browser.py) says what it needs. Do not repeat them by hand. After a failure, run that step alone (`python3 docs/qa_browser.py safe_config_writes W1`) and look at `.qa/shots/FAIL-W1.png`.
 
 ```sh
 python3 docs/qa_server.py reset "" && python3 docs/qa_browser.py safe_config_writes
@@ -358,13 +358,11 @@ window.refuse = (method, end, part) => {
 
 | ID | Do this | Expected |
 | --- | --- | --- |
-| W1 | `chmod 444 .qa/data/cfg/event.json`. Race Weekend, type 33 as the temperature, Save. Then `chmod 644`, close, Save | The dialog of UX 3.1 with "The app has no permission to write event.json." The focus is on Close. No toast. "⚠ Not Saved" beside Save, and 33 is still there. Afterwards "Saved ✓" without a question |
-| W2 | As W1. Close the dialog with Enter, then again with Space, with Escape and with a click | Each closes it. `document.activeElement` is Save each time |
+| W2 | `chmod 444 .qa/data/cfg/event.json`. Race Weekend, type 33 as the temperature, Save (as the script's W1). Close the dialog with Enter, then again with Space, with Escape and with a click | Each closes it. `document.activeElement` is Save each time |
 | W3 | As W1, with a real double click on Save | The dialog stays open |
 | W4 | As W1, but change the track in a second browser tab first, and choose Save Anyway | One dialog at the end, "Not saved". After closing it the focus is on Save |
 | W6 | `chmod 444 .qa/data/presets/source.json`. Save a preset with the name `source`, agree to replace it. Close | "Preset not saved". The name and the label stay. The focus is on Save Current Race Settings as Preset |
 | W7 | `refuse("POST", "/apply", true)`, Apply on Source Preset, No | "Preset only partly applied" as in UX 3.3: red box, a list with one line for each section, the yellow warning, the advice. The state is said in words. Restart Server can still be pressed (do not press it) |
-| W8 | Save Race Weekend five times, and apply Source Preset, without anything refused | Everything looks as before the change: "Saving…", "Saved ✓", the green toast. No delay that one notices |
 | W9 | The dialogs of W1, W5, W6 and W7 at 760, 375 and 320 px. Snippet 2 in each. For W6 save a preset with a name of 64 letters without a space, with `chmod 555 .qa/data/presets`; for the dialog of W5 make `bop.json` read-only (`chmod 444`), then import and apply a preset with such a name and label | Close is full width and at least 44 px high. `sideways` is 0 for the dialog and the page. The long name wraps. A dialog that is taller than the screen scrolls, and Close can be reached |
 | W10 | The dialogs of W1 and W7 in the accessibility tree (`read_page`) | The dialog has the title as its name. In W1 its description is the cause and "Nothing was saved". The red box of W7 has the role alert, and the list is a list |
 | W11 | Read the console messages | No errors apart from the expected 422 and 500 answers |

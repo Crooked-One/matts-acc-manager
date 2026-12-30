@@ -90,7 +90,7 @@ setCfg("bop", { entries: cars.map(() => ({ track: "spa", carModel: 3 })) });
 await open("bop");
 lists("bop", "car").forEach((s, i) => pick(s, cars[i][1]));
 lists("bop", "track").forEach((s, i) => pick(s, tracks[i % 25][1]));
-t("B4 54 rows saved", "Saved ✓", await save("bop"));
+t("B4 54 rows saved", GOES_LIVE, await save("bop"));
 t("B4 each car name writes its number", cars.map((x) => x[0]), cfg("bop").entries.map((e) => e.carModel));
 t("B4 each track name writes its ID", cars.map((_, i) => tracks[i % 25][0]), cfg("bop").entries.map((e) => e.track));
 setCfg("entrylist", { entries: [-1, ...cars.map((x) => x[0])].map((n) => ({ drivers: [{ playerID: "S1" }], raceNumber: 1, forcedCarModel: n, overrideDriverInfo: 0, isServerAdmin: 0 })) });
@@ -114,7 +114,7 @@ for (const n of FILES) {
   await open(n);
   seen[n] = document.querySelector("#body-" + n).querySelectorAll("select").map(shown);
   const state = await save(n);
-  t(`C1 ${n}: file unchanged`, "[] Saved ✓", `${JSON.stringify(diff(before[n], cfg(n)))} ${state}`);
+  t(`C1 ${n}: file unchanged`, `[] ${GOES_LIVE}`, `${JSON.stringify(diff(before[n], cfg(n)))} ${state}`);
 }
 const HTML = "<img src=x onerror=window.PWN=1>";
 t("C2 Server shows", ["LMP (Custom Value)"], seen.settings);
@@ -146,7 +146,7 @@ setCfg("bop", { entries: [{ track: "spa", carModel: 3, ballastKg: 10, restrictor
 for (const n of ["settings", "configuration", "event", "eventRules", "assistRules", "entrylist", "bop"]) {
   const listed = cfg(n);
   await open(n); const state = await save(n);
-  t(`C5 ${n} with listed values`, "[] Saved ✓", `${JSON.stringify(diff(listed, cfg(n)))} ${state}`);
+  t(`C5 ${n} with listed values`, `[] ${GOES_LIVE}`, `${JSON.stringify(diff(listed, cfg(n)))} ${state}`);
 }
 JS
 ```
@@ -256,7 +256,7 @@ const before = { entrylist: cfg("entrylist"), event: cfg("event"), bop: cfg("bop
 await open("entrylist");
 const car = lists("entrylist", "car"), cat = lists("entrylist", "category");
 pick(car[0], "Audi R8 LMS"); pick(car[2], "Ford Mustang GT3"); pick(cat[3], DRIVER_CATEGORIES[2][1]);
-t("E1 saved", "Saved ✓", await save("entrylist"));
+t("E1 saved", GOES_LIVE, await save("entrylist"));
 t("E1 only the picked values changed, as numbers", ["entries[0].forcedCarModel: 99 -> 3", "entries[2].forcedCarModel: undefined -> 36",
   `entries[3].drivers[0].driverCategory: 7 -> ${DRIVER_CATEGORIES[2][0]}`], diff(before.entrylist, cfg("entrylist")));
 const had = (sel, label) => labels(sel).includes(label);
@@ -282,7 +282,7 @@ const newCard = cards().at(-1), field = (within, role) => within.querySelector(`
 t("E6 new card starts with Any and the first category", ["Any (driver chooses)", DRIVER_CATEGORIES[0][1]], [shown(field(newCard, "car")), shown(field(newCard, "category"))]);
 t("E6 new card and row offer the plain lists", [false, false], [labels(field(newCard, "car")), labels(lists("entrylist", "category")[1])].map((l) => l.some((x) => /\(not/.test(x))));
 field(newCard, "playerID").value = "S9"; field(newCard, "firstName").value = "New";
-t("E6 saved", "Saved ✓", await save("entrylist"));
+t("E6 saved", GOES_LIVE, await save("entrylist"));
 const e = cfg("entrylist").entries, old = before.entrylist.entries;
 t("E6 the other cards are unchanged", [], diff([old[0], old[2], old[3], old[4]], e.slice(0, 4)));
 t("E6 new card in the file", { drivers: [{ playerID: "S9", firstName: "New", driverCategory: DRIVER_CATEGORIES[0][0] }], raceNumber: -1, forcedCarModel: -1, overrideDriverInfo: 0, isServerAdmin: 0 }, e[4]);
@@ -314,18 +314,18 @@ for (const [tab, add, remove, role, first, entry] of NEW) {
   const tabBody = () => document.querySelector("#body-" + tab);
   setCfg(tab, { entries: [] }); await open(tab);
   t(`E9 empty ${tab}: no row, the text and the Add button`, [0, 1, true], [count[tab](), notes(tab), Boolean(button(tabBody(), add))]);
-  t(`E9 empty ${tab}: saved as empty`, ["Saved ✓", []], [await save(tab), cfg(tab).entries]);
+  t(`E9 empty ${tab}: saved as empty`, [GOES_LIVE, []], [await save(tab), cfg(tab).entries]);
   button(tabBody(), add).click();
   t(`E13 ${tab}: one row added with starting values`, [1, first], [count[tab](), shown(lists(tab, role)[0])]);
-  t(`E13 ${tab}: saved as one entry`, ["Saved ✓", [entry]], [await save(tab), cfg(tab).entries]);
+  t(`E13 ${tab}: saved as one entry`, [GOES_LIVE, [entry]], [await save(tab), cfg(tab).entries]);
   setCfg(tab, { entries: [entry] }); await open(tab);
   button(tabBody(), remove).click();
   t(`E14 ${tab}: the last row removed`, [0, 1], [count[tab](), notes(tab)]);
-  t(`E14 ${tab}: saved as empty`, ["Saved ✓", []], [await save(tab), cfg(tab).entries]);
+  t(`E14 ${tab}: saved as empty`, [GOES_LIVE, []], [await save(tab), cfg(tab).entries]);
 }
 setCfg("entrylist", { forceEntryList: 0, entries: [] }); await open("entrylist");
 document.querySelector("#forceEntryList").checked = true;
-t("E12 Force Entry List ticked on an empty list: nothing else changes", ["Saved ✓", { forceEntryList: 1, entries: [] }], [await save("entrylist"), cfg("entrylist")]);
+t("E12 Force Entry List ticked on an empty list: nothing else changes", [GOES_LIVE, { forceEntryList: 1, entries: [] }], [await save("entrylist"), cfg("entrylist")]);
 setCfg("event", { track: "spa", sessions: [] }); await open("event");
 t("E9 no sessions: one Practice on Friday", ["Practice", "Friday"], [shown(lists("event", "type")[0]), shown(lists("event", "day")[0])]);
 
@@ -505,7 +505,7 @@ retype("event", (d) => { d.track = 7; }); const state2 = await save("event"); di
 view("event", "Form");
 t("F15 refused JSON save, then the form", ["⚠ Not Saved", "7 (Custom Value)", "99", []], [state2, shown(lists("event", "track")[0]), hour().value, diff(file, cfg("event"))]);
 pick(lists("event", "track")[0], "Spa"); hour().value = "12";
-t("F15 and the corrected form saves", ["Saved ✓", "spa", 12], [await save("event"), cfg("event").track, cfg("event").sessions[0].hourOfDay]);
+t("F15 and the corrected form saves", [GOES_LIVE, "spa", 12], [await save("event"), cfg("event").track, cfg("event").sessions[0].hourOfDay]);
 JS
 python3 docs/qa_server.py reset track_car_lists && . .qa/env.sh
 node docs/qa_page.js <<'JS'
@@ -532,7 +532,7 @@ retype((d) => { d.rain = 0.1; }); view("Form"); await save("event");
 t("F14 still asked after more switching with changes", asksAbout("2 settings: cloudLevel, futureKey"), dialogTexts());
 await answerDialog("Save");
 const state = body().querySelector(".save-bar .muted").textContent;
-t("F14 Save saves without them", [[], "Saved ✓", false, false, 21], [dialogTexts(), state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
+t("F14 Save saves without them", [[], GOES_LIVE, false, false, 21], [dialogTexts(), state, "cloudLevel" in cfg("event"), "futureKey" in cfg("event"), cfg("event").ambientTemp]);
 /* Press Save and return every question: a dialog, or the browser's own pop-up, which no save uses. */
 const asked = async () => { confirms.length = 0; await save("event"); return [...confirms, ...dialogTexts()]; };
 t("F14 not asked again after the save", [], await asked());
@@ -587,7 +587,7 @@ edit(field("event", "ambientTemp"), "21");
 t("F16 a typed number replaces it", ["", 21], [await save("event"), cfg("event").ambientTemp]);
 await fresh("event", (d) => { d.ambientTemp = "hot"; });
 edit(field("event", "ambientTemp"), "2"); edit(field("event", "ambientTemp"), "");
-// A tab that opened with a warning is loaded again after a save, so "Saved ✓" is gone.
+// A tab that opened with a warning is loaded again after a save, so the text beside Save is gone.
 t("F16 typed and emptied again: removed", ["", false], [await save("event"), "ambientTemp" in cfg("event")]);
 await fresh("event", (d) => { d.ambientTemp = "24"; });
 t("F16 a number stored as text is still corrected", ["", 24], [await save("event"), cfg("event").ambientTemp]);
@@ -627,7 +627,7 @@ t("F17 not sent, and every such field is named", ["⚠ Not Saved", n, true, true
 view("event", "Advanced JSON"); const switchSaid = dialog();
 t("F17 switching to Advanced JSON is refused too", [false, true], [inJson("event"), switchSaid.includes("ambientTemp")]);
 edit(field("event", "ambientTemp"), "20"); edit(body("event").querySelectorAll('[data-role="hour"]')[1], "12");
-t("F17 corrected: saved", ["Saved ✓", 20, 12], [await save("event"), cfg("event").ambientTemp, cfg("event").sessions[1].hourOfDay]);
+t("F17 corrected: saved", [GOES_LIVE, 20, 12], [await save("event"), cfg("event").ambientTemp, cfg("event").sessions[1].hourOfDay]);
 await fresh("entrylist");
 edit(body("entrylist").querySelectorAll('[data-role="raceNumber"]')[1], digits); await save("entrylist");
 t("F17 race number of an entry", [true, []], [dialog().includes("Entry 2 › raceNumber"), diff(files.entrylist, cfg("entrylist"))]);
@@ -650,7 +650,7 @@ await answerDialog("Cancel");
 retype("entrylist", (d) => { d.futureText = 1; }); view("entrylist", "Form"); await save("entrylist");
 t("F18 still asked after more switching with changes", removes("Entry List", "1 setting: entries"), dialogTexts());
 await answerDialog("Save");
-t("F18 Save saves, and entries are gone", [[], "Saved ✓", false], [dialogTexts(), body("entrylist").querySelector(".save-bar .muted").textContent, "entries" in cfg("entrylist")]);
+t("F18 Save saves, and entries are gone", [[], GOES_LIVE, false], [dialogTexts(), body("entrylist").querySelector(".save-bar .muted").textContent, "entries" in cfg("entrylist")]);
 confirms.length = 0; await save("entrylist");
 t("F18 not asked again after the save", [], [...confirms, ...dialogTexts()]);
 
@@ -720,7 +720,7 @@ t("H2 saving the fix removes the warning", [null, 20], [body("event").querySelec
 
 for (const tab of ["configuration", "assistRules"]) {
   const before = cfg(tab); await open(tab); const state = await save(tab);
-  t(`H3 ${tab} without lists saves`, ["Saved ✓", []], [state, diff(before, cfg(tab))]);
+  t(`H3 ${tab} without lists saves`, [GOES_LIVE, []], [state, diff(before, cfg(tab))]);
 }
 const network = cfg("configuration");
 await open("configuration"); button(body("configuration"), "Advanced JSON").click();
@@ -794,7 +794,7 @@ const usable = async (id) => {
   view("Advanced JSON"); got.push(edit(area(), JSON.stringify({ ...spa, ambientTemp: 26 })));
   const before = puts(); press(); await settle();
   got.push(puts() - before, cfg("event").ambientTemp, state());
-  t(`I5 ${id}: the page works again`, [true, true, 1, 26, "Saved ✓"], got);
+  t(`I5 ${id}: the page works again`, [true, true, 1, 26, GOES_LIVE], got);
 };
 await start(); await save("event"); await usable("saved");
 await start(); view("Advanced JSON"); area().value = JSON.stringify({ ...spa, track: 7 });

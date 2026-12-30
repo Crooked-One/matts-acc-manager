@@ -104,7 +104,7 @@ edit(server.querySelector('[data-key="maxCarSlots"]'), "12");
 const box = server.querySelector('[data-key="isRaceLocked"]');
 box.checked = true; box.dispatchEvent({ type: "input", bubbles: true });
 const state = await save("settings");
-t("C4 Server still writes 1 and 0, and is not loaded again", ["Saved ✓", 1, 0], [state, cfg("settings").isRaceLocked, cfg("settings").dumpEntryList]);
+t("C4 Server still writes 1 and 0, and is not loaded again", [GOES_LIVE, 1, 0], [state, cfg("settings").isRaceLocked, cfg("settings").dumpEntryList]);
 
 // The server also removes the old name of Lock Preparation Phase, and the tab loads the file again.
 button(server, "Advanced JSON").click();
@@ -112,7 +112,7 @@ edit(server.querySelector("textarea"), JSON.stringify({ ...cfg("settings"), isPr
 await save("settings");
 t("C5 the old name is neither in the file nor in the tab", [false, false],
   [cfg("settings"), JSON.parse(server.querySelector("textarea").value)].map((v) => "isPrePhaseLocked" in v));
-t("C5 the next save asks nothing and stays", ["Saved ✓", ""], [await save("settings"), dialog()]);
+t("C5 the next save asks nothing and stays", [GOES_LIVE, ""], [await save("settings"), dialog()]);
 JS
 ```
 

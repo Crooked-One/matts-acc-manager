@@ -33,7 +33,7 @@ def w1(b):
     for tab in TABS:
         b.go(tab)
         b.save()
-        b.t(f"{tab}: saved", "Saved ✓", b.beside())
+        b.t(f"{tab}: saved", GOES_LIVE, b.beside())
         b.t(f"{tab}: the file holds the same", before[tab], b.read(tab))
     b.t("the HTML did not run and made no picture", ["undefined", 0], b.page.evaluate("() => [typeof window.PWN, document.querySelectorAll('#main img').length]"))
 
@@ -43,7 +43,7 @@ def w2(b):
     b.seed("track_car_lists")
     first_car(b).select_option(label=FORD)
     b.save()
-    b.t("saved as a number", ["Saved ✓", 36], [b.beside(), saved_car(b)])
+    b.t("saved as a number", [GOES_LIVE, 36], [b.beside(), saved_car(b)])
 
 
 @step("W3", "Pick the custom value again")
@@ -56,7 +56,7 @@ def w3(b):
     b.t("the custom value is the last option", CUSTOM, car.locator("option").last.text_content())
     car.select_option(label=CUSTOM)
     b.save()
-    b.t("99 is back, as a number", ["Saved ✓", 99], [b.beside(), saved_car(b)])
+    b.t("99 is back, as a number", [GOES_LIVE, 99], [b.beside(), saved_car(b)])
 
 
 @step("W5", "The form after a save in Advanced JSON")
@@ -67,7 +67,7 @@ def w5(b):
     b.t("before: the HTML is an option, as text", 1, sum(HTML in x for x in options.all_text_contents()))
     in_json(b, {**b.read("event"), "track": "new_track"})
     b.save()
-    b.t("saved", ["Saved ✓", "new_track"], [b.beside(), b.read("event")["track"]])
+    b.t("saved", [GOES_LIVE, "new_track"], [b.beside(), b.read("event")["track"]])
     b.button("Form").click()
     b.t("the form is shown", True, b.field("track").is_visible())
     b.t("Track shows the new value", "new_track (Custom Value)", b.shown("track"))
@@ -162,7 +162,7 @@ def w10(b):
     try_it("back in the tab")
     b.page.evaluate("() => letGo()")
     b.settled()
-    b.t("saved", ["Saved ✓", "spa"], [b.beside(), b.read("event")["track"]])
+    b.t("saved", [GOES_LIVE, "spa"], [b.beside(), b.read("event")["track"]])
     press(b.button("Advanced JSON"))
     b.t("afterwards Advanced JSON opens, with the new track", [True, "spa"], [area.is_visible(), json.loads(area.input_value())["track"]])
     press(b.button("Form"))
@@ -191,4 +191,4 @@ def w11(b):
     b.t("nothing saved", before, b.read("event"))
     area.fill(json.dumps({**before, "track": "spa"}))
     b.save()
-    b.t("the second save works", ["Saved ✓", {**before, "track": "spa"}], [b.beside(), b.read("event")])
+    b.t("the second save works", [GOES_LIVE, {**before, "track": "spa"}], [b.beside(), b.read("event")])

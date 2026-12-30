@@ -74,7 +74,7 @@ def w1(b):
     b.open("event")
     b.body("#sessions-table tbody tr").first.get_by_role("button", name="✕").click()
     b.save()
-    b.t("✕: no question, saved once", [[], [], 1, "Saved ✓", LEFT], [b.texts(), b.questions, len(sent), b.beside(), b.read("event")])
+    b.t("✕: no question, saved once", [[], [], 1, GOES_LIVE, LEFT], [b.texts(), b.questions, len(sent), b.beside(), b.read("event")])
 
     deleted(b)
     sent.clear()
@@ -82,7 +82,7 @@ def w1(b):
     b.page.wait_for_timeout(300)  # for a request that should not come
     b.t("text: nothing sent or written before the answer", [[], EVENT], [sent, b.read("event")])
     b.agree()
-    b.t("text: saved once", [0, 1, "Saved ✓", ["event saved", "ok"], LEFT], [b.dialog().count(), len(sent), b.beside(), b.toast(), b.read("event")])
+    b.t("text: saved once", [0, 1, GOES_LIVE, ["event saved", "ok"], LEFT], [b.dialog().count(), len(sent), b.beside(), b.toast(), b.read("event")])
 
     deleted(b)
     for view in ("Form", "Advanced JSON", "Form"):
@@ -93,7 +93,7 @@ def w1(b):
     b.page.wait_for_timeout(300)
     b.t("form: nothing sent or written before the answer", [[], EVENT], [sent, b.read("event")])
     b.agree()
-    b.t("form: saved once", [0, 1, "Saved ✓", LEFT], [b.dialog().count(), len(sent), b.beside(), b.read("event")])
+    b.t("form: saved once", [0, 1, GOES_LIVE, LEFT], [b.dialog().count(), len(sent), b.beside(), b.read("event")])
 
 
 LOOK = """(d) => { const r = (e) => { const x = e.getBoundingClientRect(); return { left: x.left, top: x.top, right: x.right, bottom: x.bottom, width: x.width, height: x.height }; };
@@ -206,7 +206,7 @@ def w3(b):
     b.t("Shift+Tab leads to Save in the dialog", ["Save", False], [b.focus(), on_save(b)])
     b.page.keyboard.press("Enter")
     b.settled()
-    b.t("Enter there saves once, and Save in the tab has the focus", [0, 1, LEFT, "Saved ✓", True], [b.dialog().count(), len(sent), b.read("event"), b.beside(), on_save(b)])
+    b.t("Enter there saves once, and Save in the tab has the focus", [0, 1, LEFT, GOES_LIVE, True], [b.dialog().count(), len(sent), b.read("event"), b.beside(), on_save(b)])
 
 
 @step("W4", "A click outside")

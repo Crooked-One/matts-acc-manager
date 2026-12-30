@@ -44,13 +44,13 @@ async function asks(id, tab, removes, resets) {
 async function savesAtOnce(id, tab) {
   const n = puts(); confirms.length = 0;
   await pressSave(tab);
-  t(`${id}: no question, saved`, [[], [], 1, "Saved ✓"], [dialogTexts(), [...confirms], puts() - n, beside(tab)]);
+  t(`${id}: no question, saved`, [[], [], 1, GOES_LIVE], [dialogTexts(), [...confirms], puts() - n, beside(tab)]);
 }
 /* Answer with Save. It must close, send one request, and show nothing else. */
 async function agreed(id, tab) {
   const n = puts();
   await choose("Save");
-  t(`${id}: Save sends it once and is done`, [[], 1, "Saved ✓"], [dialogTexts(), puts() - n, beside(tab)]);
+  t(`${id}: Save sends it once and is done`, [[], 1, GOES_LIVE], [dialogTexts(), puts() - n, beside(tab)]);
 }
 /* Escape, and the back gesture of a phone: the browser closes the dialog, and no button is pressed. */
 const escape = async () => { dialog(); await settle(); };

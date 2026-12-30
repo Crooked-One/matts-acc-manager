@@ -15,7 +15,8 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 | `app/main.py` | All routes, grouped under `# ---------- name ----------`, and the login middleware |
 | `app/config_store.py` | Reads, validates and writes the seven `cfg/*.json` files; defaults; backups |
 | `app/safe_files.py` | Replaces files as a whole, all or none, and tells why the disk refused one. Used for config files, their backups and presets |
-| `app/config_compare.py` | Compares what a tab loaded, the file and what the tab saves, so that a save cannot undo a newer change |
+| `app/config_compare.py` | Compares what a tab loaded, the file and what the tab saves, so that a save cannot undo a newer change; and the saved settings with the running ones |
+| `app/running.py` | Which settings the game server started with, and whether that is known; restoring them. Watches the files and Docker while the app runs |
 | `app/config_rules.py` | The one set of rules for config values: types, limits and the checks used by config saves and presets |
 | `app/preset_store.py` | Presets in `<data>/presets/<slug>.json` |
 | `app/preset_transfer.py` | What a preset may hold; builds export files and parses imported ones |
@@ -26,6 +27,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 | `app/auth.py`, `app/activity_log.py` | Login sessions; `<data>/log/manager.log` |
 | `app/static/app.js` | `FIELDS` (form schemas), `CONFIG_TABS`, helpers `api()`, `el()`, `toast()`, then one section per other tab: `loadDashboard`, `loadResults`, … |
 | `app/static/presets.js` | The Presets tab; `diffRow`, `changesIn`, `guardDialog`, also used by app.js. Loads before app.js |
+| `app/static/running.js` | The text beside Save and the dialog with the saved settings that are not live. Loads before app.js, which draws the status block and the dots |
 | `app/static/login.html`, `app/static/new-password.html` | Sign-in; the page that asks for a new password while there is no `auth.json`. Each has its script inside |
 | `app/static/styles.css` | Colours are variables in `:root`; the phone layout starts at 760px |
 
@@ -54,6 +56,7 @@ grep -nE '^(async )?function |^/\* -+ |^   [A-Z]' app/static/*.js
 - Send requests from the page with `api()`, never `fetch()`. One that changes something needs `confirmed`, which recognises the app's own answer; without it every good reply counts as "not confirmed".
 - `loadedData` in `app.js` caches the config tabs. Call `reloadConfigTabs()` (`presets.js`) when live config changes elsewhere.
 - Show user or file text with `el()` or `textContent`, never `innerHTML`.
+- Every write of a live file goes through `ConfigStore._put()`: `running.py` has to know the exact time of it.
 - The version number appears in `README.md`, `app/main.py`, `app/static/app.js` and `unraid/acc-server-manager.xml`; do not bump it unless asked.
 
 ## GitHub

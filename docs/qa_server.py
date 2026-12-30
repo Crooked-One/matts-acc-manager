@@ -8,6 +8,8 @@
     python3 docs/qa_server.py status         what is running, and where
     python3 docs/qa_server.py docker MODE    choose how the fake Docker behaves
     python3 docs/qa_server.py game WHAT ...  let something happen on the game server
+    python3 docs/qa_server.py known          restart the game server if needed, until the app knows
+                                             which settings it started with; prints what the app says
     python3 docs/qa_server.py clean          stop it and delete .qa/
 
 FEATURE names a file in docs/qa_fixtures/ that adds test data for one feature.
@@ -32,11 +34,14 @@ The fake game container prints what a real one prints (docs/qa_container.py). WH
   connect             somebody connects and has not given a name; prints the same
   leave CONNECTION    that one leaves
   say LINE            the server prints this line
-  begin               the game starts again inside its container
+  restart             the container is restarted, but not by the app
+  begin               the game starts again inside its container, which has no new start for Docker
   status WORD         what Docker says about the container: running, exited, paused, ...
   create on|off       the container is created again, with or without a TTY
   forget              Docker deletes the output so far
 A new one, with a TTY and nobody on the server, is made by reset, and by start if it was stopped.
+Two seconds after the game has started it writes the five files of cfg/current/, as a real one does.
+Only the first one after start or reset does not: it runs already, and what it wrote is the test data.
 
 Whichever python3 starts it, this script and the app both run on the repo's
 .venv. Set QA_PYTHON to use another interpreter, and QA_PORT to use another port
@@ -57,7 +62,9 @@ import socketserver
 import subprocess
 import sys
 import tempfile
+import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler
@@ -82,6 +89,8 @@ SOCK = QA / "docker.sock"
 if len(str(SOCK)) > 100:  # macOS limits socket paths to 104 bytes
     SOCK = Path(tempfile.gettempdir()) / f"accqa-{hashlib.sha1(str(QA).encode()).hexdigest()[:10]}.sock"
 SOCK_OFF = SOCK.with_suffix(".off")
+CURRENT = ("configuration", "settings", "event", "eventRules", "entrylist")  # what the game writes to cfg/current/
+CURRENT_AFTER = 2  # seconds after its start
 
 
 # ---------- test data ----------
@@ -167,7 +176,7 @@ def seed(feature: str) -> None:
 
 # ---------- fake Docker (runs in its own process) ----------
 def new_container() -> None:
-    Container(dt.datetime.now(UTC), name=CONTAINER).save(GAME)
+    Container(name=CONTAINER, real=True).save(GAME)
 
 
 def game(what: str, *args: str) -> None:
@@ -182,6 +191,9 @@ def game(what: str, *args: str) -> None:
         box.leave(int(args[0]))
     elif what == "say" and len(args) == 1:
         box.say(args[0])
+    elif what == "restart" and not args:
+        box.stop()
+        box.start()
     elif what == "begin" and not args:
         box.begin()
     elif what == "status" and len(args) == 1:
@@ -195,7 +207,42 @@ def game(what: str, *args: str) -> None:
     box.save(GAME)
 
 
+def write_current() -> None:
+    """What the game does after each start: write the settings that it has read, also when nothing is new."""
+    folder = DATA / "cfg" / "current"
+    for name in CURRENT:
+        try:
+            raw = (DATA / "cfg" / f"{name}.json").read_bytes()
+            folder.mkdir(exist_ok=True)
+            (folder / f"{name}.new").write_bytes(raw)
+            os.replace(folder / f"{name}.new", folder / f"{name}.txt")
+        except OSError:
+            pass  # a check has removed or locked it
+
+
+def play_game() -> None:
+    """Runs beside the fake Docker, whoever has started the game: the app, `game` or a browser step."""
+    def run() -> tuple:
+        try:
+            box = Container.load(GAME)
+            return box.id, box.begun, box.status == "running"
+        except OSError:
+            return ()
+
+    written, seen, since = run(), (), 0.0
+    while True:
+        now = run()
+        if now != seen:
+            seen, since = now, time.monotonic()
+        if now and now[2] and now[:2] != written[:2] and time.monotonic() - since >= CURRENT_AFTER:
+            write_current()
+            written = now
+        time.sleep(0.1)
+
+
 def fake_docker() -> None:
+    threading.Thread(target=play_game, daemon=True).start()
+
     class Handler(BaseHTTPRequestHandler):
         def reply(self, code: int, body: dict | None = None) -> None:
             payload = b"" if body is None else json.dumps(body).encode()
@@ -454,6 +501,43 @@ def docker(mode: str) -> None:
     print(f"Fake Docker mode: {mode}")
 
 
+def known_start() -> str:
+    """Restart the game server through the app and wait until the app knows, for every file, what the game
+    has read: 5 seconds after it first saw cfg/current/ written, which can be up to 5 seconds late, because
+    it looks only every 5 seconds until it has noticed the start. Nothing to do if that is so already and the
+    saved settings are those of the start. Returns the state that the app reports, or why there is none."""
+    jar = http.cookiejar.MozillaCookieJar(str(QA / "cookies.txt"))
+    jar.load(ignore_discard=True)
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    def ask(path: str, body: dict | None = None) -> str:
+        request = urllib.request.Request(URL + path, body and json.dumps(body).encode(), {"Content-Type": "application/json"})
+        try:
+            with opener.open(request, timeout=20) as r:
+                return str(json.load(r).get("settings", {}).get("state", "no settings in the answer"))
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code}"
+        except ValueError:
+            return "not an answer of the app"
+
+    def settled() -> bool:
+        started = dt.datetime.fromisoformat(Container.load(GAME).started).timestamp()
+        try:
+            written = (DATA / "cfg/current/configuration.txt").stat().st_mtime
+        except OSError:
+            return False
+        return started < written < time.time() - 12  # 5 + 5, a last look within a second, and one to spare
+
+    state = ask("/api/running")
+    if state.startswith(("HTTP", "no")) or state == "live" and settled():
+        return state
+    ask("/api/docker", {"action": "restart"})
+    deadline = time.time() + 25
+    while not settled() and time.time() < deadline:
+        time.sleep(0.2)
+    return ask("/api/running")
+
+
 def clean() -> None:
     stop(quiet=True)
     shutil.rmtree(QA, ignore_errors=True)
@@ -463,7 +547,8 @@ def clean() -> None:
 def main() -> None:
     args = sys.argv[1:]
     simple = {"start": start, "stop": stop, "reset": reset, "status": status, "clean": clean,
-              "restart": lambda: (stop(quiet=True), start()), "_fake_docker": fake_docker}
+              "restart": lambda: (stop(quiet=True), start()), "_fake_docker": fake_docker,
+              "known": lambda: print(known_start())}
     if len(args) == 1 and args[0] in simple:
         simple[args[0]]()
     elif len(args) == 2 and args[0] in ("start", "reset"):
